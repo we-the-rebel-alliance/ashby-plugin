@@ -27,7 +27,7 @@ dependencies. Its handler table is three methods (`status`, `events_list`, `prob
 | Command                                   | Does                                                                                |
 | ----------------------------------------- | ----------------------------------------------------------------------------------- |
 | `npm ci`                                  | installs dev tooling only; there are no runtime dependencies                        |
-| `npm run check`                           | everything CI runs: biome, typecheck, bundle, stale-`dist/` diff, vitest, `plugin-kit check`, pack |
+| `npm run check`                           | the plugin's checks: biome, typecheck, bundle, stale-`dist/` diff, vitest, `plugin-kit check`, pack |
 | `npm run lint`                            | `biome check .`                                                                     |
 | `npm run typecheck`                       | `tsc --noEmit`                                                                      |
 | `npm run bundle`                          | esbuild bundles `src/index.ts` into the committed `dist/index.js`; only `@opencode/*` is external |
@@ -36,6 +36,7 @@ dependencies. Its handler table is three methods (`status`, `events_list`, `prob
 | `npm run test:pack`                       | `npm pack`, extract and import the packed entry                                     |
 | `npx plugin-kit docs`                     | regenerates the generated doc sections from the manifest                            |
 | `npx plugin-kit record --account <alias>` | records and redacts a real-account fixture                                          |
+| `.venv/bin/mkdocs build --strict`         | the docs site, after `python3 -m venv .venv && .venv/bin/pip install -r docs/requirements.txt`; CI's `docs` job |
 
 A full check binds the host: run one at a time on a shared machine.
 

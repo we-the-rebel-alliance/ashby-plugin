@@ -26,6 +26,13 @@ for `@opencode/*`. The bundle is committed, so a fresh clone and an OpenCode ins
 5. `plugin-kit check` (T0, the declaration, the recordings, T1 and the unsupported host);
 6. `npm pack` and an import of the packed entry.
 
+CI's `docs` job builds the site, and the `ci` job needs it:
+
+```sh
+python3 -m venv .venv && .venv/bin/pip install -r docs/requirements.txt
+.venv/bin/mkdocs build --strict
+```
+
 `package.json` has no `build`, `prepack`, `prepare`, `preinstall`, `install` or `postinstall` script: npm prepares a git
 dependency that has one by running `npm install` inside it, which fails inside OpenCode. `dist/` is committed instead.
 

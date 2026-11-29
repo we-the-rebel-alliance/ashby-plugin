@@ -1,13 +1,25 @@
 /**
  * Install docs name one release: `#v<the installed version>`. A concrete tag that is not the release being prepared is
  * a drift finding, and an untagged install (`#master`) is refused. The generated sections are the kit's; this guard is
- * the install spec's.
+ * the install spec's. The README's sections and the docs site are the repository style's.
  */
-import { readFileSync } from "node:fs"
+import { existsSync, readFileSync } from "node:fs"
 import { describe, expect, test } from "vitest"
 import { version } from "../../src/manifest.ts"
 
-const DOCS = ["README.md", "docs/configuration.md", "docs/accounts.md", "CONTRIBUTING.md", "AGENTS.md"]
+const DOCS = [
+  "README.md",
+  "docs/index.md",
+  "docs/getting-started/installation.md",
+  "docs/getting-started/quickstart.md",
+  "docs/configuration.md",
+  "docs/accounts.md",
+  "CONTRIBUTING.md",
+  "AGENTS.md",
+]
+
+const SECTIONS = ["What it does", "Highlights", "30-second start", "Documentation", "Development", "Release", "Licence"]
+const SITE = ["mkdocs.yml", "docs/index.md", "docs/requirements.txt", "docs/stylesheets/extra.css", "docs/javascripts/mermaid-init.js"]
 
 const text = (file: string) => readFileSync(new URL(`../../${file}`, import.meta.url), "utf8")
 
@@ -21,10 +33,40 @@ describe("install docs", () => {
     expect([...tags]).toEqual([version])
   })
 
-  test("README carries one install command and one config example at the released tag", () => {
+  test("README carries the install command at the released tag", () => {
     const readme = text("README.md")
     expect(readme).toContain(`opencode plugin add github:we-the-rebel-alliance/ashby-plugin#v${version}`)
-    expect(readme).toContain(`"package": "github:we-the-rebel-alliance/ashby-plugin#v${version}"`)
     expect(readme).not.toContain("#v<version>")
+  })
+
+  test("the installation page carries the config example at the released tag", () => {
+    const installation = text("docs/getting-started/installation.md")
+    expect(installation).toContain(`"package": "github:we-the-rebel-alliance/ashby-plugin#v${version}"`)
+    expect(installation).not.toContain("#v<version>")
+  })
+})
+
+describe("repository style", () => {
+  test("README carries the standard sections, in order", () => {
+    const heads = [...text("README.md").matchAll(/^## (.+)$/gm)].map((match) => match[1]!.trim())
+    expect(heads.filter((head) => SECTIONS.includes(head))).toEqual(SECTIONS)
+  })
+
+  test("the docs site is MkDocs Material, with pinned requirements", () => {
+    for (const file of SITE) {
+      expect({ file, exists: existsSync(new URL(`../../${file}`, import.meta.url)) }).toEqual({ file, exists: true })
+    }
+    expect(text("mkdocs.yml")).toContain("name: material")
+    const requirements = text("docs/requirements.txt")
+      .split("\n")
+      .filter((line) => line.trim() !== "" && !line.startsWith("#"))
+    expect(requirements.length).toBeGreaterThan(0)
+    expect(requirements.every((line) => line.includes("=="))).toBe(true)
+  })
+
+  test("CI builds the docs on boxd-public, and ci needs the docs job", () => {
+    const ci = text(".github/workflows/ci.yml")
+    expect(ci).toMatch(/\n {2}docs:\n[\s\S]*runs-on: boxd-public\n[\s\S]*mkdocs build --strict/)
+    expect(ci).toMatch(/\n {2}ci:\n[\s\S]*needs: docs/)
   })
 })

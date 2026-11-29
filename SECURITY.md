@@ -24,7 +24,7 @@ You get an acknowledgement within three working days. A confirmed issue is fixed
 
 ## Scope
 
-In scope: credential handling, permission bypass, data leaving the machine outside the calls `docs/security.md` lists,
+In scope: credential handling, permission bypass, data leaving the machine outside the calls `docs/reference/security.md` lists,
 secret or personal data in a fixture, a log, status or an event, and a pass-through write that runs without the
 person's permission.
 

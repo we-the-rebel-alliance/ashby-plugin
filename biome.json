@@ -1,7 +1,7 @@
 {
   "$schema": "https://biomejs.dev/schemas/2.6.9/schema.json",
   "files": {
-    "includes": ["**", "!node_modules", "!dist", "!coverage", "!.pack-test", "!fixtures", "!package-lock.json", "!**/*.md"]
+    "includes": ["**", "!node_modules", "!dist", "!coverage", "!.pack-test", "!fixtures", "!package-lock.json", "!**/*.md", "!.venv", "!site"]
   },
   "formatter": {
     "enabled": true,
