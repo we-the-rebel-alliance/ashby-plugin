@@ -39,6 +39,8 @@ jobs:
     runs-on: boxd-public
     timeout-minutes: 20
     needs: build
+    # Pages deploys only from master: never a pull request, never a manual run on another branch. The build still runs.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
     permissions:
       pages: write
       id-token: write

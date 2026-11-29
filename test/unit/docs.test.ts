@@ -23,6 +23,16 @@ const SITE = ["mkdocs.yml", "docs/index.md", "docs/requirements.txt", "docs/styl
 
 const text = (file: string) => readFileSync(new URL(`../../${file}`, import.meta.url), "utf8")
 
+/** One job's block, from its `  <name>:` line to the next job's, so the guard must be that job's own `if:`. */
+const job = (workflow: string, name: string) => {
+  const lines = workflow.split("\n")
+  const start = lines.indexOf(`  ${name}:`)
+  if (start === -1) return ""
+  const rest = lines.slice(start + 1)
+  const end = rest.findIndex((line) => /^ {2}[\w-]+:/.test(line))
+  return [lines[start]!, ...(end === -1 ? rest : rest.slice(0, end))].join("\n")
+}
+
 describe("install docs", () => {
   test("name only the release being prepared, and at least one install spec", () => {
     const tags = new Set<string>()
@@ -68,5 +78,15 @@ describe("repository style", () => {
     const ci = text(".github/workflows/ci.yml")
     expect(ci).toMatch(/\n {2}docs:\n[\s\S]*runs-on: boxd-public\n[\s\S]*mkdocs build --strict/)
     expect(ci).toMatch(/\n {2}ci:\n[\s\S]*needs: docs/)
+  })
+
+  test("the Pages deploy runs only on a push to master, and the build still runs on every trigger", () => {
+    const workflow = text(".github/workflows/docs.yml")
+    const deploy = job(workflow, "deploy")
+    expect(deploy).toContain("actions/deploy-pages@")
+    expect(deploy).toMatch(/^ {4}if: github\.event_name == 'push' && github\.ref == 'refs\/heads\/master'$/m)
+    const build = job(workflow, "build")
+    expect(build).toContain("mkdocs build --strict")
+    expect(build).not.toMatch(/^ {4}if:/m)
   })
 })
