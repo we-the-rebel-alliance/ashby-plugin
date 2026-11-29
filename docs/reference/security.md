@@ -63,5 +63,5 @@ conformance report records no RPC confirmation case for it.
 
 ## Reporting
 
-Report a vulnerability through the repository's [security policy](SECURITY.md). Never put a credential, an Ashby
-record or a candidate's personal data in a fixture, an issue or a log.
+Report a vulnerability through the repository's [security policy](https://github.com/we-the-rebel-alliance/ashby-plugin/security/policy).
+Never put a credential, an Ashby record or a candidate's personal data in a fixture, an issue or a log.

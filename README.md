@@ -1,95 +1,55 @@
 # Ashby
 
-Ashby's own MCP server in OpenCode, with one account per alias. The plugin reads the signed-in user's interviews as
-meeting events for automations and collectors, reports status and who is signed in, and passes Ashby's 22 MCP tools
-through for agents: find a candidate, read a pipeline, add a note, move an application. Each alias is a separate MCP
-server (`ashby`, `ashby-work`, `ashby-personal`), so two accounts never share an OAuth credential, a permission rule or
-a cursor.
+[![ci](https://github.com/we-the-rebel-alliance/ashby-plugin/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/we-the-rebel-alliance/ashby-plugin/actions/workflows/ci.yml)
+[![release](https://img.shields.io/github/v/release/we-the-rebel-alliance/ashby-plugin)](https://github.com/we-the-rebel-alliance/ashby-plugin/releases)
+[![docs](https://img.shields.io/badge/docs-MkDocs%20Material-blue)](https://we-the-rebel-alliance.github.io/ashby-plugin/)
+[![licence: MIT](https://img.shields.io/badge/licence-MIT-yellow.svg)](LICENSE)
 
-The plugin holds no credentials and has no runtime dependencies. OpenCode owns sign-in, the MCP transport, permission
-prompts and limits; Ashby owns its own tool inputs and results.
+Ashby's official MCP server in OpenCode, for recruiters and hiring teams: one Ashby account per alias, your interviews
+as meeting events for automations, and Ashby's own 22 MCP tools for candidates, pipelines and feedback.
 
-## Install
+## What it does
+
+- Read your interviews as meeting events, metadata only, with a cursor that survives a restart.
+- Find a candidate, read a job pipeline, pending tasks and submitted feedback.
+- Add a note, create a candidate, move an application stage or draft an AI screening interviewer.
+- Report every alias's state and name the credential behind one alias.
+- Keep two or more Ashby accounts apart: each alias is its own MCP server, OAuth credential, permission rule and
+  cursor.
+
+## Highlights
+
+- **22 pass-through tools.** Each Ashby tool is declared read, write or send, so an app knows the risk before it runs.
+- **One server per alias.** `ashby` is the default account; `ashby-work` and `ashby-personal` are others.
+- **No credentials of its own.** OpenCode owns sign-in, the MCP transport, permission prompts and limits.
+- **No runtime dependencies.** The committed bundle carries the contract and its parser.
+- **Three access levels.** `all`, `ask-changes` and `read-only` set the ceiling for every generated rule.
+- **Metadata-only interviews.** Email addresses and phone numbers are masked; an event never carries feedback, a note
+  or a transcript.
+- **Two agent skills.** `ashby` covers reads, and `ashby-write` covers changes.
+
+## 30-second start
+
+An Org Admin must turn on Ashby's MCP Server (Admin → Organization Setup → Opt-In Features) and give each user
+Elevated Access. Then install the plugin and sign in:
 
 ```sh
 opencode plugin add github:we-the-rebel-alliance/ashby-plugin#v0.0.0
-```
-
-Or in `opencode.json(c)`:
-
-```json
-{
-  "plugins": [{ "package": "github:we-the-rebel-alliance/ashby-plugin#v0.0.0" }]
-}
-```
-
-An Org Admin must turn on Ashby's MCP Server (Admin → Organization Setup → Opt-In Features) and give each user
-Elevated Access. This is the `v0.0.0` release on
-[plugin-contract](https://github.com/we-the-rebel-alliance/plugin-contract).
-
-## Sign in
-
-One account is the server `ashby`. Sign in once, with `/connect` (choose `ashby`) or:
-
-```sh
 opencode mcp auth ashby
 ```
 
-Several accounts are several servers. Add one alias per account:
+Ask the agent to list your interviews or to read a candidate, or run `status` to see every alias.
 
-```json
-{
-  "plugins": [
-    {
-      "package": "github:we-the-rebel-alliance/ashby-plugin#v0.0.0",
-      "options": { "accounts": { "work": {}, "personal": {} } }
-    }
-  ]
-}
-```
+## Documentation
 
-That adds `ashby-work` and `ashby-personal`, each with its own OAuth. Sign in to each:
+| Section | Pages |
+|---|---|
+| Getting started | [Installation](docs/getting-started/installation.md), [Quick start](docs/getting-started/quickstart.md), [Configuration](docs/configuration.md) |
+| Guides | [Accounts](docs/accounts.md), [Automations](docs/automations.md), [Troubleshooting](docs/guides/troubleshooting.md) |
+| Reference | [Capabilities](docs/capabilities.md), [Errors](docs/reference/errors.md), [Security](docs/reference/security.md) |
+| Development | [Architecture](docs/development/architecture.md), [Testing and checks](docs/development/testing.md), [Release](docs/development/release.md) |
 
-```sh
-opencode mcp auth ashby-work
-opencode mcp auth ashby-personal
-```
-
-`status` lists every alias and its state. `probe({ account })` names the signed-in credential of one alias, which
-Ashby does not confirm. With more than one alias, every method that takes an account needs one: leaving it out is
-`ACCOUNT_REQUIRED`, and an alias the plugin does not serve is `ACCOUNT_UNKNOWN`.
-
-## Skills
-
-The plugin ships two skills. `ashby` covers reads: a candidate's stage and profile, pipelines and counts, interviews,
-feedback and pending tasks. `ashby-write` covers changes: a note, a new candidate, an application stage, an AI screening
-draft, feedback to Ashby. OpenCode loads both when the plugin starts. They say when to use the plugin rather than
-guess, how to pick an account when several are signed in, and whom a change reaches.
-
-## Access
-
-`access` is the ceiling for the agent rules the plugin generates:
-
-| Level           | Reads | Everything else |
-| --------------- | ----- | --------------- |
-| `all` (default) | run   | run             |
-| `ask-changes`   | run   | ask first       |
-| `read-only`     | run   | off             |
-
-The 22 pass-through tools are one rule per alias (`ashby-work_*` for `work`); a rule or grant for one alias never
-matches another alias's tools. A person can still add a narrower rule, which wins.
-
-## Options
-
-Every option is optional; [Configuration](docs/configuration.md) has examples.
-
-| Option | Default | Meaning |
-|---|---|---|
-| `access` | `all` | The ceiling for the generated rules: `all`, `ask-changes` or `read-only`. |
-| `accounts` | one `default` account | A map of alias to profile. Each alias is its own Ashby MCP server (`ashby`, `ashby-<alias>`). The profile has no fields. |
-| `allowUntestedHost` | `false` | Start outside the tested `>=2.4.1 <2.5.0` range. Leave it `false`; use it for one migration only. |
-
-## Capabilities
+The declaration below is generated from the manifest.
 
 <!-- generated:capabilities -->
 ### Methods
@@ -137,9 +97,7 @@ None.
 None.
 <!-- /generated:capabilities -->
 
-## Errors
-
-Every failure reads `CODE: What happened. Next step: What to do.` The contract's codes are below; the plugin adds none.
+### Errors
 
 <!-- generated:errors -->
 | Code | Meaning |
@@ -167,36 +125,25 @@ Every failure reads `CODE: What happened. Next step: What to do.` The contract's
 | `UNAVAILABLE` | the provider could not be reached |
 <!-- /generated:errors -->
 
-The bundled skill frontmatter is parsed as YAML, so a `description: >` or `description: |` block scalar registers its
-folded or literal text, not the marker. A malformed file (invalid YAML, a missing field, or a bare block marker) fails
-setup with `SCHEMA_VIOLATION`; the contract's table above describes the code.
+## Development
 
-## Troubleshooting
+```sh
+npm ci --ignore-scripts
+npm run bundle && git diff --exit-code dist/
+npm run check
+python3 -m venv .venv && .venv/bin/pip install -r docs/requirements.txt
+.venv/bin/mkdocs build --strict
+```
 
-- **No Ashby tools, or `NEEDS_SIGN_IN`.** Sign in to that account's server: `/connect` and choose it, or
-  `opencode mcp auth ashby` (and `ashby-<alias>` for another alias). An Org Admin must have turned on Ashby's MCP
-  Server and given the person Elevated Access.
-- **`ACCOUNT_REQUIRED`.** The plugin serves several aliases; pass `account`, one of the aliases `status` lists.
-  `ACCOUNT_UNKNOWN` means the alias is not configured; `status` has the real list.
-- **`RATE_LIMITED`.** Wait a minute, then retry with fewer, narrower calls. `UNAVAILABLE` means Ashby could not be
-  reached; retry once, then call `status`.
-- **`CURSOR_INVALID`.** A cursor belongs to one account and source. Read again without it, or pass the cursor with the
-  account that issued it.
-- **No interviews.** An interview is listed once it started 30 minutes ago, and a cancelled one is never listed. Pass
-  `since` (or the previous cursor) to read a longer window; an empty page is not a failed one.
-- **`HOST_UNTESTED`.** OpenCode is outside the plugin's `>=2.4.1 <2.5.0` range; install 2.4.1. `allowUntestedHost`
-  exists for one migration and should stay `false`.
-- **`PERMISSION_DENIED`.** The person's own rules refused the call. Change the rule or the `access` level; the plugin
-  never routes around it.
-- **`SCHEMA_VIOLATION` from setup.** A bundled `skills/<id>/SKILL.md` has invalid YAML, a missing field or a bare block
-  marker. The error names the file; reinstall the plugin or fix the file. Descriptions written as `>`, `|`, `>-` or
-  `|-` register their text.
+`npm run check` runs biome, the type check, the bundle check, vitest, `plugin-kit check` and the packed entry. See
+[CONTRIBUTING.md](CONTRIBUTING.md) for the tests and the manifest-first rule.
 
-## Docs
+## Release
 
-- [Capabilities](docs/capabilities.md): the source and the 22 pass-through tools.
-- [Accounts](docs/accounts.md): one server per alias, sign-in, and picking an account in a call.
-- [Configuration](docs/configuration.md): every option.
-- [Architecture](docs/architecture.md): the provider client, the OpenCode APIs used, and what is cached.
-- [Automations](docs/automations.md): a timer recipe for the interviews source.
-- [Security](docs/security.md): what leaves the machine, redaction, and untrusted data.
+A release is an annotated tag `v<version>` on `master`, cut with `npx plugin-kit release <version>`. CI's release
+workflow checks that the tag names the package's version and publishes the GitHub Release with the tarball,
+`SHA256SUMS` and the conformance report. Nothing is published to npm.
+
+## Licence
+
+MIT. See [LICENSE](LICENSE).
