@@ -18,7 +18,9 @@ const DOCS = [
   "AGENTS.md",
 ]
 
-const SECTIONS = ["What it does", "Highlights", "30-second start", "Documentation", "Development", "Release", "Licence"]
+const SECTIONS = ["What it does", "Contract", "Highlights", "30-second start", "Documentation", "Development", "Release", "Licence"]
+const CONTRACT = ["For", "Not for", "Publishes", "Consumes", "Run by"]
+const CONTRACT_PAGE = "docs/reference/contract.md"
 const SITE = ["mkdocs.yml", "docs/index.md", "docs/requirements.txt", "docs/stylesheets/extra.css", "docs/javascripts/mermaid-init.js"]
 
 const text = (file: string) => readFileSync(new URL(`../../${file}`, import.meta.url), "utf8")
@@ -60,6 +62,24 @@ describe("repository style", () => {
   test("README carries the standard sections, in order", () => {
     const heads = [...text("README.md").matchAll(/^## (.+)$/gm)].map((match) => match[1]!.trim())
     expect(heads.filter((head) => SECTIONS.includes(head))).toEqual(SECTIONS)
+  })
+
+  test("the README states its contract, and the docs site says it in full", () => {
+    const contract =
+      text("README.md")
+        .split(/^## Contract$/m)[1]
+        ?.split(/^## /m)[0] ?? ""
+    for (const label of CONTRACT) {
+      const line = contract.split("\n").find((candidate) => candidate.startsWith(`- **${label}:**`))
+      expect({ label, line }).toEqual({ label, line: expect.stringMatching(/\*\*[^*]+:\*\* \S/) })
+    }
+    expect({ page: CONTRACT_PAGE, exists: existsSync(new URL(`../../${CONTRACT_PAGE}`, import.meta.url)) }).toEqual({
+      page: CONTRACT_PAGE,
+      exists: true,
+    })
+    const page = text(CONTRACT_PAGE)
+    for (const label of CONTRACT) expect(page).toContain(`**${label}:**`)
+    expect(text("mkdocs.yml")).toContain("- Contract: reference/contract.md")
   })
 
   test("the docs site is MkDocs Material, with pinned requirements", () => {
