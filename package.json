@@ -15,6 +15,9 @@
   "license": "MIT",
   "repository": "github:we-the-rebel-alliance/ashby-plugin",
   "homepage": "https://github.com/we-the-rebel-alliance/ashby-plugin#readme",
+  "overrides": {
+    "cross-spawn": "^7.1.2"
+  },
   "bugs": {
     "url": "https://github.com/we-the-rebel-alliance/ashby-plugin/issues"
   },
