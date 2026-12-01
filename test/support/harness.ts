@@ -100,6 +100,8 @@ export interface Harness {
   readonly calls: readonly RecordedCall[]
   callTool(method: string, input: unknown, options?: { readonly signal?: AbortSignal }): Promise<CallAnswer>
   callsOf(alias: string): readonly RecordedCall[]
+  /** Change one alias's host state after setup, as the host does when a sign-in finishes or lapses. */
+  setServerState(alias: string, state: NonNullable<HarnessAccount["status"]>): void
   dispose(): Promise<void>
 }
 
@@ -391,6 +393,10 @@ export async function startHarness(options: HarnessOptions = {}): Promise<Harnes
     },
     callsOf(alias) {
       return calls.filter((call) => call.alias === alias)
+    },
+    setServerState(alias, state) {
+      const server = serverOf(accountName(manifest.plugin.name, alias))
+      if (server !== undefined) server.state = state
     },
     async dispose() {
       if (disposed) return
