@@ -6,7 +6,7 @@ through. It is not a service, and it stores neither credentials nor Ashby's data
 - **For:** Ashby's official MCP server in OpenCode, for recruiters and hiring teams: one Ashby account per alias, interviews as meeting events, and Ashby's own 22 MCP tools for candidates, pipelines and feedback.
 - **Not for:** sign-in, credentials, the MCP transport, permission prompts or an agent runtime, which OpenCode holds; or Ashby's own tool inputs, results and account data, which Ashby's MCP server holds.
 - **Publishes:** each GitHub Release at tag `v<version>`: the npm tarball `@we-the-rebel-alliance/ashby-plugin` at that version, with its capabilities manifest at version 1; `conformance.json`; and `SHA256SUMS` over both. Nothing is published to npm.
-- **Consumes:** `@we-the-rebel-alliance/plugin-contract` v0.0.0, locked at commit `f7f0e011f6c036766e721ead9d4d902587e04c44`, and bundled into `dist/`; OpenCode's plugin API 2.4.1; and Ashby's MCP server for `list_interviews` and its 22 tools.
+- **Consumes:** `@we-the-rebel-alliance/plugin-contract` v0.1.1, locked at commit `a6d5e94509995a05c24724564a5beebfc176fad0`, and bundled into `dist/`; OpenCode's plugin API 2.4.1; and Ashby's MCP server for `list_interviews` and its 22 tools.
 - **Run by:** today a person's own OpenCode installs it from the release tag. The managed service's host holds its curated pin until it moves to this repository's v0.0.0 line (app#9088); `deploy` does not run it.
 
 ## Where the line holds

@@ -7,8 +7,19 @@
  * no state of its own: it passes the versions, the states, the problems setup recorded and what
  * `await call.unguardedAgents()` answered. An unreadable agent list is that call's `{ ok: false, error }`, which
  * `statusAnswer` records as a problem and answers with an empty list, never a zero it did not read.
+ *
+ * One account recorder, built with the handler, gives every status list to `record`, so an account that signs in, signs
+ * out or newly needs a sign-in writes its one event (contract §19). A state that repeats writes nothing.
  */
-import { type AccountSignal, accountStatuses, accountsOf, STATUS_SCHEMA, statusAnswer } from "@we-the-rebel-alliance/plugin-contract/accounts"
+import {
+  type AccountSignal,
+  type AccountStatus,
+  accountStatuses,
+  accountsOf,
+  createAccountTelemetry,
+  STATUS_SCHEMA,
+  statusAnswer,
+} from "@we-the-rebel-alliance/plugin-contract/accounts"
 import type { Manifest } from "@we-the-rebel-alliance/plugin-contract/manifest"
 import type { MethodHandler } from "@we-the-rebel-alliance/plugin-contract/register"
 import { type HostContext, type ServerRecord, serverRecord } from "../accounts.ts"
@@ -45,6 +56,7 @@ export interface StatusParts {
 }
 
 export function createStatusHandler(parts: StatusParts): MethodHandler {
+  const accountEvents = createAccountTelemetry(parts.manifest, { version: parts.version })
   return {
     description:
       "Report this plugin's state: its OpenCode range, every Ashby account alias and whether it needs a sign-in, and one next step. It takes no account and reads no Ashby content.",
@@ -64,11 +76,13 @@ export function createStatusHandler(parts: StatusParts): MethodHandler {
       }
       const signals: Record<string, AccountSignal> = {}
       for (const account of plan.value.accounts) signals[account.alias] = signalOf(await serverRecord(parts.context, account.alias))
+      const statuses: readonly AccountStatus[] = plan.value.accounts.length === 0 ? [] : accountStatuses(plan.value.accounts, signals)
+      accountEvents.record(statuses)
       return statusAnswer({
         manifest: parts.manifest,
         version: parts.version,
         hostVersion: parts.hostVersion,
-        accounts: plan.value.accounts.length === 0 ? [] : accountStatuses(plan.value.accounts, signals),
+        accounts: statuses,
         problems: [...parts.accountProblems],
         unguardedAgents: await call.unguardedAgents(),
       })
