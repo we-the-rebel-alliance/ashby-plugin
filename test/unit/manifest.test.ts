@@ -58,6 +58,7 @@ describe("the capabilities manifest", () => {
       "keywords",
       "license",
       "name",
+      "overrides",
       "repository",
       "scripts",
       "type",
