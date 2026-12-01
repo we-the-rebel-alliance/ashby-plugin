@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.1 (2026-12-01)
+
+- The README reads to the repository style, with the standard sections and a 30-second start.
+- The README states the repository's contract: what the plugin is for and is not for, what each release publishes and
+  consumes, and who runs it today.
+
 ## 0.0.0 (2026-11-25)
 
 - One manifest: 25 methods — 3 own (`status`, `events_list`, `probe`) and 22 pass-through `mcp:<tool>` rows (14 read,
