@@ -19717,7 +19717,7 @@ var pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "
 var checked = checkManifest(pkg.capabilities);
 if (!checked.ok) throw new Error(`ashby: capabilities is not a valid manifest: ${checked.problems.join("; ")}`);
 var manifest = checked.value;
-var version2 = typeof pkg.version === "string" && pkg.version !== "" ? pkg.version : "0.0.1";
+var version2 = typeof pkg.version === "string" && pkg.version !== "" ? pkg.version : "0.0.0";
 var packageName = typeof pkg.name === "string" && pkg.name !== "" ? pkg.name : "@we-the-rebel-alliance/ashby-plugin";
 
 // src/provider/interviews.ts
