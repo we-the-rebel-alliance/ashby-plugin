@@ -42,7 +42,7 @@ An Org Admin must turn on Ashby's MCP Server (Admin → Organization Setup → O
 Elevated Access. Then install the plugin and sign in:
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/ashby-plugin#v0.0.1
+opencode plugin add github:we-the-rebel-alliance/ashby-plugin#v0.0.2
 opencode mcp auth ashby
 ```
 
