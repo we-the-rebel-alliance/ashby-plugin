@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.0.2 (2026-12-01)
+
+- An account that signs in, signs out or newly needs a sign-in writes one event into the local log, through
+  plugin-contract v0.1.1.
+- Each release's `SHA256SUMS` names its files by bare name, so `sha256sum -c SHA256SUMS` passes in a download folder.
+- The lockfile resolves `cross-spawn` 7.1.2, past GHSA-ghv9-86vm-4v8m, through the manifest's `overrides`; the OpenCode
+  2.4.x packages pin 7.0.6 exactly and no release in that line carries the fix.
+
 ## 0.0.1 (2026-12-01)
 
 - The README reads to the repository style, with the standard sections and a 30-second start.
