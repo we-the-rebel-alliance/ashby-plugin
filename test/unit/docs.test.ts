@@ -124,14 +124,15 @@ describe("repository style", () => {
     expect(jobs(".github/workflows/ci.yml")["ci"]?.needs).toEqual(["plugin", "pack"])
     expect(ci).toMatch(/^ {2}ci:\n {4}name: ci\n {4}if: always\(\)$/m)
     expect(ci).toMatch(/^on:\n {2}pull_request:\n {2}push:\n {4}branches:\n {6}- master\n {2}merge_group:$/m)
-    expect(ci).toContain("group: ci-${{ github.workflow }}-${{ github.ref }}")
-    expect(ci).toContain("cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}")
+    expect(ci).toMatch(/^ {2}group: ci-\$\{\{ github\.workflow \}\}-\$\{\{ github\.ref \}\}$/m)
+    expect(ci).toMatch(/^ {2}cancel-in-progress: \$\{\{ github\.ref != 'refs\/heads\/master' \}\}$/m)
   })
 
   test("the docs workflow calls the org's reusable Pages publish, pinned, and grants what it needs", () => {
     expect(jobs(".github/workflows/docs.yml")["pages"]?.uses).toBe(`${REUSABLE}/reusable-docs-publish.yml@${PINNED}`)
     expect(jobs(".github/workflows/docs.yml")["pages"]?.with).toEqual({ runner: "boxd-public" })
-    expect(jobs(".github/workflows/docs.yml")["pages"]?.permissions).toEqual({ pages: "write", "id-token": "write" })
+    // `contents: read` too: a job-level block zeroes every scope it does not name, and the reusable workflow checks out.
+    expect(jobs(".github/workflows/docs.yml")["pages"]?.permissions).toEqual({ contents: "read", pages: "write", "id-token": "write" })
     expect(text(".github/workflows/docs.yml")).toMatch(/^on:\n {2}push:\n {4}branches:\n {6}- master\n {2}workflow_dispatch:$/m)
   })
 

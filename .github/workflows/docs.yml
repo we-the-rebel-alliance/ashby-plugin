@@ -16,7 +16,10 @@ permissions:
 jobs:
   pages:
     name: pages
+    # `contents: read` beside the two Pages scopes: a job-level block sets every scope it does not name to none, and
+    # the reusable workflow checks this repository out with the token.
     permissions:
+      contents: read
       pages: write
       id-token: write
     uses: we-the-rebel-alliance/.github/.github/workflows/reusable-docs-publish.yml@494b0603415be54b4028b4c33e4f64b1a3d98266
