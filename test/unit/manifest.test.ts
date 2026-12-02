@@ -59,6 +59,7 @@ describe("the capabilities manifest", () => {
       "license",
       "name",
       "overrides",
+      "private",
       "repository",
       "scripts",
       "type",
@@ -75,6 +76,8 @@ describe("the capabilities manifest", () => {
     expect(pkg["engines"]).toEqual({ node: ">=24" })
     expect(pkg["type"]).toBe("module")
     expect(pkg["license"]).toBe("MIT")
+    // No org package is published to npm: the GitHub Release is the publication.
+    expect(pkg["private"]).toBe(true)
     expect(pkg["repository"]).toBe("github:we-the-rebel-alliance/ashby-plugin")
     expect(pkg["exports"]).toEqual({ "./server": "./dist/index.js" })
     expect(pkg["files"]).toEqual(["dist", "skills", "assets", "README.md", "LICENSE", "NOTICE"])
@@ -88,7 +91,7 @@ describe("the capabilities manifest", () => {
       "@opencode/plugin": "2.4.1",
       "@opencode/sdk": "2.4.1",
       "@types/node": "24.19.2",
-      "@we-the-rebel-alliance/plugin-contract": "github:we-the-rebel-alliance/plugin-contract#v0.1.1",
+      "@we-the-rebel-alliance/plugin-contract": "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.1.1",
       esbuild: "0.28.2",
       typescript: "5.9.3",
       vitest: "5.1.1",

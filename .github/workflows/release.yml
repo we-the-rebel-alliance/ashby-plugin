@@ -1,8 +1,9 @@
 name: Release
 
-# A tag v<package.json version> on a master commit whose CI passed creates the GitHub Release. Releases are not
-# published to npm: a consumer pins the tag, github:we-the-rebel-alliance/ashby-plugin#v<version>, and dist/ is committed
-# and checked by this workflow. Only the owner decides a release; an agent never pushes a tag on its own.
+# A tag v<package.json version> on a master commit whose CI passed creates the GitHub Release through the
+# organisation's reusable plugin release: the packed package, plugin-kit's conformance report and bare-filename
+# SHA256SUMS, never npm. The committed dist/ is what that tag installs, with no build. Only the owner decides a
+# release; an agent never pushes a tag on its own.
 
 on:
   push:
@@ -19,43 +20,9 @@ concurrency:
 jobs:
   release:
     name: release
-    runs-on: boxd-public
-    timeout-minutes: 20
+    # The reusable release creates the Release with this token; a called workflow cannot hold more than its caller.
     permissions:
       contents: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 24
-          package-manager-cache: false
-      - name: Fetch the contract over HTTPS
-        run: git config --global url."https://github.com/".insteadOf "ssh://git@github.com/"
-      - run: npm ci --ignore-scripts
-      - run: npm run check
-      - name: The tag names this package's version
-        env:
-          TAG: ${{ github.ref_name }}
-        run: |
-          set -euo pipefail
-          version="$(node -p "require('./package.json').version")"
-          test "v${version}" = "$TAG"
-      - name: Pack the release files
-        run: |
-          set -euo pipefail
-          mkdir -p release
-          npx plugin-kit check --json > release/conformance.json
-          npm pack --pack-destination release
-          (cd release && sha256sum ./*.tgz ./conformance.json > SHA256SUMS)
-      - name: Check the files against SHA256SUMS
-        run: (cd release && sha256sum -c SHA256SUMS)
-      - name: Create the GitHub Release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
-          REPO: ${{ github.repository }}
-        run: |
-          set -euo pipefail
-          gh release create "$TAG" release/*.tgz release/conformance.json release/SHA256SUMS --repo "$REPO" --verify-tag --title "$TAG" --generate-notes
+    uses: we-the-rebel-alliance/.github/.github/workflows/reusable-plugin-release.yml@494b0603415be54b4028b4c33e4f64b1a3d98266
+    with:
+      runner: boxd-public
