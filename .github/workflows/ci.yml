@@ -1,37 +1,39 @@
 name: ci
 
+# The plugin's CI is the organisation's reusable plugin workflow, pinned to the commit this repository reviewed:
+# lint, typecheck, the committed bundle, the tests, the contract conformance, the generated docs check, the docs site,
+# actionlint and an OpenCode install smoke test. `pack` is the one step of the old `check` script the reusable workflow
+# does not run. `ci` is the required check: it passes only when `plugin` and `pack` both passed.
+#
+# Public repository: the reusable jobs ask for the org's public runner, `boxd-public`, by name. A pull request from a
+# fork waits for approval before it runs there.
+
 on:
   pull_request:
   push:
     branches:
       - master
+  merge_group:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
 
 jobs:
-  docs:
-    name: docs
-    runs-on: boxd-public
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - run: python3 -m venv .venv && .venv/bin/pip install -r docs/requirements.txt
-      - run: .venv/bin/mkdocs build --strict
+  plugin:
+    name: plugin
+    uses: we-the-rebel-alliance/.github/.github/workflows/reusable-plugin-ci.yml@494b0603415be54b4028b4c33e4f64b1a3d98266
+    with:
+      runner: boxd-public
+      install: true
 
-  ci:
-    name: ci
-    needs: docs
-    # A public repository: the job runs on the org's `boxd-public` runner, named directly. A pull request from a fork
-    # waits for approval before it runs.
+  pack:
+    name: pack
     runs-on: boxd-public
-    timeout-minutes: 30
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -40,10 +42,26 @@ jobs:
         with:
           node-version: 24
           package-manager-cache: false
-      - name: Fetch the contract over HTTPS
-        # The contract is a public repository, and npm records its GitHub dependency over ssh. A runner has no key.
-        run: git config --global url."https://github.com/".insteadOf "ssh://git@github.com/"
       - run: npm ci --ignore-scripts
-      - name: Bundle and check dist/
-        run: npm run bundle && git diff --exit-code dist/
-      - run: npm run check
+      - run: npm run test:pack
+
+  # The one check the branch rule requires (`ci`, decision 0011): it passes only when every job above passed.
+  ci:
+    name: ci
+    if: always()
+    needs: [plugin, pack]
+    runs-on: boxd-public
+    timeout-minutes: 5
+    steps:
+      - name: Every job passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          set -euo pipefail
+          echo "The jobs ended: $RESULTS"
+          for result in $RESULTS; do
+            if [ "$result" != "success" ]; then
+              echo "A job did not pass: $result"
+              exit 1
+            fi
+          done

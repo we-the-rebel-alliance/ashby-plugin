@@ -1,4 +1,8 @@
-name: Docs
+name: docs
+
+# Builds the documentation site on every push to master and every manual run through the organisation's reusable docs
+# publish, and deploys it to GitHub Pages only from a push to master: the deploy job carries that condition, so a
+# manual run on another branch builds and stops.
 
 on:
   push:
@@ -9,45 +13,15 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: pages-${{ github.ref }}
-  cancel-in-progress: false
-
 jobs:
-  build:
-    name: build
-    runs-on: boxd-public
-    timeout-minutes: 20
+  pages:
+    name: pages
+    # `contents: read` beside the two Pages scopes: a job-level block sets every scope it does not name to none, and
+    # the reusable workflow checks this repository out with the token.
     permissions:
       contents: read
       pages: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Build MkDocs site
-        run: python3 -m venv .venv && .venv/bin/pip install -r docs/requirements.txt && .venv/bin/mkdocs build --strict
-      - name: Configure GitHub Pages
-        uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
-      - name: Upload Pages artifact
-        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
-        with:
-          path: site
-
-  deploy:
-    name: deploy
-    runs-on: boxd-public
-    timeout-minutes: 20
-    needs: build
-    # Pages deploys only from master: never a pull request, never a manual run on another branch. The build still runs.
-    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
-    permissions:
-      pages: write
       id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+    uses: we-the-rebel-alliance/.github/.github/workflows/reusable-docs-publish.yml@494b0603415be54b4028b4c33e4f64b1a3d98266
+    with:
+      runner: boxd-public
