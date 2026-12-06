@@ -144,6 +144,7 @@ describe("repository style", () => {
     expect(text("docs/fonts/openmono/ATTRIBUTION.md")).toContain("OpenMono")
     expect(text("mkdocs.yml")).toMatch(/^ {2}font: false$/m)
     expect(text("mkdocs.yml")).not.toContain("code: JetBrains Mono")
+    expect(stylesheet.match(/@font-face/g)).toHaveLength(6)
     expect(stylesheet).toContain('--md-code-font: "OpenMono"')
     expect(stylesheet).toContain('--md-text-font: "Inter"')
     expect(stylesheet).toContain('font-feature-settings: "kern", "calt"')
