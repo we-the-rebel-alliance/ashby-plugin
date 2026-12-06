@@ -14,7 +14,7 @@ npm run bundle && git diff --exit-code dist/
 npm run check
 python3 -m venv .venv && .venv/bin/pip install -r docs/requirements.txt
 .venv/bin/mkdocs build --strict
-./scripts/brand-guard.sh
+bash scripts/brand-guard.sh
 ```
 
 `npm run check` runs, in order:

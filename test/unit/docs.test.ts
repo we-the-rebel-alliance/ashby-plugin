@@ -150,7 +150,7 @@ describe("repository style", () => {
     const actionlint = text(".github/actionlint.yaml")
     for (const label of ["boxd", "boxd-public", "boxd-windows", "boxd-deploy"]) expect(actionlint).toContain(label)
     expect(text(".github/workflows/ci.yml")).toContain("actionlint -color")
-    expect(text(".github/workflows/ci.yml")).toContain("./scripts/brand-guard.sh")
+    expect(text(".github/workflows/ci.yml")).toContain("bash scripts/brand-guard.sh")
     expect(existsSync(new URL("../../scripts/brand-guard.sh", import.meta.url))).toBe(true)
   })
 

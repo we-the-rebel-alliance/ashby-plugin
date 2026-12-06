@@ -32,7 +32,7 @@ workflow lint and the brand guard; the `ci` job needs all of them:
 ```sh
 python3 -m venv .venv && .venv/bin/pip install -r docs/requirements.txt
 .venv/bin/mkdocs build --strict
-./scripts/brand-guard.sh
+bash scripts/brand-guard.sh
 ```
 
 `package.json` has no `build`, `prepack`, `prepare`, `preinstall`, `install` or `postinstall` script: npm prepares a git

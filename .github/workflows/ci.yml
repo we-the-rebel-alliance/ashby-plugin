@@ -111,7 +111,7 @@ jobs:
         with:
           persist-credentials: false
       - name: No product name in the runtime code
-        run: ./scripts/brand-guard.sh
+        run: bash scripts/brand-guard.sh
 
   # The one check the branch rule requires (`ci`, decision 0011): it passes only when every job above passed.
   ci:
