@@ -4,25 +4,25 @@
 
 - OpenCode `>=2.4.1 <2.5.0`. The plugin is tested on 2.4.1; another release is refused with `HOST_UNTESTED`.
 - Node.js 24, which OpenCode runs on.
-- An Ashby Org Admin who can turn on Ashby's MCP Server (Admin → Organization Setup → Opt-In Features) and give each
+- An Ashby Org Admin who can turn on Ashby's MCP Server (Admin → `Organization Setup` → Opt-In Features) and give each
   user Elevated Access.
 
 ## Install
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/ashby-plugin#v0.0.2
+opencode plugin add github:we-the-rebel-alliance/ashby-plugin#v0.0.0
 ```
 
 Or add the package to `opencode.json(c)`:
 
 ```json
 {
-  "plugins": [{ "package": "github:we-the-rebel-alliance/ashby-plugin#v0.0.2" }]
+  "plugins": [{ "package": "github:we-the-rebel-alliance/ashby-plugin#v0.0.0" }]
 }
 ```
 
 Install from a release tag. There is no `master` install: the tag carries the committed `dist/index.js` and the
-`v0.1.1` contract.
+`v0.3.0` contract.
 
 ## Sign in
 

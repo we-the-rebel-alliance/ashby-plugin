@@ -12,7 +12,7 @@ The profile has no fields.
 
 ## The profile
 
-The profile has no fields in v0. An alias is the account; Ashby's server already knows which organization it serves.
+The profile has no fields in v0. An alias is the account; Ashby's server already knows which organisation it serves.
 `accounts: { "work": {}, "personal": {} }` adds two servers, `ashby-work` and `ashby-personal`. With no `accounts`
 option there is exactly one account, `default`, whose server is `ashby`.
 

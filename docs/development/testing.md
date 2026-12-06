@@ -1,7 +1,10 @@
 # Testing and checks
 
-CI has two jobs on the `boxd-public` runner. `docs` builds this site with `mkdocs build --strict`, and `ci` needs it and
-runs the plugin's checks. The required status check is `ci`.
+CI has six jobs on the `boxd-public` runner. `plugin` calls the organisation's reusable plugin CI (lint, typecheck, the
+committed bundle, the tests, `plugin-kit check` and the generated docs), and `pack` imports the packed entry. `docs`
+builds this site with `mkdocs build --strict` and proves it carries the self-hosted faces and asks no font host.
+`actionlint` lints every workflow with the organisation's runner labels, and `brand` runs the repository's brand guard.
+The required status check is `ci`, and it needs every one of them.
 
 ## Locally
 
@@ -11,6 +14,7 @@ npm run bundle && git diff --exit-code dist/
 npm run check
 python3 -m venv .venv && .venv/bin/pip install -r docs/requirements.txt
 .venv/bin/mkdocs build --strict
+bash scripts/brand-guard.sh
 ```
 
 `npm run check` runs, in order:

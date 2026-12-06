@@ -22,7 +22,7 @@ the tool is the alias's server: `ashby-<alias>_<tool>`.
 Each bullet ends with the sentence to write before the call; name the real candidate, job and stage in it.
 
 - `ashby_create_candidate`: a new person record everyone with access to candidates sees. First run
-  `ashby_search_records_by_name` on the name, and on the email if the person gave one; with a match, say so and don't
+  `ashby_search_records_by_name` on the name, and on the email if the person gave one; with a match, say so and do not
   create a duplicate. Use only the contact details the person gave. "This adds [name] as a candidate, which everyone
   with access to candidates sees."
 - `ashby_consider_candidate_for_job`: adds the candidate to the job's pipeline at its first stage, which the job's
@@ -36,7 +36,7 @@ Each bullet ends with the sentence to write before the call; name the real candi
   '[text]' to [name]'s profile, which everyone with access sees, and may notify people following [name]."
 - `ashby_change_application_stage`: moves an application to another stage, or archives it. Both change what the hiring
   team sees, and either can start that stage's automatic activities: archiving runs the Archived stage's, so the
-  candidate still gets any automated archive email, and an archive closes interview requests that aren't scheduled yet
+  candidate still gets any automated archive email, and an archive closes interview requests that are not scheduled yet
   (the scheduled ones stay). Make that call only when the person asked for that exact move, never to record a note.
   "This moves [name]'s application for [job] to [stage]/archives it, which the hiring team sees, and its automations may
   email [name]."
@@ -67,8 +67,8 @@ There is no tool to hire, to make or send an offer, or to email a candidate: say
 app. Rejecting is an archive, so it uses the stage tool above. Scheduling or rescheduling an interview is Ashby's web
 app too.
 
-If a change is refused or asks, that is the person's own configuration: don't edit it, and never work around a refusal
-(no other tool, script, note or route to the same effect). Don't suggest "allow" or "Always allow". Say exactly what to
+If a change is refused or asks, that is the person's own configuration: do not edit it, and never work around a refusal
+(no other tool, script, note or route to the same effect). Do not suggest "allow" or "Always allow". Say exactly what to
 change in Ashby's web app: the candidate, the job, the stage, and for an archive the reason the person gives.
 
 ## Decisions on candidates are the person's
