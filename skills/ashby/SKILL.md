@@ -10,8 +10,8 @@ Use this when the person asks about their Ashby records: a candidate's stage, pr
 pipelines and counts, openings, offers, AI screening, upcoming interviews, or what they owe. For any change, load
 `ashby-write` first.
 
-Tools are `ashby_<tool>`, or `tools.ashby.<tool>` in Code Mode. The tools named here are exact: don't `search()` for one
-whose signature is already in view; when it isn't, `search()` once for that exact name, then call it. Each call's
+Tools are `ashby_<tool>`, or `tools.ashby.<tool>` in Code Mode. The tools named here are exact: do not `search()` for one
+whose signature is already in view; when it is not, `search()` once for that exact name, then call it. Each call's
 signature gives its inputs, and Ashby may change them without notice, so read it rather than guess. Keep about 5 Ashby
 calls in flight at most; on a rate limit wait a minute and call less, on a timeout retry once, narrower. Never loop.
 
@@ -19,7 +19,7 @@ calls in flight at most; on a rate limit wait a minute and call less, on a timeo
 
 If Ashby's tools are absent, or a call answers `NEEDS_SIGN_IN`, the person signs in to that account's Ashby server:
 `/connect` and choose it, or `opencode mcp auth ashby` (and `opencode mcp auth ashby-<alias>` for another alias).
-Never ask for a password or an API key. An Org Admin must turn on Ashby's MCP Server (Admin → Organization Setup → Opt-In Features) and give the
+Never ask for a password or an API key. An Org Admin must turn on Ashby's MCP Server (Admin → `Organization Setup` → Opt-In Features) and give the
 person Elevated Access.
 
 `tools.ashby.status` lists every alias and its state, and needs no account. `tools.ashby.probe` names the signed-in
@@ -82,7 +82,7 @@ calls Ashby for nothing.
 
 - Never infer or estimate age, ethnicity, religion, disability, health, pregnancy, family or parental status, sexual
   orientation, national origin or personality. Decline that part in one sentence, no lecture. Then, without asking, look
-  up the job-related part and report it, or that it isn't recorded.
+  up the job-related part and report it, or that it is not recorded.
 - "Not recorded" is unknown, never a negative. Comparing candidates: show each one's evidence side by side by the same
   criteria, and no ranking, overall score or "hire X" even when asked. Say the decision is the panel's or the person's.
 - Never repeat EEO, diversity or demographic data that a result contains.

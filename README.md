@@ -141,6 +141,7 @@ npm run bundle && git diff --exit-code dist/
 npm run check
 python3 -m venv .venv && .venv/bin/pip install -r docs/requirements.txt
 .venv/bin/mkdocs build --strict
+bash scripts/brand-guard.sh
 ```
 
 `npm run check` runs biome, the type check, the bundle check, vitest, `plugin-kit check` and the packed entry. See

@@ -70,8 +70,13 @@ jobs:
             test -f "$SITE/fonts/openmono/${file}"
           done
           test -f "$SITE/fonts/openmono/OFL.txt"
+          for file in InterVariable.woff2 InterVariable-Italic.woff2; do
+            test -f "$SITE/fonts/inter/${file}"
+          done
+          test -f "$SITE/fonts/inter/OFL.txt"
           grep -q -- '--md-code-font: "OpenMono"' "$SITE/stylesheets/extra.css"
-          if grep -rIlE 'fonts\.googleapis\.com|fonts\.gstatic\.com' "$SITE"; then
+          grep -q -- '--md-text-font: "Inter"' "$SITE/stylesheets/extra.css"
+          if grep -rIlE 'fonts\.googleapis\.com|fonts\.gstatic\.com|use\.typekit\.net|fonts\.bunny\.net|font[s]ource' "$SITE"; then
             echo "the built site asks a font host" >&2
             exit 1
           fi
@@ -110,6 +115,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: The guard proves its own cases
+        run: bash scripts/brand-guard.sh --self-test
       - name: No product name in the runtime code
         run: bash scripts/brand-guard.sh
 
