@@ -67,12 +67,12 @@ describe("the capabilities manifest", () => {
     ])
     expect(manifestHash(manifest)).toMatch(/^sha256:[0-9a-f]{64}$/)
     expect(packageName).toBe("@we-the-rebel-alliance/ashby-plugin")
-    expect(version).toBe("0.0.2")
+    expect(version).toBe("0.0.0")
   })
 
   test("declares the package shape the standard names: one server entry, no runtime dependencies, pinned dev tooling", () => {
     expect(pkg["name"]).toBe("@we-the-rebel-alliance/ashby-plugin")
-    expect(pkg["version"]).toBe("0.0.2")
+    expect(pkg["version"]).toBe("0.0.0")
     expect(pkg["engines"]).toEqual({ node: ">=24" })
     expect(pkg["type"]).toBe("module")
     expect(pkg["license"]).toBe("MIT")
@@ -91,7 +91,7 @@ describe("the capabilities manifest", () => {
       "@opencode/plugin": "2.4.1",
       "@opencode/sdk": "2.4.1",
       "@types/node": "24.19.2",
-      "@we-the-rebel-alliance/plugin-contract": "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.1.1",
+      "@we-the-rebel-alliance/plugin-contract": "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.3.0",
       esbuild: "0.28.2",
       typescript: "5.9.3",
       vitest: "5.1.1",

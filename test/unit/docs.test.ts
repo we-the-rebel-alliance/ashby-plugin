@@ -39,6 +39,8 @@ interface Job {
   readonly permissions?: Readonly<Record<string, string>>
   readonly needs?: ReadonlyArray<string>
   readonly steps?: ReadonlyArray<Step>
+  readonly "runs-on"?: string | ReadonlyArray<string>
+  readonly if?: string
 }
 
 interface Workflow {
@@ -119,21 +121,37 @@ describe("repository style", () => {
     // requires a check named exactly `ci`.
     expect(jobs(".github/workflows/ci.yml")["plugin"]?.uses).toBe(`${REUSABLE}/reusable-plugin-ci.yml@${PINNED}`)
     expect(jobs(".github/workflows/ci.yml")["plugin"]?.with).toEqual({ runner: "boxd-public", install: true })
-    // `pack` is the one step of the old `check` script the reusable workflow does not run.
+    // `pack` is the one step of the old `check` script the reusable workflow does not run. `docs`, `actionlint` and
+    // `brand` are the repository's own checks, and the `ci` aggregate needs every one.
     expect(stepScripts(".github/workflows/ci.yml")).toContain("npm run test:pack")
-    expect(jobs(".github/workflows/ci.yml")["ci"]?.needs).toEqual(["plugin", "pack"])
+    expect(jobs(".github/workflows/ci.yml")["ci"]?.needs).toEqual(["plugin", "pack", "docs", "actionlint", "brand"])
     expect(ci).toMatch(/^ {2}ci:\n {4}name: ci\n {4}if: always\(\)$/m)
     expect(ci).toMatch(/^on:\n {2}pull_request:\n {2}push:\n {4}branches:\n {6}- master\n {2}merge_group:$/m)
     expect(ci).toMatch(/^ {2}group: ci-\$\{\{ github\.workflow \}\}-\$\{\{ github\.ref \}\}$/m)
     expect(ci).toMatch(/^ {2}cancel-in-progress: \$\{\{ github\.ref != 'refs\/heads\/master' \}\}$/m)
   })
 
-  test("the docs workflow calls the org's reusable Pages publish, pinned, and grants what it needs", () => {
-    expect(jobs(".github/workflows/docs.yml")["pages"]?.uses).toBe(`${REUSABLE}/reusable-docs-publish.yml@${PINNED}`)
-    expect(jobs(".github/workflows/docs.yml")["pages"]?.with).toEqual({ runner: "boxd-public" })
-    // `contents: read` too: a job-level block zeroes every scope it does not name, and the reusable workflow checks out.
-    expect(jobs(".github/workflows/docs.yml")["pages"]?.permissions).toEqual({ contents: "read", pages: "write", "id-token": "write" })
-    expect(text(".github/workflows/docs.yml")).toMatch(/^on:\n {2}push:\n {4}branches:\n {6}- master\n {2}workflow_dispatch:$/m)
+  test("the docs job builds the site and proves its own faces, and the Pages publish is held to master", () => {
+    const docsJob = jobs(".github/workflows/docs.yml")["build"]
+    expect(docsJob?.["runs-on"]).toBe("boxd-public")
+    expect(stepScripts(".github/workflows/docs.yml")).toContain(
+      "python3 -m venv .venv && .venv/bin/pip install -r docs/requirements.txt && .venv/bin/mkdocs build --strict",
+    )
+    const deploy = jobs(".github/workflows/docs.yml")["deploy"]
+    expect(deploy?.["runs-on"]).toBe("boxd-public")
+    expect(deploy?.if).toBe("github.event_name == 'push' && github.ref == 'refs/heads/master'")
+    const workflow = text(".github/workflows/docs.yml")
+    expect(workflow).toMatch(/uses: actions\/deploy-pages@[0-9a-f]{40}/)
+    expect(workflow).toContain('--md-code-font: "OpenMono"')
+    expect(workflow).toMatch(/^on:\n {2}push:\n {4}branches:\n {6}- master\n {2}workflow_dispatch:$/m)
+  })
+
+  test("actionlint knows the org's runner labels, and a brand job the ci job needs runs the guard", () => {
+    const actionlint = text(".github/actionlint.yaml")
+    for (const label of ["boxd", "boxd-public", "boxd-windows", "boxd-deploy"]) expect(actionlint).toContain(label)
+    expect(text(".github/workflows/ci.yml")).toContain("actionlint -color")
+    expect(text(".github/workflows/ci.yml")).toContain("./scripts/brand-guard.sh")
+    expect(existsSync(new URL("../../scripts/brand-guard.sh", import.meta.url))).toBe(true)
   })
 
   test("the release workflow calls the org's reusable plugin release, pinned, with contents: write", () => {

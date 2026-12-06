@@ -1,8 +1,8 @@
 name: Release
 
 # A tag v<package.json version> on a master commit whose CI passed creates the GitHub Release through the
-# organisation's reusable plugin release: the packed package, plugin-kit's conformance report and bare-filename
-# SHA256SUMS, never npm. The committed dist/ is what that tag installs, with no build. Only the owner decides a
+# organisation's reusable plugin release: the packed package, plugin-kit's conformance report and checksums named by
+# bare file name, never npm. The committed dist/ is what that tag installs, with no build. Only the owner decides a
 # release; an agent never pushes a tag on its own.
 
 on:

@@ -1,12 +1,12 @@
 name: ci
 
-# The plugin's CI is the organisation's reusable plugin workflow, pinned to the commit this repository reviewed:
-# lint, typecheck, the committed bundle, the tests, the contract conformance, the generated docs check, the docs site,
-# actionlint and an OpenCode install smoke test. `pack` is the one step of the old `check` script the reusable workflow
-# does not run. `ci` is the required check: it passes only when `plugin` and `pack` both passed.
+# The plugin's CI is the organisation's reusable plugin workflow plus the three checks that belong to this repository:
+# the docs site with its self-hosted faces, actionlint with the organisation's runner labels, and the brand guard.
+# `pack` is the one step of the old `check` script the reusable workflow does not run. `ci` is the required check: it
+# passes only when every job passed.
 #
-# Public repository: the reusable jobs ask for the org's public runner, `boxd-public`, by name. A pull request from a
-# fork waits for approval before it runs there.
+# Public repository: every job asks for the org's public runner, `boxd-public`, by name. A pull request from a fork
+# waits for approval before it runs there.
 
 on:
   pull_request:
@@ -45,11 +45,79 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm run test:pack
 
+  docs:
+    name: docs
+    runs-on: boxd-public
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the pinned docs tools
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/docs"
+          "$RUNNER_TEMP/docs/bin/pip" install --disable-pip-version-check -r docs/requirements.txt
+          echo "$RUNNER_TEMP/docs/bin" >> "$GITHUB_PATH"
+      - name: Build the site
+        run: mkdocs build --strict --site-dir "$RUNNER_TEMP/site"
+      - name: The site carries its faces and asks no font host
+        env:
+          SITE: ${{ runner.temp }}/site
+        run: |
+          set -euo pipefail
+          for file in OpenMono-Regular.woff2 OpenMono-Italic.woff2 OpenMono-SemiBold.woff2 OpenMono-Bold.woff2; do
+            test -f "$SITE/fonts/openmono/${file}"
+          done
+          test -f "$SITE/fonts/openmono/OFL.txt"
+          grep -q -- '--md-code-font: "OpenMono"' "$SITE/stylesheets/extra.css"
+          if grep -rIlE 'fonts\.googleapis\.com|fonts\.gstatic\.com' "$SITE"; then
+            echo "the built site asks a font host" >&2
+            exit 1
+          fi
+
+  actionlint:
+    name: actionlint
+    runs-on: boxd-public
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install actionlint
+        env:
+          ACTIONLINT_VERSION: 1.7.12
+          ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/actionlint"
+          mkdir -p "$work" "$RUNNER_TEMP/bin"
+          curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors --connect-timeout 20 \
+            -o "$work/actionlint.tar.gz" \
+            "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          echo "${ACTIONLINT_SHA256}  ${work}/actionlint.tar.gz" | sha256sum --check --quiet
+          tar -xzf "$work/actionlint.tar.gz" -C "$work" actionlint
+          install -m 0755 "$work/actionlint" "$RUNNER_TEMP/bin/actionlint"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: Lint every workflow
+        run: actionlint -color
+
+  brand:
+    name: brand
+    runs-on: boxd-public
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: No product name in the runtime code
+        run: ./scripts/brand-guard.sh
+
   # The one check the branch rule requires (`ci`, decision 0011): it passes only when every job above passed.
   ci:
     name: ci
     if: always()
-    needs: [plugin, pack]
+    needs: [plugin, pack, docs, actionlint, brand]
     runs-on: boxd-public
     timeout-minutes: 5
     steps:

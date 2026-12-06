@@ -26,11 +26,13 @@ for `@opencode/*`. The bundle is committed, so a fresh clone and an OpenCode ins
 5. `plugin-kit check` (T0, the declaration, the recordings, T1 and the unsupported host);
 6. `npm pack` and an import of the packed entry.
 
-CI's `docs` job builds the site, and the `ci` job needs it:
+CI's `docs` job builds the site and proves it carries the self-hosted faces, and `actionlint` and `brand` run the
+workflow lint and the brand guard; the `ci` job needs all of them:
 
 ```sh
 python3 -m venv .venv && .venv/bin/pip install -r docs/requirements.txt
 .venv/bin/mkdocs build --strict
+./scripts/brand-guard.sh
 ```
 
 `package.json` has no `build`, `prepack`, `prepare`, `preinstall`, `install` or `postinstall` script: npm prepares a git

@@ -2,7 +2,9 @@
 
 The plugin declares 25 methods: three of its own (`status`, `events_list`, `probe`) and 22 pass-through Ashby MCP
 tools. One events source (`ashby.interviews`). It offers no actions and no bus event: every write is one of Ashby's own
-tools, run by the vendor's server under the person's permission.
+tools, run by the vendor's server under the person's permission. Contract decision D12 holds actions for a plugin whose
+writes are all pass-through tools of a vendor's MCP server, because the vendor's tool takes no `account` and the
+register refuses a handler for an `mcp:` method.
 
 <!-- generated:capabilities -->
 ### Methods
