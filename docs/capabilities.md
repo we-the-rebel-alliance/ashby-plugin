@@ -11,9 +11,9 @@ register refuses a handler for an `mcp:` method.
 
 | Method | Class | Accounts | Operations |
 |---|---|---|---|
-| `status` | read | none | — |
+| `status` | read | none | none |
 | `events_list` | read | optional | `list_interviews` |
-| `probe` | read | optional | — |
+| `probe` | read | optional | none |
 | `mcp:add_note_to_candidate` | write | none | `add_note_to_candidate` |
 | `mcp:change_application_stage` | send | none | `change_application_stage` |
 | `mcp:consider_candidate_for_job` | send | none | `consider_candidate_for_job` |

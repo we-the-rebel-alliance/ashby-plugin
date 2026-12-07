@@ -22,7 +22,7 @@ as meeting events for automations, and Ashby's own 22 MCP tools for candidates, 
 - **For:** Ashby's official MCP server in OpenCode, for recruiters and hiring teams: one Ashby account per alias, interviews as meeting events, and Ashby's own 22 MCP tools for candidates, pipelines and feedback.
 - **Not for:** sign-in, credentials, the MCP transport, permission prompts or an agent runtime, which OpenCode holds; or Ashby's own tool inputs, results and account data, which Ashby's MCP server holds.
 - **Publishes:** each GitHub Release at tag `v<version>`: the npm tarball `@we-the-rebel-alliance/ashby-plugin` at that version, with its capabilities manifest at version 1; `conformance.json`; and `SHA256SUMS` over both, each named by its bare file name. Nothing is published to npm.
-- **Consumes:** `@we-the-rebel-alliance/plugin-contract` v0.4.0, locked at commit `842ab9885458dc39c6264066802e19542062bbd2`, and bundled into `dist/`; OpenCode's plugin API 2.4.1; and Ashby's MCP server for `list_interviews` and its 22 tools.
+- **Consumes:** `@we-the-rebel-alliance/plugin-contract` v0.4.1, locked at commit `ae5b758c92cc6652d8738ce130b766026cfbbabd`, and bundled into `dist/`; OpenCode's plugin API 2.4.1; and Ashby's MCP server for `list_interviews` and its 22 tools.
 - **Run by:** today a person's own OpenCode installs it from the release tag. The managed service's host holds its curated pin until it moves to this repository's v0.0.0 line (app#9088); `deploy` does not run it.
 
 ## Highlights
@@ -64,9 +64,9 @@ The declaration below is generated from the manifest.
 
 | Method | Class | Accounts | Operations |
 |---|---|---|---|
-| `status` | read | none | — |
+| `status` | read | none | none |
 | `events_list` | read | optional | `list_interviews` |
-| `probe` | read | optional | — |
+| `probe` | read | optional | none |
 | `mcp:add_note_to_candidate` | write | none | `add_note_to_candidate` |
 | `mcp:change_application_stage` | send | none | `change_application_stage` |
 | `mcp:consider_candidate_for_job` | send | none | `consider_candidate_for_job` |

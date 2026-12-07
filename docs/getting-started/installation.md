@@ -22,7 +22,7 @@ Or add the package to `opencode.json(c)`:
 ```
 
 Install from a release tag. There is no `master` install: the tag carries the committed `dist/index.js` and the
-`v0.4.0` contract.
+`v0.4.1` contract.
 
 ## Sign in
 
