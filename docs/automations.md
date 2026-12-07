@@ -7,7 +7,7 @@ belongs. The source's own correctness is the cursor: pull is the truth, and ther
 <!-- generated:automations -->
 | Source | Method | Provider floor | Suggested | Signals |
 |---|---|---|---|---|
-| `ashby.interviews` | `tools.ashby.events_list` | — | 2 min | — |
+| `ashby.interviews` | `tools.ashby.events_list` | none | 2 min | none |
 <!-- /generated:automations -->
 
 ## A timer recipe

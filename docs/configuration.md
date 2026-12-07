@@ -28,7 +28,7 @@ To set options, use the object form:
 | Option | Type | Default | Description |
 |---|---|---|---|
 | `access` | `all` \| `ask-changes` \| `read-only` | `"all"` | Reads always run. This decides the rest: all runs every change, ask-changes asks before each one, read-only turns them off. |
-| `accounts` | object | — | One profile per account alias. Each alias is its own Ashby MCP server, such as ashby-work. |
+| `accounts` | object | none | One profile per account alias. Each alias is its own Ashby MCP server, such as ashby-work. |
 | `allowUntestedHost` | boolean | `false` | Start outside the tested OpenCode range. |
 <!-- /generated:configuration -->
 
