@@ -91,7 +91,7 @@ describe("the capabilities manifest", () => {
       "@opencode/plugin": "2.4.1",
       "@opencode/sdk": "2.4.1",
       "@types/node": "24.19.2",
-      "@we-the-rebel-alliance/plugin-contract": "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.3.0",
+      "@we-the-rebel-alliance/plugin-contract": "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.4.0",
       esbuild: "0.28.2",
       typescript: "5.9.3",
       vitest: "5.1.1",
