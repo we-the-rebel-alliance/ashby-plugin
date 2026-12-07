@@ -2,7 +2,7 @@
 
 ## 0.0.0 (2026-12-06)
 
-The clean first release on `plugin-contract` v0.3.0.
+The clean first release on `plugin-contract` v0.4.0.
 
 - One manifest: 25 methods. Three are the plugin's own (`status`, `events_list`, `probe`) and 22 are pass-through
   `mcp:<tool>` rows (14 read, 5 write, 3 send). One events source, `ashby.interviews`, no actions and no bus event.
@@ -22,5 +22,8 @@ The clean first release on `plugin-contract` v0.3.0.
   and the release verifies the sums before it publishes. Nothing is published to npm.
 - The docs site sets code in OpenMono 1.001 and text in Inter 4.1, both self-hosted in `docs/fonts/` with their
   licences and SHA-256 pins. The theme's font loader is off, so no page asks a font host.
+- Contract: pinned to `plugin-contract` v0.4.0, commit `842ab9885458dc39c6264066802e19542062bbd2`, over
+  `git+https://`, the wave release with the action metadata, event schemas and package rules. The manifest stays as it
+  was: the plugin declares no action, so it needs no new action field.
 - Generated docs, two skills, `AGENTS.md`, and the conformance, unit, host and pack tests.
 - The release `NOTICE` carries the licence text of every package bundled into `dist/`: plugin-contract, yaml and zod.

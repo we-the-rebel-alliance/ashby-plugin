@@ -40,6 +40,12 @@ dependency that has one by running `npm install` inside it, which fails inside O
 
 A full check loads the real host; run one at a time on a shared machine.
 
+## The contract pin
+
+`package.json` pins the contract to a release tag, `git+https://github.com/we-the-rebel-alliance/plugin-contract.git`,
+at `v0.4.0`. `package-lock.json` resolves that tag to commit `842ab9885458dc39c6264066802e19542062bbd2` over
+`git+https://`, so a runner needs no SSH key. Never copy a contract module into this repository.
+
 ## The manifest first
 
 Change `capabilities` in `package.json` before the code: a method, source or action, with its class, operations,
