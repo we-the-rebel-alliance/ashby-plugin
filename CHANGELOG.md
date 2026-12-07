@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.0.3 (2026-12-07)
+
+The first release above the `v0.0.0` wave, cut from the merged wave work.
+
+- The package resets to `0.0.3`, so the release tag sits above the `v0.0.2` line while the wave work, which landed
+  on `0.0.0`, publishes for the first time.
+- Contract: pinned to `plugin-contract` v0.4.1, commit `ae5b758c92cc6652d8738ce130b766026cfbbabd`, over
+  `git+https://`. This is the wave release that attaches the Standard Schema validator to an RPC method's output
+  schema, so `events_list` answers its page over RPC on OpenCode 2.4.1, and that writes `none` instead of a dash in
+  generated tables.
+- One manifest: 25 methods. Three are the plugin's own (`status`, `events_list`, `probe`) and 22 are pass-through
+  `mcp:<tool>` rows (14 read, 5 write, 3 send). One events source, `ashby.interviews`, no actions and no bus event.
+- Accounts through the contract's `accounts` module: one Ashby MCP server per alias (`ashby`, `ashby-work`, and so
+  on), each with its own OAuth, permission rules and cursor; `account` on `events_list` and `probe`.
+- `status` from the host's MCP server state through `statusAnswer`; `probe` reads OpenCode's sign-in and calls Ashby
+  for nothing.
+- The two skills, `ashby` and `ashby-write`, are read from `skills/<id>/SKILL.md` at setup and registered through
+  `ctx.skill.transform`. A malformed file fails setup with `SCHEMA_VIOLATION`. The YAML parser is bundled into
+  `dist/`, so the package still has no runtime dependency.
+- The release workflow calls the organisation's reusable plugin release. `SHA256SUMS` names each file by its bare
+  name, and the release verifies the sums before it publishes. Nothing is published to npm.
+- The docs site sets code in OpenMono 1.001 and text in Inter 4.1, both self-hosted in `docs/fonts/` with their
+  licences and SHA-256 pins. The theme's font loader is off, so no page asks a font host.
+- Each release's `SHA256SUMS` names its files by bare name, so `sha256sum -c SHA256SUMS` passes in a download folder.
+- The lockfile resolves `cross-spawn` 7.1.2, past GHSA-ghv9-86vm-4v8m, through the manifest's `overrides`; the OpenCode
+  2.4.x packages pin 7.0.6 exactly and no release in that line carries the fix.
+
 ## 0.0.0 (2026-12-06)
 
 The clean first release on `plugin-contract` v0.4.1.
