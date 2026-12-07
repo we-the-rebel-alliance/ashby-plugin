@@ -55,3 +55,36 @@ describe("the lockfile's cross-spawn", () => {
     expect(atLeast("8.0.0", FLOOR)).toBe(true)
   })
 })
+
+/** The contract's entry in the lockfile: its resolved source, its version, and the tag `package.json` names. */
+interface ContractEntry {
+  readonly version?: string
+  readonly resolved?: string
+}
+
+const contract = (lock.packages["node_modules/@we-the-rebel-alliance/plugin-contract"] ?? {}) as ContractEntry
+
+describe("the lockfile's contract resolution", () => {
+  const manifest = JSON.parse(text("package.json")) as {
+    readonly devDependencies: Readonly<Record<string, string>>
+  }
+  const spec = manifest.devDependencies["@we-the-rebel-alliance/plugin-contract"] ?? ""
+
+  test("resolves the contract over git+https, at the tag package.json names and one 40-hex commit", () => {
+    // A runner has no SSH key, so the lockfile must not resolve through `git+ssh://`; it must name the tag's commit.
+    expect(contract.resolved).toMatch(/^git\+https:\/\/github\.com\/we-the-rebel-alliance\/plugin-contract\.git#[0-9a-f]{40}$/)
+    const tag = /#(v\d+\.\d+\.\d+)$/.exec(spec)?.[1]
+    expect(tag).toMatch(/^v\d+\.\d+\.\d+$/)
+    expect(spec).toBe(`git+https://github.com/we-the-rebel-alliance/plugin-contract.git#${tag}`)
+    expect(contract.version).toBe(tag!.slice(1))
+  })
+
+  test("an ssh resolution or a version that disagrees with its tag is reported", () => {
+    const resolvedOver = (entry: ContractEntry) => /^git\+https:\/\/[^#]+#[0-9a-f]{40}$/.test(entry.resolved ?? "")
+    expect(resolvedOver({ resolved: "git+ssh://git@github.com/we-the-rebel-alliance/plugin-contract.git#ae5b758c92cc6652d8738ce130b766026cfbbabd" })).toBe(
+      false,
+    )
+    expect(resolvedOver({ resolved: "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#ae5b758c92cc6652d8738ce130b766026cfbbabd" })).toBe(true)
+    expect(resolvedOver({ resolved: "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.4.1" })).toBe(false)
+  })
+})

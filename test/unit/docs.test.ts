@@ -224,4 +224,24 @@ describe("repository style", () => {
     expect(changelog).toMatch(new RegExp(`^## ${version.replaceAll(".", "\\.")} `, "m"))
     expect(changelog).not.toMatch(/^## 0\.0\.[12]\b/m)
   })
+
+  test("every page that names the contract pin names the tag and commit it is installed at", () => {
+    // One truth: `package.json` carries the tag, `package-lock.json` the commit npm resolved from it, and the pages
+    // repeat them. A page left at an older tag is a second truth, so this guard reads all four together.
+    const pin = /plugin-contract\.git#(v\d+\.\d+\.\d+)/.exec(text("package.json"))?.[1]
+    const resolved = /"node_modules\/@we-the-rebel-alliance\/plugin-contract":\s*\{[^}]*?"resolved":\s*"git\+https:\/\/[^"]*#([0-9a-f]{40})"/.exec(
+      text("package-lock.json"),
+    )?.[1]
+    expect(pin).toMatch(/^v\d+\.\d+\.\d+$/)
+    expect(resolved).toMatch(/^[0-9a-f]{40}$/)
+    for (const file of ["README.md", "docs/reference/contract.md", "CONTRIBUTING.md"]) {
+      expect({ file, tag: text(file).includes(pin!) }).toEqual({ file, tag: true })
+      expect({ file, commit: text(file).includes(resolved!) }).toEqual({ file, commit: true })
+    }
+    expect(text("docs/getting-started/installation.md")).toContain(pin!)
+    expect(text("CHANGELOG.md")).toContain(pin!)
+    expect(text("CHANGELOG.md")).toContain(resolved!)
+    expect(text("NOTICE")).toContain(`## @we-the-rebel-alliance/plugin-contract ${pin!.slice(1)} (MIT)`)
+    expect(text("test/unit/manifest.test.ts")).toContain(pin!)
+  })
 })
