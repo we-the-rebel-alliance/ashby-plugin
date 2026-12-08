@@ -67,12 +67,12 @@ describe("the capabilities manifest", () => {
     ])
     expect(manifestHash(manifest)).toMatch(/^sha256:[0-9a-f]{64}$/)
     expect(packageName).toBe("@we-the-rebel-alliance/ashby-plugin")
-    expect(version).toBe("0.0.3")
+    expect(version).toBe("0.0.4")
   })
 
   test("declares the package shape the standard names: one server entry, no runtime dependencies, pinned dev tooling", () => {
     expect(pkg["name"]).toBe("@we-the-rebel-alliance/ashby-plugin")
-    expect(pkg["version"]).toBe("0.0.3")
+    expect(pkg["version"]).toBe("0.0.4")
     expect(pkg["engines"]).toEqual({ node: ">=24" })
     expect(pkg["type"]).toBe("module")
     expect(pkg["license"]).toBe("MIT")
@@ -83,15 +83,15 @@ describe("the capabilities manifest", () => {
     expect(pkg["files"]).toEqual(["dist", "skills", "assets", "README.md", "LICENSE", "NOTICE"])
     expect(Object.keys(pkg["scripts"]).sort()).toEqual(["bundle", "check", "conformance", "lint", "test", "test:pack", "typecheck"])
     // npm prepares a git dependency that has any of these lifecycle scripts by running `npm install` inside it, which
-    // fails inside OpenCode 2.4.1; the committed dist/ means none is needed.
+    // fails inside an OpenCode host; the committed dist/ means none is needed.
     for (const script of ["build", "prepack", "prepare", "preinstall", "install", "postinstall"]) expect(pkg["scripts"]).not.toHaveProperty(script)
     expect(pkg["devDependencies"]).toEqual({
       "@biomejs/biome": "2.6.9",
-      "@opencode/client": "2.4.1",
-      "@opencode/plugin": "2.4.1",
-      "@opencode/sdk": "2.4.1",
+      "@opencode/client": "2.4.5",
+      "@opencode/plugin": "2.4.5",
+      "@opencode/sdk": "2.4.5",
       "@types/node": "24.19.2",
-      "@we-the-rebel-alliance/plugin-contract": "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.4.1",
+      "@we-the-rebel-alliance/plugin-contract": "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.4.3",
       esbuild: "0.28.2",
       typescript: "5.9.3",
       vitest: "5.1.1",

@@ -28,7 +28,7 @@ const CONTRACT_PAGE = "docs/reference/contract.md"
 const SITE = ["mkdocs.yml", "docs/index.md", "docs/requirements.txt", "docs/stylesheets/extra.css", "docs/javascripts/mermaid-init.js"]
 const REUSABLE = "we-the-rebel-alliance/.github/.github/workflows"
 // The commit of we-the-rebel-alliance/.github this repository reviewed; every reusable call pins it.
-const PINNED = "494b0603415be54b4028b4c33e4f64b1a3d98266"
+const PINNED = "9845d9676dc7424f09171cec82ebefa97e77b88a"
 const root = fileURLToPath(new URL("../../", import.meta.url))
 const FONT_FACES = {
   openmono: ["OpenMono-Regular.woff2", "OpenMono-Italic.woff2", "OpenMono-SemiBold.woff2", "OpenMono-Bold.woff2"],

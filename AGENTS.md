@@ -42,7 +42,7 @@ A full check binds the host: run one at a time on a shared machine.
 
 ## Release
 
-The release bot cuts `v0.0.3` on the merged `master` with `npx plugin-kit release 0.0.3`. The old pre-transfer
+The release bot cuts `v0.0.4` on the merged `master` with `npx plugin-kit release 0.0.4`. The old pre-transfer
 `v0.0.1` to `v0.0.7` tags stay where they are.
 
 ## Layout
@@ -58,7 +58,7 @@ skills/ashby/         the read skill
 skills/ashby-write/   the change skill
 test/unit/            manifest, provider mapping, events semantics, accounts, errors, skills
 test/conformance/     the fake MCP transport and the regenerated fixtures/conformance.json
-test/host/            the built bundle on the real 2.4.1 host (createHost), including the skills list in an empty project
+test/host/            the built bundle on the real 2.4.5 host (createHost), including the skills list in an empty project
 test/pack/            the packed tarball
 docs/                 the user and maintainer docs; generated sections come from the manifest
 ```
@@ -80,7 +80,7 @@ docs/                 the user and maintainer docs; generated sections come from
 8. **Greenfield:** no compatibility code, legacy paths, deprecated aliases, dead code or app-specific code. Delete rather
    than deprecate.
 9. **One provider endpoint**, named once in `src/provider/index.ts`.
-10. **Public OpenCode API only** (`@opencode/plugin` 2.4.1); the kit's forbidden list is final.
+10. **Public OpenCode API only** (`@opencode/plugin` 2.4.5); the kit's forbidden list is final.
 
 ## Contract wiring
 

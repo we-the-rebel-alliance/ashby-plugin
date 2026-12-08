@@ -37,7 +37,7 @@ complete list. This page says what to do about each one.
 | `PLAN_INVALID` | The plan is missing or belongs to another method. Plan again. |
 | `PLAN_USED` | The plan was already used. Plan again before the next commit. |
 | `GRANT_INVALID` | The action grant did not verify or was already spent. Ask the person again. |
-| `HOST_UNTESTED` | Install OpenCode 2.4.1. Leave `allowUntestedHost` at `false` outside one migration. |
+| `HOST_UNTESTED` | Install OpenCode 2.4.5. Leave `allowUntestedHost` at `false` outside one migration. |
 | `OPTIONS_INVALID` | The options do not match their schema. See [Configuration](../configuration.md). |
 
 ## A malformed skill file

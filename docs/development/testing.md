@@ -22,7 +22,7 @@ bash scripts/brand-guard.sh
 1. `biome check .` for lint and format;
 2. `tsc --noEmit`;
 3. `npm run bundle` and a diff of the committed `dist/`;
-4. `vitest run`, the unit, conformance and real 2.4.1 host tests;
+4. `vitest run`, the unit, conformance and real 2.4.5 host tests;
 5. `plugin-kit check`, the T0, declaration, recordings, T1 and unsupported-host cases;
 6. `npm pack` and an import of the packed entry.
 

@@ -22,7 +22,7 @@ for `@opencode/*`. The bundle is committed, so a fresh clone and an OpenCode ins
 1. `biome check .` (lint and format);
 2. `tsc --noEmit`;
 3. `npm run bundle` and `git diff --exit-code dist/` (the committed bundle must be current);
-4. `vitest run` (unit, conformance and the real 2.4.1 host);
+4. `vitest run` (unit, conformance and the real 2.4.5 host);
 5. `plugin-kit check` (T0, the declaration, the recordings, T1 and the unsupported host);
 6. `npm pack` and an import of the packed entry.
 
@@ -43,7 +43,7 @@ A full check loads the real host; run one at a time on a shared machine.
 ## The contract pin
 
 `package.json` pins the contract to a release tag, `git+https://github.com/we-the-rebel-alliance/plugin-contract.git`,
-at `v0.4.1`. `package-lock.json` resolves that tag to commit `ae5b758c92cc6652d8738ce130b766026cfbbabd` over
+at `v0.4.3`. `package-lock.json` resolves that tag to commit `a1c2ddc6f4337d061285081cb70a884ce8891f90` over
 `git+https://`, so a runner needs no SSH key. Never copy a contract module into this repository.
 
 ## The manifest first
@@ -87,7 +87,7 @@ Conventional commits (`feat:`, `fix:`, `docs:`, `test:`, `chore:`). One pull req
 The maintainer cuts a release on `master`:
 
 ```sh
-npx plugin-kit release 0.0.3
+npx plugin-kit release 0.0.4
 ```
 
 The command requires `package.json` and `CHANGELOG.md` to be ready, runs the checks, and creates the annotated tag. CI's

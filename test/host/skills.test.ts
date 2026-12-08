@@ -1,5 +1,5 @@
 /**
- * The built bundle's skills on the real OpenCode 2.4.1 host, in an empty project.
+ * The built bundle's skills on the real OpenCode 2.4.5 host, in an empty project.
  *
  * OpenCode discovers a project's own `skills/` folder by itself, so running the host in this repository would list the
  * skills even if the plugin never registered them. This run points the host at an empty temporary project, and at an
@@ -56,7 +56,7 @@ afterAll(async () => {
   await rm(home, { recursive: true, force: true })
 })
 
-describe("the built plugin's skills on OpenCode 2.4.1", () => {
+describe("the built plugin's skills on OpenCode 2.4.5", () => {
   test("registers every skills/<id>/SKILL.md after load, with its YAML description", async () => {
     const entry = resolve({ directory: root }).server
     expect(entry).toBeDefined()
@@ -75,7 +75,7 @@ describe("the built plugin's skills on OpenCode 2.4.1", () => {
     const host = await OpenCode.create({
       plugins: [definition!],
       config: { directory: project },
-      app: { name: "opencode", version: "2.4.1" },
+      app: { name: "opencode", version: "2.4.5" },
       log: { level: "error", emit: () => undefined },
     })
     try {

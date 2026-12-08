@@ -1,5 +1,5 @@
 /**
- * `events_list` on the real OpenCode 2.4.1 RPC door.
+ * `events_list` on the real OpenCode 2.4.5 RPC door.
  *
  * `test/host/plugin.test.ts` calls `status` (whose schema carries no `pattern` keyword) and `probe` (whose refusal runs
  * before the answer is encoded), so neither proves that a populated page validates when the host encodes it. This run
@@ -132,7 +132,7 @@ const vendorProxy = (context: Plugin.Context, server: string, now: number): Plug
     },
   })
 
-describe("events_list on the OpenCode 2.4.1 RPC door", () => {
+describe("events_list on the OpenCode 2.4.5 RPC door", () => {
   test("answers a populated page, which the host encodes against the page schema", async () => {
     const project = await mkdtemp(join(tmpdir(), "ashby-rpc-project-"))
     const { OpenCode } = await import("@opencode/sdk")
@@ -145,7 +145,7 @@ describe("events_list on the OpenCode 2.4.1 RPC door", () => {
     const host = await OpenCode.create({
       plugins: [plugin],
       config: { directory: project },
-      app: { name: "opencode", version: "2.4.1" },
+      app: { name: "opencode", version: "2.4.5" },
       log: { level: "error", emit: () => undefined },
     })
     try {

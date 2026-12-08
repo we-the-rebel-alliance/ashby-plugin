@@ -1,11 +1,11 @@
 # Configuration
 
-Every option is optional. Install from a release tag (`#v0.0.3` is the current release on plugin-contract v0); there is no
+Every option is optional. Install from a release tag (`#v0.0.4` is the current release on plugin-contract v0); there is no
 `master` install.
 
 ```json
 {
-  "plugins": [{ "package": "github:we-the-rebel-alliance/ashby-plugin#v0.0.3" }]
+  "plugins": [{ "package": "github:we-the-rebel-alliance/ashby-plugin#v0.0.4" }]
 }
 ```
 
@@ -15,7 +15,7 @@ To set options, use the object form:
 {
   "plugins": [
     {
-      "package": "github:we-the-rebel-alliance/ashby-plugin#v0.0.3",
+      "package": "github:we-the-rebel-alliance/ashby-plugin#v0.0.4",
       "options": { "access": "ask-changes", "accounts": { "work": {}, "personal": {} } }
     }
   ]
@@ -47,7 +47,7 @@ is `ashby`.
 
 ### `allowUntestedHost`
 
-The plugin supports OpenCode `>=2.4.1 <2.5.0` and is tested on 2.4.1. Outside that range setup refuses with
+The plugin supports OpenCode `>=2.4.1 <2.5.0` and is tested on 2.4.5. Outside that range setup refuses with
 `HOST_UNTESTED` and a next step, leaving nothing half-wired. Setting this to `true` starts the plugin anyway; use it for
 one migration, then remove it.
 
@@ -57,7 +57,7 @@ One account, asking before every change:
 
 ```json
 {
-  "plugins": [{ "package": "github:we-the-rebel-alliance/ashby-plugin#v0.0.3", "options": { "access": "ask-changes" } }]
+  "plugins": [{ "package": "github:we-the-rebel-alliance/ashby-plugin#v0.0.4", "options": { "access": "ask-changes" } }]
 }
 ```
 
@@ -67,7 +67,7 @@ Two accounts, reads only:
 {
   "plugins": [
     {
-      "package": "github:we-the-rebel-alliance/ashby-plugin#v0.0.3",
+      "package": "github:we-the-rebel-alliance/ashby-plugin#v0.0.4",
       "options": { "access": "read-only", "accounts": { "work": {}, "personal": {} } }
     }
   ]
