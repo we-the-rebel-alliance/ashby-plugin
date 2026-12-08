@@ -8,7 +8,7 @@ agent never pushes a tag on its own.
 The maintainer runs:
 
 ```sh
-npx plugin-kit release 0.0.3
+npx plugin-kit release 0.0.4
 ```
 
 The command requires `package.json` and `CHANGELOG.md` to be ready, runs the checks and creates the annotated tag.

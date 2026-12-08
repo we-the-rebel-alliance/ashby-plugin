@@ -1,5 +1,5 @@
 /**
- * The built bundle on the real OpenCode 2.4.1 host: `createHost` from the contract's kit loads `dist/index.js` through
+ * The built bundle on the real OpenCode 2.4.5 host: `createHost` from the contract's kit loads `dist/index.js` through
  * OpenCode's own resolver, runs the embedded SDK host and records what the real `ctx` registered. This is a small
  * companion to the kit's T1 (the hard gate), not a replacement: it asserts the doors, the namespace, the two aliases'
  * access rules and a validating status answer.
@@ -21,8 +21,8 @@ const ACCOUNT_KEYS = ["alias", "owner", "reason", "state"]
 const check = (status: Record<string, unknown>) => {
   expect(Object.keys(status).sort()).toEqual(STATUS_KEYS)
   expect(status["name"]).toBe("ashby")
-  expect(status["version"]).toBe("0.0.3")
-  expect(status["host"]).toEqual({ version: "2.4.1", range: ">=2.4.1 <2.5.0", tested: ["2.4.1"] })
+  expect(status["version"]).toBe("0.0.4")
+  expect(status["host"]).toEqual({ version: "2.4.5", range: ">=2.4.1 <2.5.0", tested: ["2.4.5"] })
   expect(["ready", "needs_sign_in", "error"]).toContain(status["state"])
   expect(Array.isArray(status["unguardedAgents"])).toBe(true)
   expect(status["nextStep"] === null || typeof status["nextStep"] === "string").toBe(true)
@@ -35,9 +35,9 @@ const check = (status: Record<string, unknown>) => {
   expect((STATUS_SCHEMA.required as string[]).sort()).toEqual(STATUS_KEYS)
 }
 
-describe("the built plugin on OpenCode 2.4.1", () => {
+describe("the built plugin on OpenCode 2.4.5", () => {
   test("loads with the ashby id and namespace, three tools, one RPC id and the two aliases' rules", async () => {
-    const run = await createHost({ directory, version: "2.4.1", pluginId: "ashby", options: { access: "all", accounts: ACCOUNTS } })
+    const run = await createHost({ directory, version: "2.4.5", pluginId: "ashby", options: { access: "all", accounts: ACCOUNTS } })
     try {
       expect(run.failure).toBeUndefined()
       expect(run.refusal).toBeUndefined()
@@ -68,7 +68,7 @@ describe("the built plugin on OpenCode 2.4.1", () => {
   }, 60_000)
 
   test("answers a validating status over RPC, and refuses a write tool under read-only", async () => {
-    const all = await createHost({ directory, version: "2.4.1", pluginId: "ashby", options: { access: "all", accounts: ACCOUNTS } })
+    const all = await createHost({ directory, version: "2.4.5", pluginId: "ashby", options: { access: "all", accounts: ACCOUNTS } })
     try {
       const status = await all.call("status", {})
       expect(status.ok).toBe(true)
@@ -79,7 +79,7 @@ describe("the built plugin on OpenCode 2.4.1", () => {
     } finally {
       await all.close()
     }
-    const readOnly = await createHost({ directory, version: "2.4.1", pluginId: "ashby", options: { access: "read-only", accounts: ACCOUNTS } })
+    const readOnly = await createHost({ directory, version: "2.4.5", pluginId: "ashby", options: { access: "read-only", accounts: ACCOUNTS } })
     try {
       expect(readOnly.failure).toBeUndefined()
       for (const agent of readOnly.agents) {

@@ -12,6 +12,12 @@ on:
 permissions:
   contents: read
 
+# The `boxd` and `boxd-public` runners intercept TLS, and Node trusts only its bundled roots, so the Pages actions fail
+# with SELF_SIGNED_CERT_IN_CHAIN. Ubuntu's CA bundle carries the intercepting CA. Only an Ubuntu runner has that file;
+# elsewhere the variable names a path Node cannot read and Node ignores it.
+env:
+  NODE_EXTRA_CA_CERTS: /etc/ssl/certs/ca-certificates.crt
+
 concurrency:
   group: pages-${{ github.ref }}
   cancel-in-progress: false

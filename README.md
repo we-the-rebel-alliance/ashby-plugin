@@ -22,7 +22,7 @@ as meeting events for automations, and Ashby's own 22 MCP tools for candidates, 
 - **For:** Ashby's official MCP server in OpenCode, for recruiters and hiring teams: one Ashby account per alias, interviews as meeting events, and Ashby's own 22 MCP tools for candidates, pipelines and feedback.
 - **Not for:** sign-in, credentials, the MCP transport, permission prompts or an agent runtime, which OpenCode holds; or Ashby's own tool inputs, results and account data, which Ashby's MCP server holds.
 - **Publishes:** each GitHub Release at tag `v<version>`: the npm tarball `@we-the-rebel-alliance/ashby-plugin` at that version, with its capabilities manifest at version 1; `conformance.json`; and `SHA256SUMS` over both, each named by its bare file name. Nothing is published to npm.
-- **Consumes:** `@we-the-rebel-alliance/plugin-contract` v0.4.1, locked at commit `ae5b758c92cc6652d8738ce130b766026cfbbabd`, and bundled into `dist/`; OpenCode's plugin API 2.4.1; and Ashby's MCP server for `list_interviews` and its 22 tools.
+- **Consumes:** `@we-the-rebel-alliance/plugin-contract` v0.4.3, locked at commit `a1c2ddc6f4337d061285081cb70a884ce8891f90`, and bundled into `dist/`; OpenCode's plugin API 2.4.5; and Ashby's MCP server for `list_interviews` and its 22 tools.
 - **Run by:** today a person's own OpenCode installs it from the release tag. The managed service's host holds its curated pin until it moves to this repository's v0.0.0 line (app#9088); `deploy` does not run it.
 
 ## Highlights
@@ -42,7 +42,7 @@ An Org Admin must turn on Ashby's MCP Server (Admin → `Organization Setup` →
 Elevated Access. Then install the plugin and sign in:
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/ashby-plugin#v0.0.3
+opencode plugin add github:we-the-rebel-alliance/ashby-plugin#v0.0.4
 opencode mcp auth ashby
 ```
 
@@ -124,7 +124,7 @@ None.
 | `INPUT_INVALID` | the input does not match the method's schema |
 | `SOURCE_UNKNOWN` | the plugin declares no such source |
 | `SCHEMA_VIOLATION` | an answer does not keep the contract's shape |
-| `PERMISSION_DENIED` | the person's grant does not cover the call |
+| `PERMISSION_DENIED` | the person's grant does not cover the call, or the person declined the change |
 | `PLAN_INVALID` | the plan is missing, or belongs to another method |
 | `PLAN_USED` | the plan was already used by an earlier commit |
 | `GRANT_INVALID` | the action grant did not verify, or was already spent |

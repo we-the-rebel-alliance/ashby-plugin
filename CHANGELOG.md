@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.0.4 (2026-12-08)
+
+The OpenCode 2.4.5 baseline: the host API, the contract and the reusable workflows move up together, and no method,
+schema or behaviour changes.
+
+- Contract: pinned to `plugin-contract` v0.4.3, commit `a1c2ddc6f4337d061285081cb70a884ce8891f90`, over
+  `git+https://`. This release is built and tested against OpenCode 2.4.5 and adds `AutomationApi.run` and the
+  `share_preview` read class; the manifest stays as it was.
+- Host: tested on OpenCode 2.4.5, inside the unchanged `>=2.4.1 <2.5.0` range. The dev dependencies
+  `@opencode/plugin`, `@opencode/sdk` and `@opencode/client` pin 2.4.5, and the host tests boot that release.
+- CI: the reusable `ci` and `release` workflows of `we-the-rebel-alliance/.github` are pinned at commit
+  `9845d9676dc7424f09171cec82ebefa97e77b88a`, which installs 2.4.5 in the smoke test and hands the runner's CA
+  bundle to Node, so a job that fetches over TLS no longer fails with a chain error.
+
 ## 0.0.3 (2026-12-07)
 
 The first release above the `v0.0.0` wave, cut from the merged wave work.
