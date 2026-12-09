@@ -18,9 +18,9 @@ interface Lockfile {
 const lock = JSON.parse(text("package-lock.json")) as Lockfile
 
 /** Every version the lockfile resolves for a package, top-level or nested under another one. */
-function resolved(name: string, packages: Lockfile["packages"] = lock.packages): string[] {
+function resolved(name: string): string[] {
   const suffix = `node_modules/${name}`
-  return Object.entries(packages)
+  return Object.entries(lock.packages)
     .filter(([path]) => path === suffix || path.endsWith(`/${suffix}`))
     .map(([, entry]) => entry.version ?? "")
 }

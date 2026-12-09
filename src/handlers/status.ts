@@ -25,7 +25,7 @@ import type { MethodHandler } from "@we-the-rebel-alliance/plugin-contract/regis
 import { type HostContext, type ServerRecord, serverRecord } from "../accounts.ts"
 
 /** The handler's own input: nothing. The register refuses an account field on an `accounts: none` method. */
-export const STATUS_INPUT = { type: "object", properties: {}, additionalProperties: false } as const
+const STATUS_INPUT = { type: "object", properties: {}, additionalProperties: false } as const
 
 /** One alias's state, from the host's record of its server. Never a provider read. */
 function signalOf(record: ServerRecord): AccountSignal {
@@ -45,7 +45,7 @@ function signalOf(record: ServerRecord): AccountSignal {
 }
 
 /** What the status handler was built with: the declaration and the versions setup already read. */
-export interface StatusParts {
+interface StatusParts {
   readonly manifest: Manifest
   readonly options: Readonly<Record<string, unknown>>
   readonly version: string

@@ -11,7 +11,7 @@ import type { Provider } from "../provider/index.ts"
 import { SOURCE } from "./events.ts"
 
 /** The handler's own input: the source, which is always `ashby`, and nothing else. The register adds `account`. */
-export const PROBE_INPUT = {
+const PROBE_INPUT = {
   type: "object",
   properties: {
     source: { type: "string", description: "The one source this plugin lists; ashby." },

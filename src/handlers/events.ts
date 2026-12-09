@@ -52,7 +52,7 @@ const CURSOR_NEXT = "Pass a cursor from a previous result for the same account, 
 const UPDATE_NEXT = "Call events_list again with the same cursor; if it keeps failing, call status and update the plugin if a newer release is out."
 
 /** How far the source may read. `maxBytes` is the manifest's own bound for the source. */
-export interface EventsOptions {
+interface EventsOptions {
   readonly provider: Provider
   readonly maxBytes: number
   readonly now: () => number

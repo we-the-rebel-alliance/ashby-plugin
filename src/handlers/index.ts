@@ -16,15 +16,15 @@ import { createProbeHandler } from "./probe.ts"
 import { createStatusHandler } from "./status.ts"
 
 /** The source's bound when the manifest somehow omits it: the contract's default `maxBytes` for one answer. */
-export const FALLBACK_MAX_BYTES = 65_536
+const FALLBACK_MAX_BYTES = 65_536
 
-export const EVENTS_DESCRIPTION =
+const EVENTS_DESCRIPTION =
   "List the interviews Ashby returns for one account since a cursor, oldest first, as meeting events. " +
   "Metadata only: the start, the title and job, the candidate and the interviewers by Ashby id and name, and a link into Ashby; never contact details, feedback, scorecards, notes or transcripts. " +
   "An interview is listed once it started 30 minutes ago, and a cancelled one is never listed. Pass the previous result's cursor with its account to list what came after; without one it starts at since, or 24 hours ago. It only reads."
 
 /** What the handler table was built with: the declaration, its options, and the live host. */
-export interface HandlerParts {
+interface HandlerParts {
   readonly manifest: Manifest
   readonly options: Readonly<Record<string, unknown>>
   readonly provider: Provider

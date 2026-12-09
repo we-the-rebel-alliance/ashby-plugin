@@ -18,7 +18,7 @@ import { type HostContext, type ServerRecord, serverRecord } from "../accounts.t
 import { LIST_TOOL } from "./interviews.ts"
 
 /** Ashby's MCP server: the one endpoint this package names. */
-export const ENDPOINT = "https://mcp.ashbyhq.com/mcp/v1"
+const ENDPOINT = "https://mcp.ashbyhq.com/mcp/v1"
 
 /**
  * The vendor MCP server config one alias gets. The endpoint is the same for every alias; OpenCode keys the OAuth
@@ -41,14 +41,14 @@ export interface ProviderCall {
 }
 
 /** The signed-in owner of one alias: OpenCode's credential, which Ashby does not confirm. */
-export interface Owner {
+interface Owner {
   readonly id: string
   readonly label: string
   readonly verified: false
 }
 
 /** The part of the plugin context the provider uses. */
-export interface ProviderContext extends HostContext {
+interface ProviderContext extends HostContext {
   readonly tool: Pick<Plugin.Context["tool"], "list">
   readonly integration: { readonly connection: Pick<Plugin.Context["integration"]["connection"], "active"> }
 }
@@ -105,7 +105,7 @@ async function probeServer(context: ProviderContext, account: string): Promise<S
 const recordOf = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value)
 
 /** A tool result's data: its structured output, its text parsed as JSON, or the text itself. Nothing when it is empty. */
-export function resultData(result: { readonly output?: unknown; readonly content?: unknown }): unknown {
+function resultData(result: { readonly output?: unknown; readonly content?: unknown }): unknown {
   if (recordOf(result.output)) return result.output
   const body =
     typeof result.output === "string"

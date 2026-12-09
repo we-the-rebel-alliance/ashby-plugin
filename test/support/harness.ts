@@ -31,7 +31,7 @@ export interface InterviewRecord {
 }
 
 /** How a fake account's `list_interviews` fails, when it does. */
-export type Failure = "rate-limit" | "unavailable" | "permission" | "empty" | "text"
+type Failure = "rate-limit" | "unavailable" | "permission" | "empty" | "text"
 
 /** One alias's fake server and its answer. */
 export interface HarnessAccount {
@@ -41,8 +41,6 @@ export interface HarnessAccount {
   /** The active sign-in; `null` means the server has no credential. */
   readonly credential?: { readonly id: string; readonly label: string } | null | undefined
   readonly interviews?: readonly InterviewRecord[] | undefined
-  /** Extra vendor tools the server lists beyond `list_interviews`. */
-  readonly tools?: readonly string[] | undefined
   /** `false` makes a connected server list no `list_interviews` at all. */
   readonly listTool?: boolean | undefined
   /** Replace `list_interviews`' answer for the found interviews. */
@@ -54,11 +52,10 @@ export interface HarnessAccount {
   readonly cap?: number | undefined
 }
 
-export interface HarnessOptions {
+interface HarnessOptions {
   readonly accounts?: Readonly<Record<string, HarnessAccount>> | undefined
   readonly options?: Readonly<Record<string, unknown>> | undefined
   readonly now?: number | undefined
-  readonly manifest?: Manifest | undefined
   /** A second agent whose own `* allow` comes after the generated rules, so status names it. */
   readonly looseAgent?: boolean | undefined
   /** Make `ctx.agent.list()` throw, so status's unguarded-agent read is unknown. */
@@ -66,7 +63,7 @@ export interface HarnessOptions {
 }
 
 /** One recorded call the fake MCP server received. */
-export interface RecordedCall {
+interface RecordedCall {
   readonly alias: string
   readonly tool: string
   /** The request id the fake MCP transport assigned this call; an error's line carries it, as a support ticket would. */
@@ -115,7 +112,7 @@ const toolError = (message: string, cause?: Error): Error => {
 const iso = (value: unknown): string => new Date(Date.parse(String(value))).toISOString()
 
 /** The recorded envelope around `found`, echoing the window asked for. */
-export function envelope(found: readonly InterviewRecord[], input: Readonly<Record<string, unknown>>, extra: Record<string, unknown> = {}): unknown {
+function envelope(found: readonly InterviewRecord[], input: Readonly<Record<string, unknown>>, extra: Record<string, unknown> = {}): unknown {
   return {
     data: {
       interviews: found,
@@ -131,7 +128,7 @@ export function envelope(found: readonly InterviewRecord[], input: Readonly<Reco
 
 /** Start the plugin against the fake host. */
 export async function startHarness(options: HarnessOptions = {}): Promise<Harness> {
-  const manifest = options.manifest ?? installed
+  const manifest = installed
   const entries = Object.entries(options.accounts ?? { work: {}, personal: {} })
   const pluginOptions: Record<string, unknown> = options.options ?? { access: "all", accounts: Object.fromEntries(entries.map(([alias]) => [alias, {}])) }
   const fixedNow = options.now ?? Date.now()
@@ -191,7 +188,7 @@ export async function startHarness(options: HarnessOptions = {}): Promise<Harnes
     for (const server of servers) {
       if (server.state !== "connected") continue
       const account = accountOf(server.alias)
-      for (const tool of [...(account.listTool === false ? [] : ["list_interviews"]), ...(account.tools ?? [])]) {
+      for (const tool of account.listTool === false ? [] : ["list_interviews"]) {
         list.push({ id: toolAction(server.name, tool), server: server.name, alias: server.alias, tool })
       }
     }
