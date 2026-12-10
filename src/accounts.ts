@@ -5,7 +5,7 @@
  * `<name>-<alias>` otherwise. `accountName` in the contract's `accounts` module is the one derivation of that name;
  * this module never builds it by hand. Sign-in is OpenCode's own OAuth per server, so the plugin holds nothing.
  *
- * `serverState` reads the host's record only. It never calls Ashby, so `status` can report every alias without a
+ * `serverRecord` reads the host's record only. It never calls Ashby, so `status` can report every alias without a
  * provider read, and setup's status stays cheap.
  */
 import type { Plugin } from "@opencode/plugin"
@@ -15,12 +15,12 @@ import { accountName } from "@we-the-rebel-alliance/plugin-contract/accounts"
 export const PLUGIN = "ashby"
 
 /** The one integration or MCP server one alias signs in to: `ashby` for `default`, `ashby-work` for `work`. */
-export function serverName(alias: string): string {
+function serverName(alias: string): string {
   return accountName(PLUGIN, alias)
 }
 
 /** The host's view of one alias's server: the five MCP states, plus `missing` for one that is not registered. */
-export type ServerState = "connected" | "pending" | "disabled" | "failed" | "needs_auth" | "missing"
+type ServerState = "connected" | "pending" | "disabled" | "failed" | "needs_auth" | "missing"
 
 /** One alias's MCP server as OpenCode lists it now. `reason` is the host's own failure text, never shown unredacted. */
 export interface ServerRecord {

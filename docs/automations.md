@@ -23,7 +23,7 @@ also fine. Create the automation through OpenCode's automation API (`POST /api/e
   "trigger": { "type": "every", "every": "2 minutes" },
   "action": {
     "type": "code",
-    "code": "const state = input.state ?? {}; const account = input.args.account; const page = await tools.ashby.events_list({ account, ...(state.cursor === undefined ? {} : { cursor: state.cursor }), limit: 100 }); for (const event of page.events) { /* metadata only: event.text is empty */ } if (page.failed === undefined) state.cursor = page.cursor; return { state }",
+    "code": "const state = input.state ?? {}; const account = input.args.account; const page = await tools.ashby.events_list({ account, ...(state.cursor === undefined ? {} : { cursor: state.cursor }), limit: 100 }); for (const event of page.events) { /* metadata only: event.text is empty */ } state.cursor = page.cursor; return { state }",
     "args": { "account": "work" }
   }
 }
@@ -37,9 +37,8 @@ Rules of thumb:
 
 - One automation per alias, each with its own cursor. A cursor from `work` is `CURSOR_INVALID` under `personal`.
 - Do not read `more: false` as "finished": a later call may list new interviews. The next timer run reads on.
-- A `gap` means history was lost; the page where it appears says so once, and the cursor moves on.
-- `failed[]` holds the cursor back. Keep the previous cursor and try again; `refused[]` never does, so the cursor may
-  move past it.
+- A page the plugin cannot read whole is `UNAVAILABLE`, so the cursor does not move and the next run reads the same
+  window again; a `refused[]` interview is never listed, so the cursor may move past it.
 - `tools.ashby.status` and `tools.ashby.probe` are available to the same code action. `status` needs no account;
   `probe` names the signed-in credential of one alias.
 - Say "OpenCode automation", not "cron job": the schedule and its wakeups belong to OpenCode.

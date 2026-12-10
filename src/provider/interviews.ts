@@ -41,7 +41,7 @@ export const MIN_WINDOW_MS = 3_600_000
 const MAX_INTERVIEWERS = 19
 
 /** Someone on an interview: Ashby's id, a name, or both. Never an email address. */
-export interface Person {
+interface Person {
   readonly id?: string
   readonly name?: string
 }
@@ -116,7 +116,7 @@ function person(value: unknown, idKeys: readonly string[]): Person | undefined {
  * A link into Ashby: https on ashbyhq.com or one of its subdomains, without credentials, query or fragment, which may
  * carry a token or a tracking parameter. A meeting link (a call's URL) is never kept.
  */
-export function ashbyUrl(value: unknown): string | undefined {
+function ashbyUrl(value: unknown): string | undefined {
   const raw = text(value)
   if (!raw) return undefined
   try {
@@ -134,7 +134,7 @@ const PHONE = /(?<![\w/=#?&.:-])\+?\(?\d(?:[\s().-]*\d){8,14}(?![\w/])/g
 const DATE = /^\d{4}-\d{2}-\d{2}/
 
 /** Text with every email address and phone number masked: a title or a job can carry a candidate's. */
-export function maskContacts(value: string): string {
+function maskContacts(value: string): string {
   return value.replace(EMAIL, "[email]").replace(PHONE, (match) => (DATE.test(match) ? match : "[phone]"))
 }
 

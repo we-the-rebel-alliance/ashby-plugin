@@ -6,6 +6,5 @@ coverage/
 .env.*
 *.log
 .DS_Store
-/reports/
 .venv/
 site/
