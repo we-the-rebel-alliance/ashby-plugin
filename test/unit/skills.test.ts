@@ -26,7 +26,7 @@ describe("readSkills", () => {
     const ashby = skills[0]
     expect(ashby?.name).toBe("ashby")
     expect(ashby?.description).toBe(
-      "The user's Ashby candidates, pipeline, interviews, feedback and tasks: find a record, count a pipeline, prepare for an interview, read AI screening. Not for changes: load ashby-write.",
+      "The user's Ashby candidates, pipeline, interviews, feedback and tasks: find a record, count a pipeline, prepare for an interview, read AI screening, read an interview's feedback form. Not for changes: load ashby-write.",
     )
     expect(ashby?.content.startsWith("# Ashby\n")).toBe(true)
     expect(ashby?.content.includes("---")).toBe(false)
@@ -35,7 +35,7 @@ describe("readSkills", () => {
     const write = skills[1]
     expect(write?.name).toBe("ashby-write")
     expect(write?.description).toBe(
-      "Before any Ashby change: create a candidate, add a note, add to a job, move or archive an application, edit an AI screening draft, or report a problem to Ashby. Not for reads.",
+      "Before any Ashby change: create a candidate, add a note, add to a job, move or archive an application, submit an interview scorecard, edit an AI screening draft, or report a problem to Ashby. Not for reads.",
     )
     expect(write?.content.startsWith("# Changes in Ashby\n")).toBe(true)
     expect(write?.content.includes("---")).toBe(false)
@@ -144,7 +144,7 @@ describe("registerSkills", () => {
     expect(added.map((skill) => skill.id)).toEqual(["ashby", "ashby-write"])
     expect(added[0]?.name).toBe("ashby")
     expect(added[0]?.description).toBe(
-      "The user's Ashby candidates, pipeline, interviews, feedback and tasks: find a record, count a pipeline, prepare for an interview, read AI screening. Not for changes: load ashby-write.",
+      "The user's Ashby candidates, pipeline, interviews, feedback and tasks: find a record, count a pipeline, prepare for an interview, read AI screening, read an interview's feedback form. Not for changes: load ashby-write.",
     )
     expect(added[0]?.path).toBe(join(root, "skills", "ashby", "SKILL.md"))
     expect(added[0]?.content.startsWith("# Ashby\n")).toBe(true)

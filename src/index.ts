@@ -4,16 +4,35 @@
  * `assertHost` refuses an untested OpenCode release before anything is wired. `readSkills` parses each bundled
  * `skills/<id>/SKILL.md` as YAML and throws `SCHEMA_VIOLATION` if one is malformed, so a broken skill fails setup with
  * one clear error. `registerAccounts` adds one Ashby MCP server per alias (`ashby`, `ashby-work`, …), each with its own
- * OAuth. `register` writes doors 1–3 from the one handler table. The plugin installs no per-request hook: it makes no
- * write of its own and receives no webhook, so there is no nudge to emit.
+ * OAuth. The workspace reads each alias's Ashby API key and the person a scorecard is submitted as, so those three
+ * methods reach Ashby's public API; no other method does. `register` writes doors 1–3 from the one handler table.
  */
 import { Plugin } from "@opencode/plugin"
-import { registerAccounts } from "@we-the-rebel-alliance/plugin-contract/accounts"
+import { accountsOf, registerAccounts } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import { assertHost, register } from "@we-the-rebel-alliance/plugin-contract/register"
 import { createHandlers } from "./handlers/index.ts"
 import { manifest, version } from "./manifest.ts"
+import { createApiClient } from "./provider/api.ts"
 import { createProvider, serverConfig } from "./provider/index.ts"
 import { readSkills, registerSkills } from "./skills.ts"
+import { createWorkspace, type SignInEmail } from "./workspace.ts"
+
+/**
+ * The email OpenCode's sign-in for an alias's MCP server reports. It reads the host's credential record, never Ashby, so
+ * a status read stays one host call. A host that reports no email leaves the address to `accounts.<alias>.userEmail`.
+ */
+function signInEmail(context: Pick<Plugin.Context, "mcp" | "integration">): SignInEmail {
+  return async (account) => {
+    const name = account === "default" ? manifest.plugin.name : `${manifest.plugin.name}-${account}`
+    const server = (await context.mcp.list()).data.find((entry) => entry.name === name)
+    const integrationID = server?.integrationID
+    if (integrationID === undefined) return undefined
+    const connection = await context.integration.connection.active(integrationID).catch(() => undefined)
+    if (connection === undefined || connection.type !== "credential") return undefined
+    const label = connection.label.trim()
+    return label.includes("@") ? label : undefined
+  }
+}
 
 export default Plugin.define({
   id: manifest.plugin.name,
@@ -22,6 +41,12 @@ export default Plugin.define({
     const skills = readSkills()
     const options = ctx.options
     const accounts = await registerAccounts(ctx, { manifest, options, server: () => serverConfig() })
+    const plan = accountsOf(manifest, options ?? {})
+    const workspace = createWorkspace({
+      profiles: plan.ok ? plan.value.accounts : [],
+      api: createApiClient(),
+      signInEmail: signInEmail(ctx),
+    })
     const provider = createProvider(ctx)
     const handlers = createHandlers({
       manifest,
@@ -31,6 +56,7 @@ export default Plugin.define({
       version,
       hostVersion: ctx.app.version,
       accountProblems: accounts.problems,
+      workspace,
     })
     const registration = await register(ctx, manifest, handlers)
     const skillRegistration = await registerSkills(ctx, skills)

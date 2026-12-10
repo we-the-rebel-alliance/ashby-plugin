@@ -41,9 +41,9 @@ const own = Object.entries(manifest.methods).filter(([method]) => !method.starts
 const passThrough = Object.entries(manifest.methods).filter(([method]) => method.startsWith("mcp:"))
 
 describe("the capabilities manifest", () => {
-  test("is a valid contract v0 manifest with exactly the eight top-level keys", () => {
+  test("is a valid contract v0 manifest with exactly the nine top-level keys", () => {
     expect(checkManifest(manifest)).toEqual({ ok: true, value: manifest })
-    expect(Object.keys(pkg["capabilities"]).sort()).toEqual(["accounts", "actions", "events", "methods", "options", "plugin", "sources", "version"])
+    expect(Object.keys(pkg["capabilities"]).sort()).toEqual(["accounts", "actions", "egress", "events", "methods", "options", "plugin", "sources", "version"])
     expect(pkg["capabilities"].version).toBe(1)
     // The exact top-level key set proves no removed or runtime key is back, without naming one app.
     expect(Object.keys(pkg).sort()).toEqual([
@@ -116,36 +116,64 @@ describe("the capabilities manifest", () => {
     }
   })
 
-  test("holds accounts with mcp, an empty profile and no scope of its own", () => {
+  test("holds accounts with mcp, a profile that carries the workspace key and the person, and no scope of its own", () => {
     expect(manifest.accounts).toEqual({
       via: "mcp",
       profile: { $ref: "#/options/properties/accounts/additionalProperties" },
       owner: "ashby",
     })
     const options = manifest.options as { properties: Record<string, any>; additionalProperties: boolean }
-    expect(options.properties["accounts"]).toEqual({
+    expect(options.properties["accounts"]).toMatchObject({
       type: "object",
-      description: "One profile per account alias. Each alias is its own Ashby MCP server, such as ashby-work.",
-      additionalProperties: { type: "object", properties: {}, additionalProperties: false },
+      additionalProperties: {
+        type: "object",
+        // No value is required: an alias that never submits a scorecard needs no key, and every existing profile
+        // (an empty object) validates unchanged.
+        additionalProperties: false,
+        properties: {
+          apiKey: { type: "string", minLength: 1, maxLength: 512 },
+          apiKeyEnv: { type: "string", pattern: "^[A-Z_][A-Z0-9_]*$" },
+          userEmail: { type: "string", format: "email", maxLength: 320 },
+        },
+      },
     })
+    expect(options.properties["accounts"].additionalProperties.required).toBeUndefined()
     expect(options.properties["access"]).toMatchObject({ type: "string", enum: ["all", "ask-changes", "read-only"], default: "all" })
     expect(options.properties["allowUntestedHost"]).toMatchObject({ type: "boolean", default: false })
     expect(options.additionalProperties).toBe(false)
   })
 
-  test("declares 25 methods: 3 own and 22 pass-through, with the inventory's 17 reads, 5 writes and 3 sends", () => {
-    expect(Object.keys(manifest.methods)).toHaveLength(25)
-    expect(own).toHaveLength(3)
+  test("declares its two hosts, and no authorisation server, because its sign-in is the vendor's own OAuth", () => {
+    expect(manifest.egress).toEqual({ hosts: ["api.ashbyhq.com", "mcp.ashbyhq.com"], authorization: [] })
+  })
+
+  test("declares 28 methods: 6 own and 22 pass-through, with 19 reads, 6 writes and 3 sends", () => {
+    expect(Object.keys(manifest.methods)).toHaveLength(28)
+    expect(own).toHaveLength(6)
     expect(passThrough).toHaveLength(22)
     const classes: Record<string, number> = {}
     for (const item of Object.values(manifest.methods)) classes[item.class] = (classes[item.class] ?? 0) + 1
-    expect(classes).toEqual({ read: 17, write: 5, send: 3 })
+    expect(classes).toEqual({ read: 19, write: 6, send: 3 })
   })
 
   test("gives every own method its recorded class, account rule and operations", () => {
     expect(manifest.methods["status"]).toEqual({ class: "read", accounts: "none" })
     expect(manifest.methods["events_list"]).toEqual({ class: "read", accounts: "optional", operations: ["list_interviews"] })
     expect(manifest.methods["probe"]).toEqual({ class: "read", accounts: "optional" })
+    expect(manifest.methods["feedback_form"]).toEqual({ class: "read", accounts: "optional", operations: ["feedbackFormDefinition.info"] })
+    expect(manifest.methods["plan_scorecard"]).toEqual({
+      class: "read",
+      accounts: "optional",
+      plans: true,
+      operations: ["feedbackFormDefinition.info", "user.search"],
+    })
+    // The commit takes only its planId, so it names no account; the plan it commits records the alias.
+    expect(manifest.methods["submit_scorecard"]).toEqual({
+      class: "write",
+      accounts: "none",
+      commits: "plan_scorecard",
+      operations: ["applicationFeedback.submit"],
+    })
     for (const [method] of own) expect(pkg["capabilities"].methods[method]).not.toHaveProperty("agent")
   })
 
@@ -160,16 +188,16 @@ describe("the capabilities manifest", () => {
     expect(Object.keys(manifest.methods)).not.toContain("mcp:*")
   })
 
-  test("carries no agent, pinned, plans, commits or effect key, and no plans/commits pair exists", () => {
+  test("carries no agent, pinned or effect key, and exactly one plans/commits pair, for the scorecard", () => {
     for (const [method, item] of Object.entries(manifest.methods)) {
       for (const key of Object.keys(item))
-        expect({ method, key, allowed: ["class", "accounts", "operations"].includes(key) }).toEqual({ method, key, allowed: true })
+        expect({ method, key, allowed: ["class", "accounts", "operations", "plans", "commits"].includes(key) }).toEqual({ method, key, allowed: true })
       expect(item).not.toHaveProperty("agent")
       expect(item).not.toHaveProperty("pinned")
-      expect(item).not.toHaveProperty("plans")
-      expect(item).not.toHaveProperty("commits")
       expect(item).not.toHaveProperty("effect")
     }
+    const pairs = Object.entries(manifest.methods).flatMap(([method, item]) => (item.commits === undefined ? [] : [[method, item.commits]]))
+    expect(pairs).toEqual([["submit_scorecard", "plan_scorecard"]])
     expect(manifest.actions).toEqual([])
   })
 
@@ -193,7 +221,7 @@ describe("the capabilities manifest", () => {
     expect(manifest.sources[0]).not.toHaveProperty("thumbnails")
   })
 
-  test("declares no bus event, because it makes no write of its own", () => {
-    expect(manifest.events).toEqual({})
+  test("declares one bus event: the scorecard commit changes the interviews source", () => {
+    expect(manifest.events).toEqual({ changed: {} })
   })
 })

@@ -6,35 +6,41 @@
 [![licence: MIT](https://img.shields.io/badge/licence-MIT-yellow.svg)](LICENSE)
 
 Ashby's official MCP server in OpenCode, for recruiters and hiring teams: one Ashby account per alias, your interviews
-as meeting events for automations, and Ashby's own 22 MCP tools for candidates, pipelines and feedback.
+as meeting events for automations, Ashby's own 22 MCP tools for candidates, pipelines and feedback, and an interview
+scorecard you submit as yourself through Ashby's public API.
 
 ## What it does
 
 - Read your interviews as meeting events, metadata only, with a cursor that survives a restart.
 - Find a candidate, read a job pipeline, pending tasks and submitted feedback.
 - Add a note, create a candidate, move an application stage or draft an AI screening interviewer.
-- Report every alias's state and name the credential behind one alias.
+- Read an interview's feedback form, and submit a scorecard with a rating and text, previewed and then committed.
+- Report every alias's state, name the credential behind one alias, and say whether it can submit a scorecard.
 - Keep two or more Ashby accounts apart: each alias is its own MCP server, OAuth credential, permission rule and
   cursor.
 
 ## Contract
 
-- **For:** Ashby's official MCP server in OpenCode, for recruiters and hiring teams: one Ashby account per alias, interviews as meeting events, and Ashby's own 22 MCP tools for candidates, pipelines and feedback.
-- **Not for:** sign-in, credentials, the MCP transport, permission prompts or an agent runtime, which OpenCode holds; or Ashby's own tool inputs, results and account data, which Ashby's MCP server holds.
+- **For:** Ashby in OpenCode, for recruiters and hiring teams: one Ashby account per alias, interviews as meeting events, Ashby's own 22 MCP tools for candidates, pipelines and feedback, and an interview scorecard submitted as the signed-in person through Ashby's public API.
+- **Not for:** sign-in, credentials, the MCP transport, permission prompts or an agent runtime, which OpenCode holds; or Ashby's own tool inputs, results, form shapes and account data, which Ashby holds.
 - **Publishes:** each GitHub Release at tag `v<version>`: the npm tarball `@we-the-rebel-alliance/ashby-plugin` at that version, with its capabilities manifest at version 1; `conformance.json`; and `SHA256SUMS` over both, each named by its bare file name. Nothing is published to npm.
-- **Consumes:** `@we-the-rebel-alliance/plugin-contract` v0.4.3, locked at commit `a1c2ddc6f4337d061285081cb70a884ce8891f90`, and bundled into `dist/`; OpenCode's plugin API 2.4.5; and Ashby's MCP server for `list_interviews` and its 22 tools.
+- **Consumes:** `@we-the-rebel-alliance/plugin-contract` v0.4.3, locked at commit `a1c2ddc6f4337d061285081cb70a884ce8891f90`, and bundled into `dist/`; OpenCode's plugin API 2.4.5; Ashby's MCP server for `list_interviews` and its 22 tools; and Ashby's public API at `api.ashbyhq.com` for a feedback form, a user lookup and a scorecard submission.
 - **Run by:** today a person's own OpenCode installs it from the release tag. The managed service's host holds its curated pin until it moves to this repository's v0.0.0 line (app#9088); `deploy` does not run it.
 
 ## Highlights
 
 - **22 pass-through tools.** Each Ashby tool is declared read, write or send, so an app knows the risk before it runs.
 - **One server per alias.** `ashby` is the default account; `ashby-work` and `ashby-personal` are others.
-- **No credentials of its own.** OpenCode owns sign-in, the MCP transport, permission prompts and limits.
+- **A scorecard as yourself.** An organisation's workspace key submits the scorecard with your Ashby user id in `userId`
+  and `X-On-Behalf-Of`, so Ashby credits you and never the workspace. The key is read from the hosted setup or a named
+  environment variable, and never written down, logged or shown.
+- **OpenCode owns sign-in.** OpenCode holds the MCP OAuth sign-in, the MCP transport, permission prompts and limits; the
+  plugin holds only the scorecard's workspace key.
 - **No runtime dependencies.** The committed bundle carries the contract and its parser.
 - **Three access levels.** `all`, `ask-changes` and `read-only` set the ceiling for every generated rule.
 - **Metadata-only interviews.** Email addresses and phone numbers are masked; an event never carries feedback, a note
   or a transcript.
-- **Two agent skills.** `ashby` covers reads, and `ashby-write` covers changes.
+- **Two agent skills.** `ashby` covers reads, and `ashby-write` covers changes, the scorecard included.
 
 ## 30-second start
 
@@ -47,6 +53,32 @@ opencode mcp auth ashby
 ```
 
 Ask the agent to list your interviews or to read a candidate, or run `status` to see every alias.
+
+## Submitting a scorecard
+
+Reading a form and submitting a scorecard use Ashby's public API, which needs a workspace API key per alias. The key
+needs `candidatesWrite`, `feedbackFormDefinitionsRead` and `organizationRead`, and the **Allow acting on behalf of a
+user** setting. Supply it one of two ways, never in the repository:
+
+```json
+{
+  "plugins": [
+    {
+      "package": "github:we-the-rebel-alliance/ashby-plugin#v0.0.4",
+      "options": {
+        "accounts": {
+          "work": { "apiKeyEnv": "ASHBY_WORK_API_KEY", "userEmail": "ana@example.com" }
+        }
+      }
+    }
+  ]
+}
+```
+
+`apiKeyEnv` names an environment variable and never holds the value; `apiKey` pastes a value a host supplies. The plugin
+reads the person from OpenCode's sign-in email for the alias's server, or from `userEmail` when they differ, resolves
+their Ashby user id with `user.search`, and refuses the scorecard rather than credit the workspace. Read the form with
+`feedback_form`, preview with `plan_scorecard`, and commit with `submit_scorecard`.
 
 ## Documentation
 
@@ -67,6 +99,9 @@ The declaration below is generated from the manifest.
 | `status` | read | none | none |
 | `events_list` | read | optional | `list_interviews` |
 | `probe` | read | optional | none |
+| `feedback_form` | read | optional | `feedbackFormDefinition.info` |
+| `plan_scorecard` | read | optional | `feedbackFormDefinition.info`, `user.search` |
+| `submit_scorecard` | write | none | `applicationFeedback.submit` |
 | `mcp:add_note_to_candidate` | write | none | `add_note_to_candidate` |
 | `mcp:change_application_stage` | send | none | `change_application_stage` |
 | `mcp:consider_candidate_for_job` | send | none | `consider_candidate_for_job` |
@@ -102,7 +137,7 @@ None.
 
 ### Bus events
 
-None.
+`rpc.ashby.changed`
 <!-- /generated:capabilities -->
 
 ### Errors
