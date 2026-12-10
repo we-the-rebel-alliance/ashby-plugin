@@ -1,0 +1,472 @@
+/**
+ * The workspace key and the person's attribution: a key from the hosted setup or a named environment variable, never a
+ * log or a status value, and every scorecard submitted with the person's id in `userId` and `X-On-Behalf-Of`.
+ *
+ * These tests fail without the feature: before the scorecard methods existed, the plugin had no workspace key, no
+ * `user.search` lookup and no attributed write at all.
+ */
+import { describe, expect, test } from "vitest"
+import { isEmail, maskSecret, readWorkspaceKey, workspaceProfile } from "../../src/credential.ts"
+import { basicAuth, createApiClient } from "../../src/provider/api.ts"
+import { formFrom, scorecardForm, scorecardRequest, submissionBody, userIdFrom } from "../../src/provider/scorecard.ts"
+import { type CallAnswer, startHarness } from "../support/harness.ts"
+
+const APPLICATION = "550e8400-e29b-41d4-a716-446655440000"
+const FORM = "c56d8409-8846-44a7-b09e-8959154bcf17"
+const EVENT = "3ae2b801-19f6-41ef-ad28-214bd731948f"
+const PERSON = "123e4567-e89b-12d3-a456-426614174000"
+const KEY = "example-key-for-tests-0123456789"
+const OTHER = "second-environment-value"
+
+/** The form Ashby answers, with a Score, a RichText and a select, as its own example does. */
+const FORM_ANSWER = {
+  id: FORM,
+  organizationId: "ec647f56-f27a-49a1-84af-021ad0a19f21",
+  title: "Default Feedback Form",
+  isArchived: false,
+  isDefaultForm: true,
+  interviewId: null,
+  formDefinition: {
+    sections: [
+      {
+        title: "Assessment",
+        fields: [
+          {
+            isRequired: true,
+            field: {
+              id: "dbf36925-0161-4f40-8a04-fcb49e5bbdb0",
+              type: "ValueSelect",
+              path: "overall_recommendation",
+              humanReadablePath: "Overall Recommendation",
+              title: "Overall Recommendation",
+              isNullable: false,
+              selectableValues: [
+                { label: "4 - Strong Yes", value: "4" },
+                { label: "3 - Yes", value: "3" },
+              ],
+            },
+          },
+          {
+            isRequired: true,
+            field: {
+              id: "550e8400-e29b-41d4-a716-446655440003",
+              type: "Score",
+              path: "technical_score",
+              humanReadablePath: "Technical Score",
+              title: "Technical Score",
+              isNullable: false,
+            },
+          },
+          {
+            isRequired: false,
+            field: {
+              id: "550e8400-e29b-41d4-a716-446655440002",
+              type: "RichText",
+              path: "feedback",
+              humanReadablePath: "Feedback",
+              title: "Feedback",
+              isNullable: false,
+            },
+          },
+        ],
+      },
+    ],
+  },
+}
+
+const SUBMITTED = {
+  submittedFormInstance: {
+    id: "0209ec12-0611-4c74-8b86-2cce35acfc46",
+    formDefinition: FORM_ANSWER.formDefinition,
+    submittedValues: { technical_score: { score: 4 } },
+  },
+}
+
+/** The plugin's options with one alias that carries a pasted key. */
+const WITH_KEY = { access: "all", accounts: { work: { apiKey: KEY } } }
+
+const output = (answer: CallAnswer): Record<string, unknown> => {
+  if (!answer.ok) throw new Error(`expected a result, got ${answer.code}: ${answer.message}`)
+  return answer.output as Record<string, unknown>
+}
+
+const refusal = (answer: CallAnswer): { code: string; message: string } => {
+  if (answer.ok) throw new Error("expected a refusal, got a result")
+  return { code: answer.code, message: answer.message }
+}
+
+describe("the workspace key", () => {
+  test("comes from a pasted profile value, and names no variable", () => {
+    expect(readWorkspaceKey("work", { alias: "work", profile: { apiKey: KEY } }, {})).toEqual({ alias: "work", secret: KEY, source: "pasted" })
+  })
+
+  test("comes from a named environment variable, and never holds the value in the profile", () => {
+    const found = readWorkspaceKey("work", { alias: "work", profile: { apiKeyEnv: "ASHBY_WORK_API_KEY" } }, { ASHBY_WORK_API_KEY: KEY })
+    expect(found).toEqual({ alias: "work", secret: KEY, source: "env", variable: "ASHBY_WORK_API_KEY" })
+    expect(workspaceProfile({ alias: "work", profile: { apiKeyEnv: "ASHBY_WORK_API_KEY" } })).toEqual({ apiKeyEnv: "ASHBY_WORK_API_KEY" })
+  })
+
+  test("prefers the hosted value, and a blank one is a problem rather than a fallback", () => {
+    const both = { alias: "work", profile: { apiKey: KEY, apiKeyEnv: "ASHBY_WORK_API_KEY" } }
+    expect(readWorkspaceKey("work", both, { ASHBY_WORK_API_KEY: OTHER })).toMatchObject({ source: "pasted" })
+    const blank = readWorkspaceKey("work", { alias: "work", profile: { apiKey: "   " } }, {})
+    expect(blank).toMatchObject({ problem: "accounts.work.apiKey is blank" })
+    expect(JSON.stringify(blank)).not.toContain(KEY)
+  })
+
+  test("a variable that is not set, or a name that is not a name, is a problem with a next step and no value", () => {
+    expect(readWorkspaceKey("work", { alias: "work", profile: { apiKeyEnv: "ASHBY_WORK_API_KEY" } }, {})).toEqual({
+      problem: "the environment variable ASHBY_WORK_API_KEY is not set",
+      next: "Set ASHBY_WORK_API_KEY to this alias's Ashby workspace API key and restart OpenCode.",
+    })
+    expect(readWorkspaceKey("work", { alias: "work", profile: { apiKeyEnv: "not a name" } }, {})).toMatchObject({
+      problem: "accounts.work.apiKeyEnv is not an environment variable name",
+    })
+  })
+
+  test("is absent for an alias that names neither, so reading a form is the only thing that asks for one", () => {
+    expect(readWorkspaceKey("work", { alias: "work", profile: {} }, {})).toBeUndefined()
+  })
+})
+
+describe("masking a key", () => {
+  test("removes the value and a Basic header from any line", () => {
+    expect(maskSecret(`Ashby refused ${KEY}`, KEY)).toBe("Ashby refused …")
+    expect(maskSecret(`Authorization: ${basicAuth(KEY)}`, KEY)).toBe("Authorization: Basic …")
+    expect(maskSecret("nothing to hide", KEY)).toBe("nothing to hide")
+  })
+
+  test("a short value is replaced inside a header, and a long token-shaped word is removed even without the value", () => {
+    expect(maskSecret("Basic c2hvcnQ=", "short")).toBe("Basic …")
+    expect(maskSecret("token abcdefghijklmnopqrstuvwxyz0123456789ABCD", undefined)).toBe("token …")
+  })
+})
+
+describe("the API client", () => {
+  test("sends the key only in the Authorization header, and the person in X-On-Behalf-Of", async () => {
+    const seen: { url: string; header: (name: string) => string | null; body: unknown }[] = []
+    const client = createApiClient((async (input: string | URL | Request, init?: RequestInit) => {
+      const headers = new Headers(init?.headers)
+      seen.push({ url: String(input), header: (name: string) => headers.get(name), body: JSON.parse(String(init?.body)) })
+      return new Response(JSON.stringify({ success: true, results: { id: PERSON } }), { status: 200 })
+    }) as typeof fetch)
+    const answer = await client.call("user.search", { email: "ana@example.test" }, { secret: KEY, signal: new AbortController().signal, onBehalfOf: PERSON })
+    expect(answer).toEqual({ id: PERSON })
+    expect(seen[0]?.url).toBe("https://api.ashbyhq.com/user.search")
+    expect(seen[0]?.header("Authorization")).toBe(basicAuth(KEY))
+    expect(seen[0]?.header("X-On-Behalf-Of")).toBe(PERSON)
+    expect(seen[0]?.header("Ashby-Version")).toBe("2026-01-01")
+    expect(JSON.stringify([seen[0]?.url, seen[0]?.body, seen[0]?.header("Content-Type")])).not.toContain("0123456789")
+    expect(seen[0]?.body).toEqual({ email: "ana@example.test" })
+  })
+
+  test("an authorisation failure is NEEDS_SIGN_IN, and its line never carries the key", async () => {
+    const client = createApiClient(
+      (async () =>
+        new Response(JSON.stringify({ success: false, errorInfo: { code: "unauthorized", message: `Invalid API key ${KEY}` } }), {
+          status: 401,
+        })) as typeof fetch,
+    )
+    await expect(
+      client.call("feedbackFormDefinition.info", { feedbackFormDefinitionId: FORM }, { secret: KEY, signal: new AbortController().signal }),
+    ).rejects.toMatchObject({
+      refusal: { code: "NEEDS_SIGN_IN" },
+    })
+    await client
+      .call("feedbackFormDefinition.info", { feedbackFormDefinitionId: FORM }, { secret: KEY, signal: new AbortController().signal })
+      .catch((error: Error) => {
+        expect(error.message).toContain("Next step: ")
+        expect(error.message).not.toContain(KEY)
+      })
+  })
+
+  test("a rate limit is RATE_LIMITED, and a 4XX body with success false is not read as a result", async () => {
+    const limited = createApiClient(
+      (async () =>
+        new Response(JSON.stringify({ success: false, errorInfo: { code: "rate_limited", message: "Too many requests" } }), { status: 200 })) as typeof fetch,
+    )
+    await expect(limited.call("user.search", { email: "ana@example.test" }, { secret: KEY, signal: new AbortController().signal })).rejects.toMatchObject({
+      refusal: { code: "RATE_LIMITED" },
+    })
+  })
+})
+
+describe("reading a form", () => {
+  test("finds the rating and the text field, and keeps every field's path, type and options", () => {
+    const form = scorecardForm(formFrom(FORM_ANSWER))
+    expect(form.id).toBe(FORM)
+    expect(form.title).toBe("Default Feedback Form")
+    expect(form.rating.path).toBe("technical_score")
+    expect(form.text?.path).toBe("feedback")
+    expect(form.fields.map((field) => [field.path, field.type, field.required])).toEqual([
+      ["overall_recommendation", "ValueSelect", true],
+      ["technical_score", "Score", true],
+      ["feedback", "RichText", false],
+    ])
+    expect(form.fields[0]?.options).toEqual([
+      { label: "4 - Strong Yes", value: "4" },
+      { label: "3 - Yes", value: "3" },
+    ])
+  })
+
+  test("a form with no Score field is refused, because a scorecard needs a rating", () => {
+    const form = {
+      ...FORM_ANSWER,
+      formDefinition: {
+        sections: [{ fields: [{ isRequired: false, field: { id: "x", type: "RichText", path: "notes", title: "Notes", isNullable: true } }] }],
+      },
+    }
+    expect(() => scorecardForm(formFrom(form))).toThrow(/no Score field/)
+  })
+})
+
+describe("a submission", () => {
+  test("carries the person's id in userId and the text in the form's own field", () => {
+    const body = submissionBody(
+      { applicationId: APPLICATION, formDefinitionId: FORM, ratingPath: "technical_score", textPath: "feedback", score: 4, text: "Strong design." },
+      PERSON,
+    )
+    expect(body).toEqual({
+      applicationId: APPLICATION,
+      formDefinitionId: FORM,
+      feedbackForm: {
+        fieldSubmissions: [
+          { path: "technical_score", value: { score: 4 } },
+          { path: "feedback", value: { type: "text/plain", value: "Strong design." } },
+        ],
+      },
+      userId: PERSON,
+    })
+  })
+
+  test("without a text field, the text becomes the rating's comments", () => {
+    const body = submissionBody({ applicationId: APPLICATION, formDefinitionId: FORM, ratingPath: "technical_score", score: 3, text: "Fine." }, PERSON)
+    expect(body["feedbackForm"]).toEqual({
+      fieldSubmissions: [{ path: "technical_score", value: { score: 3, comments: { type: "text/plain", value: "Fine." } } }],
+    })
+  })
+
+  test("a rating outside 1 to 4, a missing text or an id that is not an id is INPUT_INVALID before any call", () => {
+    for (const input of [
+      { applicationId: APPLICATION, formDefinitionId: FORM, score: 5, text: "x" },
+      { applicationId: APPLICATION, formDefinitionId: FORM, score: 0, text: "x" },
+      { applicationId: APPLICATION, formDefinitionId: FORM, score: 2.5, text: "x" },
+      { applicationId: APPLICATION, formDefinitionId: FORM, score: 3, text: "  " },
+      { applicationId: "not-an-id", formDefinitionId: FORM, score: 3, text: "x" },
+    ]) {
+      expect(() => scorecardRequest(input)).toThrow(/INPUT_INVALID/)
+    }
+  })
+})
+
+describe("a user search", () => {
+  test("answers the one id, and undefined for none or several", () => {
+    expect(userIdFrom({ results: [{ id: PERSON }] })).toBe(PERSON)
+    expect(userIdFrom({ results: [] })).toBeUndefined()
+    expect(userIdFrom({ results: [{ id: PERSON }, { id: FORM }] })).toBeUndefined()
+    expect(userIdFrom({ results: [{ id: "x" }] })).toBeUndefined()
+  })
+
+  test("the address must look like an email before it is sent", () => {
+    expect(isEmail("ana@example.test")).toBe(true)
+    expect(isEmail("not-an-address")).toBe(false)
+    expect(isEmail("")).toBe(false)
+  })
+})
+
+describe("the scorecard over the plugin's doors", () => {
+  test("reads a form with the aliased key, and never sends the key in a page, a status or an error", async () => {
+    const harness = await startHarness({ accounts: { work: {} }, options: WITH_KEY, api: { form: FORM_ANSWER, users: { "ana@example.test": { id: PERSON } } } })
+    try {
+      const answer = output(await harness.callTool("feedback_form", { account: "work", feedbackFormDefinitionId: FORM }))
+      expect(answer).toMatchObject({ account: "work", id: FORM, title: "Default Feedback Form", ratingPath: "technical_score", textPath: "feedback" })
+      expect(harness.apiCalls.map((call) => call.method)).toEqual(["feedbackFormDefinition.info"])
+      expect(harness.apiCalls[0]?.authorization).toBe(basicAuth(KEY))
+      for (const text of [JSON.stringify(answer), JSON.stringify(harness.apiCalls)]) expect(text).not.toContain("0123456789")
+    } finally {
+      await harness.dispose()
+    }
+  })
+
+  test("a missing key refuses with NEEDS_SIGN_IN before the API is called, naming the field and never a value", async () => {
+    const harness = await startHarness({ accounts: { work: {} }, options: { access: "all", accounts: { work: {} } }, api: { form: FORM_ANSWER } })
+    try {
+      const answer = refusal(await harness.callTool("feedback_form", { account: "work", feedbackFormDefinitionId: FORM }))
+      expect(answer.code).toBe("NEEDS_SIGN_IN")
+      expect(answer.message).toContain("accounts.work.apiKey")
+      expect(answer.message).toContain("Next step: ")
+      expect(harness.apiCalls).toEqual([])
+    } finally {
+      await harness.dispose()
+    }
+  })
+
+  test("a key from the environment is read at call time and never written into the options", async () => {
+    const documented = { access: "all", accounts: { work: { apiKeyEnv: "ASHBY_WORK_API_KEY", userEmail: "ana@example.test" } } }
+    const harness = await startHarness({
+      accounts: { work: {} },
+      options: documented,
+      env: { ASHBY_WORK_API_KEY: KEY },
+      api: { form: FORM_ANSWER, users: { "ana@example.test": { id: PERSON } } },
+    })
+    try {
+      output(await harness.callTool("feedback_form", { account: "work", feedbackFormDefinitionId: FORM }))
+      expect(harness.apiCalls[0]?.authorization).toBe(basicAuth(KEY))
+      expect(JSON.stringify(documented)).not.toContain(KEY)
+    } finally {
+      await harness.dispose()
+    }
+  })
+
+  test("previews with the person it will credit, and submits on commit with userId and X-On-Behalf-Of", async () => {
+    const harness = await startHarness({
+      accounts: { work: {} },
+      emails: { work: "ana@example.test" },
+      options: WITH_KEY,
+      api: { form: FORM_ANSWER, users: { "ana@example.test": { id: PERSON } }, submit: SUBMITTED },
+    })
+    try {
+      const plan = output(
+        await harness.callTool("plan_scorecard", {
+          account: "work",
+          applicationId: APPLICATION,
+          formDefinitionId: FORM,
+          interviewEventId: EVENT,
+          score: 4,
+          text: "Strong systems design, clear trade-offs.",
+        }),
+      )
+      expect(plan["method"]).toBe("submit_scorecard")
+      const preview = plan["output"] as Record<string, unknown>
+      expect(preview).toMatchObject({
+        applicationId: APPLICATION,
+        formDefinitionId: FORM,
+        score: 4,
+        ratingPath: "technical_score",
+        textPath: "feedback",
+        attributedTo: "ana@example.test",
+      })
+      // The preview wrote nothing: only the form and the user were read.
+      expect(harness.apiCalls.map((call) => call.method)).toEqual(["feedbackFormDefinition.info", "user.search"])
+
+      const planId = plan["planId"]
+      expect(typeof planId).toBe("string")
+      const committed = output(await harness.callTool("submit_scorecard", { planId }))
+      expect(committed).toMatchObject({
+        applicationId: APPLICATION,
+        formDefinitionId: FORM,
+        submittedFormInstanceId: "0209ec12-0611-4c74-8b86-2cce35acfc46",
+        score: 4,
+        attributedTo: "ana@example.test",
+      })
+
+      const submit = harness.apiCalls.find((call) => call.method === "applicationFeedback.submit")
+      expect(submit?.onBehalfOf).toBe(PERSON)
+      expect(submit?.args).toEqual({
+        applicationId: APPLICATION,
+        formDefinitionId: FORM,
+        feedbackForm: {
+          fieldSubmissions: [
+            { path: "technical_score", value: { score: 4 } },
+            { path: "feedback", value: { type: "text/plain", value: "Strong systems design, clear trade-offs." } },
+          ],
+        },
+        userId: PERSON,
+        interviewEventId: EVENT,
+      })
+      // The key is in the header of the write, and in no argument of it.
+      expect(submit?.authorization).toBe(basicAuth(KEY))
+      expect(JSON.stringify(submit?.args)).not.toContain(KEY)
+    } finally {
+      await harness.dispose()
+    }
+  })
+
+  test("a plan made by one person cannot be committed as another", async () => {
+    const harness = await startHarness({
+      accounts: { work: {} },
+      emails: { work: "ana@example.test" },
+      options: WITH_KEY,
+      api: { form: FORM_ANSWER, users: { "ana@example.test": { id: PERSON } }, submit: SUBMITTED },
+    })
+    try {
+      const plan = output(
+        await harness.callTool("plan_scorecard", { account: "work", applicationId: APPLICATION, formDefinitionId: FORM, score: 4, text: "Good." }),
+      )
+      // A second process with another address must refuse the first person's plan: the answer is not this commit's.
+      const other = await startHarness({
+        accounts: { work: {} },
+        options: WITH_KEY,
+        api: { form: FORM_ANSWER, users: { "bo@example.test": { id: FORM } }, submit: SUBMITTED },
+      })
+      try {
+        other.setServerState("work", "connected")
+        const answer = refusal(await other.callTool("submit_scorecard", { planId: plan["planId"] }))
+        expect(answer.code).toBe("PLAN_INVALID")
+      } finally {
+        await other.dispose()
+      }
+      expect(harness.apiCalls.some((call) => call.method === "applicationFeedback.submit")).toBe(false)
+    } finally {
+      await harness.dispose()
+    }
+  })
+
+  test("no email to name refuses the submission, so it is never credited to the workspace", async () => {
+    const harness = await startHarness({
+      accounts: { work: { credential: { id: "cred-work", label: "Ashby (work)" } } },
+      options: WITH_KEY,
+      api: { form: FORM_ANSWER, users: { "ana@example.test": { id: PERSON } }, submit: SUBMITTED },
+    })
+    try {
+      const answer = refusal(
+        await harness.callTool("plan_scorecard", { account: "work", applicationId: APPLICATION, formDefinitionId: FORM, score: 4, text: "Good." }),
+      )
+      expect(answer.code).toBe("NEEDS_SIGN_IN")
+      expect(answer.message).toContain("userEmail")
+      expect(harness.apiCalls.some((call) => call.method === "applicationFeedback.submit")).toBe(false)
+    } finally {
+      await harness.dispose()
+    }
+  })
+
+  test("a userEmail in the profile names the person when the sign-in reports no address", async () => {
+    const options = { access: "all", accounts: { work: { apiKey: KEY, userEmail: "ana@example.test" } } }
+    const harness = await startHarness({
+      accounts: { work: { credential: { id: "cred-work", label: "Ashby (work)" } } },
+      options,
+      api: { form: FORM_ANSWER, users: { "ana@example.test": { id: PERSON } }, submit: SUBMITTED },
+    })
+    try {
+      const plan = output(
+        await harness.callTool("plan_scorecard", { account: "work", applicationId: APPLICATION, formDefinitionId: FORM, score: 3, text: "Fine." }),
+      )
+      expect((plan["output"] as Record<string, unknown>)["attributedTo"]).toBe("ana@example.test")
+      output(await harness.callTool("submit_scorecard", { planId: plan["planId"] }))
+      expect(harness.apiCalls.find((call) => call.method === "applicationFeedback.submit")?.onBehalfOf).toBe(PERSON)
+    } finally {
+      await harness.dispose()
+    }
+  })
+
+  test("the status line says a scorecard cannot be submitted yet, without a value, and says nothing when the key is set", async () => {
+    const missing = await startHarness({ accounts: { work: {} }, options: { access: "all", accounts: { work: { apiKeyEnv: "ASHBY_WORK_API_KEY" } } }, env: {} })
+    try {
+      const answer = output(await missing.callTool("status", {}))
+      const accounts = answer["accounts"] as { alias: string; shortfalls?: { what: string; fix: string }[] }[]
+      expect(accounts[0]?.shortfalls?.[0]).toMatchObject({ fix: "settings" })
+      expect(accounts[0]?.shortfalls?.[0]?.what).toContain("ASHBY_WORK_API_KEY")
+    } finally {
+      await missing.dispose()
+    }
+    const present = await startHarness({ accounts: { work: {} }, options: WITH_KEY })
+    try {
+      const answer = output(await present.callTool("status", {}))
+      const accounts = answer["accounts"] as { alias: string; shortfalls?: unknown }[]
+      expect(accounts[0]?.shortfalls).toBeUndefined()
+      expect(JSON.stringify(answer)).not.toContain("0123456789")
+    } finally {
+      await present.dispose()
+    }
+  })
+})

@@ -16,7 +16,7 @@ const ACCOUNTS = { work: {}, personal: {} }
 
 /** The keys `STATUS_SCHEMA` requires, and the account-entry keys it defines. */
 const STATUS_KEYS = ["accounts", "host", "name", "nextStep", "state", "unguardedAgents", "version"]
-const ACCOUNT_KEYS = ["alias", "owner", "reason", "state"]
+const ACCOUNT_KEYS = ["alias", "owner", "reason", "shortfalls", "state"]
 
 const check = (status: Record<string, unknown>) => {
   expect(Object.keys(status).sort()).toEqual(STATUS_KEYS)
@@ -36,18 +36,25 @@ const check = (status: Record<string, unknown>) => {
 }
 
 describe("the built plugin on OpenCode 2.4.5", () => {
-  test("loads with the ashby id and namespace, three tools, one RPC id and the two aliases' rules", async () => {
+  test("loads with the ashby id and namespace, six tools, one RPC id and the two aliases' rules", async () => {
     const run = await createHost({ directory, version: "2.4.5", pluginId: "ashby", options: { access: "all", accounts: ACCOUNTS } })
     try {
       expect(run.failure).toBeUndefined()
       expect(run.refusal).toBeUndefined()
       expect(run.definition?.id).toBe("ashby")
       expect(run.namespace).toEqual({ name: "ashby", description: manifest.plugin.summary })
-      expect(run.tools.map((tool) => tool.permission).sort()).toEqual(["ashby.events_list", "ashby.probe", "ashby.status"])
+      expect(run.tools.map((tool) => tool.permission).sort()).toEqual([
+        "ashby.events_list",
+        "ashby.feedback_form",
+        "ashby.plan_scorecard",
+        "ashby.probe",
+        "ashby.status",
+        "ashby.submit_scorecard",
+      ])
       expect(run.tools.every((tool) => tool.codemode === true)).toBe(true)
       expect(run.rpc?.id).toBe("ashby")
-      expect([...(run.rpc?.methods ?? [])].sort()).toEqual(["events_list", "probe", "status"])
-      expect(run.rpc?.events).toEqual([])
+      expect([...(run.rpc?.methods ?? [])].sort()).toEqual(["events_list", "feedback_form", "plan_scorecard", "probe", "status", "submit_scorecard"])
+      expect(run.rpc?.events).toEqual(["changed"])
       expect(run.agents.length).toBeGreaterThan(0)
       for (const agent of run.agents) {
         if (evaluate(agent.permissions, "*", "*") === "deny") continue
@@ -58,6 +65,9 @@ describe("the built plugin on OpenCode 2.4.5", () => {
           "ashby.events_list",
           "ashby.probe",
           "ashby.status",
+          "ashby.feedback_form",
+          "ashby.plan_scorecard",
+          "ashby.submit_scorecard",
         ]) {
           expect({ agent: agent.id, action, effect: evaluate(agent.permissions, action, "*") }).toEqual({ agent: agent.id, action, effect: "allow" })
         }

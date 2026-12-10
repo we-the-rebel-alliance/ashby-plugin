@@ -1,5 +1,5 @@
 {
-  "$comment": "Recorded by test/conformance/fixture.test.ts through the plugin's real handlers, provider and register, over a fake Ashby MCP transport. This is a synthetic recording: two mcp accounts (work and personal), one events source, its probe, and status, with every person, job, id, link and message invented. The plugin emits no bus event.",
+  "$comment": "Recorded by test/conformance/fixture.test.ts through the plugin's real handlers, provider and register, over a fake Ashby MCP transport and a fake Ashby public API. This is a synthetic recording: two mcp accounts (work and personal), one events source, its probe, status, one feedback form, a scorecard preview and its attributed commit, with every person, job, id, link, key and message invented.",
   "plugin": "@we-the-rebel-alliance/ashby-plugin",
   "accounts": {
     "real": false,
@@ -387,8 +387,29 @@
       }
     }
   },
+  "rpc": {
+    "inputs": {
+      "plan_scorecard": {
+        "applicationId": "550e8400-e29b-41d4-a716-446655440000",
+        "formDefinitionId": "c56d8409-8846-44a7-b09e-8959154bcf17",
+        "score": 4,
+        "text": "Strong systems design, clear trade-offs."
+      }
+    },
+    "calls": [
+      {
+        "method": "submit_scorecard",
+        "ask": "denied",
+        "expect": {
+          "code": "PERMISSION_DENIED"
+        }
+      }
+    ]
+  },
   "events": {
-    "emitted": [],
+    "emitted": [
+      "changed"
+    ],
     "status": {
       "name": "ashby",
       "version": "0.0.4",
@@ -414,5 +435,5 @@
       "nextStep": null
     }
   },
-  "namespace": "Your Ashby interviews, candidates, pipeline and feedback through Ashby's MCP server; change a candidate, note or stage only when asked."
+  "namespace": "Your Ashby interviews, candidates, pipeline and feedback through Ashby's MCP server, and an interview scorecard submitted as you through Ashby's API; change a candidate, note or stage only when asked."
 }

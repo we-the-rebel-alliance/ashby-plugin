@@ -59,7 +59,7 @@
     "plugin": {
       "name": "ashby",
       "title": "Ashby",
-      "summary": "Your Ashby interviews, candidates, pipeline and feedback through Ashby's MCP server; change a candidate, note or stage only when asked.",
+      "summary": "Your Ashby interviews, candidates, pipeline and feedback through Ashby's MCP server, and an interview scorecard submitted as you through Ashby's API; change a candidate, note or stage only when asked.",
       "vendor": {
         "id": "ashby",
         "name": "Ashby",
@@ -93,6 +93,13 @@
       },
       "owner": "ashby"
     },
+    "egress": {
+      "hosts": [
+        "api.ashbyhq.com",
+        "mcp.ashbyhq.com"
+      ],
+      "authorization": []
+    },
     "options": {
       "type": "object",
       "properties": {
@@ -108,10 +115,28 @@
         },
         "accounts": {
           "type": "object",
-          "description": "One profile per account alias. Each alias is its own Ashby MCP server, such as ashby-work.",
+          "description": "One profile per account alias. Each alias is its own Ashby MCP server, such as ashby-work, and may also name the workspace API key that submits a scorecard as you.",
           "additionalProperties": {
             "type": "object",
-            "properties": {},
+            "properties": {
+              "apiKey": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 512,
+                "description": "This alias's Ashby workspace API key, pasted here by the host that supplies it. Leave it out and set apiKeyEnv instead, so the value stays out of the file. The key needs candidatesWrite, feedbackFormDefinitionsRead and organizationRead, and Allow acting on behalf of a user."
+              },
+              "apiKeyEnv": {
+                "type": "string",
+                "pattern": "^[A-Z_][A-Z0-9_]*$",
+                "description": "The name of the environment variable that holds this alias's Ashby workspace API key. The name is read, never the value: nothing is written to config, a log or a status line."
+              },
+              "userEmail": {
+                "type": "string",
+                "format": "email",
+                "maxLength": 320,
+                "description": "The Ashby user this alias acts as, when it differs from the email of OpenCode's sign-in for the alias's server. Every scorecard is submitted as this person with X-On-Behalf-Of."
+              }
+            },
             "additionalProperties": false
           }
         },
@@ -138,6 +163,30 @@
       "probe": {
         "class": "read",
         "accounts": "optional"
+      },
+      "feedback_form": {
+        "class": "read",
+        "accounts": "optional",
+        "operations": [
+          "feedbackFormDefinition.info"
+        ]
+      },
+      "plan_scorecard": {
+        "class": "read",
+        "accounts": "optional",
+        "plans": true,
+        "operations": [
+          "feedbackFormDefinition.info",
+          "user.search"
+        ]
+      },
+      "submit_scorecard": {
+        "class": "write",
+        "accounts": "none",
+        "commits": "plan_scorecard",
+        "operations": [
+          "applicationFeedback.submit"
+        ]
       },
       "mcp:add_note_to_candidate": {
         "class": "write",
@@ -321,6 +370,8 @@
       }
     ],
     "actions": [],
-    "events": {}
+    "events": {
+      "changed": {}
+    }
   }
 }

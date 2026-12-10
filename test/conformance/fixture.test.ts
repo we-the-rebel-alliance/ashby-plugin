@@ -16,6 +16,60 @@ import { type InterviewRecord, startHarness } from "../support/harness.ts"
 const FILE = new URL("../../fixtures/conformance.json", import.meta.url)
 const NOW = Date.parse("2026-11-20T12:00:00.000Z")
 const SINCE = "2026-11-17T00:00:00Z"
+const APPLICATION = "550e8400-e29b-41d4-a716-446655440000"
+const FORM = "c56d8409-8846-44a7-b09e-8959154bcf17"
+const EVENT = "3ae2b801-19f6-41ef-ad28-214bd731948f"
+const PERSON = "123e4567-e89b-12d3-a456-426614174000"
+
+/** One form, as Ashby answers `feedbackFormDefinition.info`; every id and title is invented. */
+const FORM_ANSWER = {
+  id: FORM,
+  organizationId: "ec647f56-f27a-49a1-84af-021ad0a19f21",
+  title: "Interview Scorecard",
+  isArchived: false,
+  isDefaultForm: true,
+  interviewId: null,
+  formDefinition: {
+    sections: [
+      {
+        title: "Assessment",
+        fields: [
+          {
+            isRequired: true,
+            field: {
+              id: "dbf36925-0161-4f40-8a04-fcb49e5bbdb0",
+              type: "Score",
+              path: "technical_score",
+              humanReadablePath: "Technical Score",
+              title: "Technical Score",
+              isNullable: false,
+            },
+          },
+          {
+            isRequired: false,
+            field: {
+              id: "550e8400-e29b-41d4-a716-446655440002",
+              type: "RichText",
+              path: "feedback",
+              humanReadablePath: "Feedback",
+              title: "Feedback",
+              isNullable: false,
+            },
+          },
+        ],
+      },
+    ],
+  },
+}
+
+/** The submission Ashby answers, with the instance its own example names. */
+const SUBMITTED = {
+  submittedFormInstance: {
+    id: "0209ec12-0611-4c74-8b86-2cce35acfc46",
+    formDefinition: FORM_ANSWER.formDefinition,
+    submittedValues: { technical_score: { score: 4 }, feedback: { type: "text/plain", value: "Strong systems design, clear trade-offs." } },
+  },
+}
 
 const isEvent = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" &&
@@ -112,8 +166,21 @@ const refusal = (answer: { ok: true } | { ok: false; code: string; message: stri
 describe("the conformance recording", () => {
   test("records two aliases, their pages, probe, status and no bus event, and matches the committed fixture", async () => {
     const harness = await startHarness({
-      accounts: { work: { interviews: WORK }, personal: { interviews: PERSONAL } },
+      accounts: {
+        work: { interviews: WORK },
+        personal: { interviews: PERSONAL },
+      },
+      emails: { work: "ana@example.test" },
       now: NOW,
+      options: {
+        access: "all",
+        accounts: {
+          work: { apiKeyEnv: "ASHBY_WORK_API_KEY" },
+          personal: { apiKeyEnv: "ASHBY_PERSONAL_API_KEY" },
+        },
+      },
+      env: { ASHBY_WORK_API_KEY: "fixture-example-key-work-0123456789", ASHBY_PERSONAL_API_KEY: "fixture-example-key-personal-01" },
+      api: { form: FORM_ANSWER, users: { "ana@example.test": { id: PERSON } }, submit: SUBMITTED },
     })
     try {
       // The two account refusals, before any provider read.
@@ -172,12 +239,35 @@ describe("the conformance recording", () => {
         trust: "untrusted",
       })
 
-      // The plugin installs no per-request hook and emits no bus event: it makes no write of its own.
+      const form = page(await harness.callTool("feedback_form", { account: "work", feedbackFormDefinitionId: FORM }))
+      expect(form).toMatchObject({ account: "work", id: FORM, ratingPath: "technical_score", textPath: "feedback" })
+      const preview = page(
+        await harness.callTool("plan_scorecard", {
+          account: "work",
+          applicationId: APPLICATION,
+          formDefinitionId: FORM,
+          interviewEventId: EVENT,
+          score: 4,
+          text: "Strong systems design, clear trade-offs.",
+        }),
+      )
+      expect(preview["method"]).toBe("submit_scorecard")
+      const scorecard = page(await harness.callTool("submit_scorecard", { planId: preview["planId"] }))
+      // Every write carries the person: the submission names them in userId and X-On-Behalf-Of.
+      const submit = harness.apiCalls.find((call) => call.method === "applicationFeedback.submit")
+      expect(submit?.onBehalfOf).toBe(PERSON)
+      expect(submit?.args["userId"]).toBe(PERSON)
+      // No key reaches an answer: the fixture records no value, only the method and the args.
+      const everything = JSON.stringify([form, preview, scorecard])
+      for (const secret of ["fixture-example-key-work", "fixture-example-key-personal"])
+        expect({ secret, found: everything.includes(secret) }).toEqual({ secret, found: false })
+
+      // The plugin installs no per-request hook. Its one write, the scorecard commit, emits changed for the source.
       expect(harness.skillIds).toEqual(["ashby", "ashby-write"])
 
       const raw = {
         $comment:
-          "Recorded by test/conformance/fixture.test.ts through the plugin's real handlers, provider and register, over a fake Ashby MCP transport. This is a synthetic recording: two mcp accounts (work and personal), one events source, its probe, and status, with every person, job, id, link and message invented. The plugin emits no bus event.",
+          "Recorded by test/conformance/fixture.test.ts through the plugin's real handlers, provider and register, over a fake Ashby MCP transport and a fake Ashby public API. This is a synthetic recording: two mcp accounts (work and personal), one events source, its probe, status, one feedback form, a scorecard preview and its attributed commit, with every person, job, id, link, key and message invented.",
         plugin: packageName,
         accounts: {
           real: false,
@@ -205,7 +295,20 @@ describe("the conformance recording", () => {
             probe: { input: { account: "work" }, answer: probe.output },
           },
         },
-        events: { emitted: [], status },
+        // The preview and its attributed commit are methods, not an action, so the fixture records the RPC inputs T1
+        // replays and the commit refused without an answered ask (LD-5).
+        rpc: {
+          inputs: {
+            plan_scorecard: {
+              applicationId: APPLICATION,
+              formDefinitionId: FORM,
+              score: 4,
+              text: "Strong systems design, clear trade-offs.",
+            },
+          },
+          calls: [{ method: "submit_scorecard", ask: "denied", expect: { code: "PERMISSION_DENIED" } }],
+        },
+        events: { emitted: ["changed"], status },
         namespace: harness.manifest.plugin.summary,
       }
 

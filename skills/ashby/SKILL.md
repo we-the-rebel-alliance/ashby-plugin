@@ -1,7 +1,7 @@
 ---
 
 name: ashby
-description: "The user's Ashby candidates, pipeline, interviews, feedback and tasks: find a record, count a pipeline, prepare for an interview, read AI screening. Not for changes: load ashby-write."
+description: "The user's Ashby candidates, pipeline, interviews, feedback and tasks: find a record, count a pipeline, prepare for an interview, read AI screening, read an interview's feedback form. Not for changes: load ashby-write."
 ---
 
 # Ashby
@@ -19,13 +19,16 @@ calls in flight at most; on a rate limit wait a minute and call less, on a timeo
 
 If Ashby's tools are absent, or a call answers `NEEDS_SIGN_IN`, the person signs in to that account's Ashby server:
 `/connect` and choose it, or `opencode mcp auth ashby` (and `opencode mcp auth ashby-<alias>` for another alias).
-Never ask for a password or an API key. An Org Admin must turn on Ashby's MCP Server (Admin → `Organization Setup` → Opt-In Features) and give the
-person Elevated Access.
+Never ask for a password or an API key. A `NEEDS_SIGN_IN` from `feedback_form`, `plan_scorecard` or `submit_scorecard`
+that names `accounts.<alias>.apiKey` or an environment variable is the workspace API key, which the organisation sets in
+the plugin's setup, not something the person types in chat. An Org Admin must turn on Ashby's MCP Server (Admin →
+`Organization Setup` → Opt-In Features) and give the person Elevated Access.
 
-`tools.ashby.status` lists every alias and its state, and needs no account. `tools.ashby.probe` names the signed-in
-credential of one alias. With more than one alias, pass `account` to `events_list` and `probe`; with one it may be left
-out. Never assume an alias exists. The pass-through tools take no `account`: the alias is the server,
-`ashby_<tool>` for the default account and `ashby-<alias>_<tool>` for another.
+`tools.ashby.status` lists every alias, its state and whether it can submit a scorecard, and needs no account.
+`tools.ashby.probe` names the signed-in credential of one alias. With more than one alias, pass `account` to
+`events_list`, `probe`, `feedback_form` and `plan_scorecard`; with one it may be left out. Never assume an alias
+exists. The pass-through tools take no `account`: the alias is the server, `ashby_<tool>` for the default account and
+`ashby-<alias>_<tool>` for another.
 
 ## Find the record first
 
@@ -59,6 +62,9 @@ out. Never assume an alias exists. The pass-through tools take no `account`: the
 - A job's stages: `ashby_get_interview_plan`.
 - Feedback: `ashby_get_submitted_feedback` is only the person's own scorecards. The panel's feedback, as far as their
   role allows, is in `ashby_get_candidate`. Never conclude "no feedback" from the first alone.
+- A scorecard's form: `tools.ashby.feedback_form` reads one interview's feedback form through Ashby's public API, its
+  fields and the paths a rating and a text go to. It needs the alias's workspace API key; `status` says whether one is
+  set. Submitting a scorecard is a change: load `ashby-write`.
 - "How do I … in Ashby": no Ashby tool answers it. Say so, and point the person to Ashby's own help, rather than guess.
 
 ## The interviews source

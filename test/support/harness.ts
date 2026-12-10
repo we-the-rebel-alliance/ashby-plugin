@@ -8,13 +8,15 @@
  * a rate limit, a provider failure or a permission refusal — so a test never fakes the plugin's own code.
  */
 import { evaluate, type PermissionRule, toolAction } from "@we-the-rebel-alliance/plugin-contract/access"
-import { accountName, registerAccounts } from "@we-the-rebel-alliance/plugin-contract/accounts"
+import { accountName, accountsOf, registerAccounts } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import type { Manifest } from "@we-the-rebel-alliance/plugin-contract/manifest"
 import { assertHost, register } from "@we-the-rebel-alliance/plugin-contract/register"
 import { createHandlers } from "../../src/handlers/index.ts"
 import { manifest as installed } from "../../src/manifest.ts"
+import { createApiClient } from "../../src/provider/api.ts"
 import { createProvider, serverConfig } from "../../src/provider/index.ts"
 import { readSkills, registerSkills } from "../../src/skills.ts"
+import { createWorkspace } from "../../src/workspace.ts"
 
 /** One interview as Ashby's `list_interviews` answers it: the shape the reader was written against. */
 export interface InterviewRecord {
@@ -63,6 +65,12 @@ export interface HarnessOptions {
   readonly looseAgent?: boolean | undefined
   /** Make `ctx.agent.list()` throw, so status's unguarded-agent read is unknown. */
   readonly agentListThrows?: boolean | undefined
+  /** The fake Ashby public API, one answer set for every alias. */
+  readonly api?: HarnessApi | undefined
+  /** The email OpenCode's sign-in reports per alias, as a hosted sign-in label does; a status page never shows it. */
+  readonly emails?: Readonly<Record<string, string | undefined>> | undefined
+  /** The environment the workspace reads a key from, instead of the process's own. */
+  readonly env?: Readonly<Record<string, string | undefined>> | undefined
 }
 
 /** One recorded call the fake MCP server received. */
@@ -72,6 +80,28 @@ export interface RecordedCall {
   /** The request id the fake MCP transport assigned this call; an error's line carries it, as a support ticket would. */
   readonly request: string
   readonly input: Readonly<Record<string, unknown>>
+}
+
+/** One recorded call the fake Ashby public API received. */
+export interface RecordedApiCall {
+  readonly method: string
+  readonly args: Readonly<Record<string, unknown>>
+  /** The `Authorization` header as the fake saw it, so a test can prove the key never travels outside it. */
+  readonly authorization: string
+  /** The `X-On-Behalf-Of` value the fake saw, or undefined when the call carried none. */
+  readonly onBehalfOf: string | undefined
+}
+
+/** One alias's fake Ashby public API answers: the form, the users and the submission. */
+export interface HarnessApi {
+  /** The form `feedbackFormDefinition.info` answers, or `"refuse"` for an authorisation failure. */
+  readonly form?: unknown
+  /** The `user.search` results, keyed by email; a miss answers an empty list. */
+  readonly users?: Readonly<Record<string, { readonly id: string; readonly firstName?: string; readonly lastName?: string }>> | undefined
+  /** The `applicationFeedback.submit` answer, or `"refuse"`. */
+  readonly submit?: unknown
+  /** Make one method answer a given HTTP status and body instead. */
+  readonly failures?: Readonly<Record<string, { readonly status: number; readonly body: unknown }>> | undefined
 }
 
 /** What `callTool` answers: the door's value, or its refusal code and message. */
@@ -98,6 +128,8 @@ export interface Harness {
   readonly tools: readonly CapturedTool[]
   readonly skillIds: readonly string[]
   readonly calls: readonly RecordedCall[]
+  /** Every call the fake Ashby public API received, in order. */
+  readonly apiCalls: readonly RecordedApiCall[]
   callTool(method: string, input: unknown, options?: { readonly signal?: AbortSignal }): Promise<CallAnswer>
   callsOf(alias: string): readonly RecordedCall[]
   /** Change one alias's host state after setup, as the host does when a sign-in finishes or lapses. */
@@ -160,11 +192,40 @@ export async function startHarness(options: HarnessOptions = {}): Promise<Harnes
   ]
   const sessions = new Map<string, { agent: string; permissions: readonly PermissionRule[] }>()
   const tools: CapturedTool[] = []
+  const apiCalls: RecordedApiCall[] = []
   let disposed = false
 
   const accountOf = (alias: string): HarnessAccount => accounts.get(alias) ?? {}
 
   const serverOf = (name: string) => servers.find((server) => server.name === name)
+
+  /** The fake Ashby public API: one fetch that answers a method's `results`, or a scripted failure. */
+  const fakeFetch = (async (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
+    const method = String(input).replace("https://api.ashbyhq.com/", "")
+    const headers = new Headers(init?.headers ?? {})
+    const args = typeof init?.body === "string" ? (JSON.parse(init.body) as Record<string, unknown>) : {}
+    const onBehalf = headers.get("X-On-Behalf-Of") ?? undefined
+    apiCalls.push({ method, args, authorization: headers.get("Authorization") ?? "", onBehalfOf: onBehalf })
+    const api = options.api ?? {}
+    const failure = api.failures?.[method]
+    if (failure !== undefined) return new Response(JSON.stringify(failure.body), { status: failure.status })
+    if (method === "user.search") {
+      const email = String(args["email"] ?? "")
+      const match = api.users?.[email]
+      return new Response(JSON.stringify({ success: true, results: match === undefined ? [] : [match] }), { status: 200 })
+    }
+    if (method === "feedbackFormDefinition.info") {
+      if (api.form === "refuse")
+        return new Response(JSON.stringify({ success: false, errorInfo: { code: "unauthorized", message: "Invalid API key" } }), { status: 401 })
+      return new Response(JSON.stringify({ success: true, results: api.form }), { status: 200 })
+    }
+    if (method === "applicationFeedback.submit") {
+      if (api.submit === "refuse")
+        return new Response(JSON.stringify({ success: false, errorInfo: { code: "unauthorized", message: "Invalid API key" } }), { status: 401 })
+      return new Response(JSON.stringify({ success: true, results: api.submit }), { status: 200 })
+    }
+    return new Response(JSON.stringify({ success: false, errorInfo: { code: "not_found", message: `${method} is not scripted` } }), { status: 404 })
+  }) as typeof fetch
 
   const answerFor = (alias: string, request: string, input: Readonly<Record<string, unknown>>): { readonly output?: unknown; readonly content?: unknown } => {
     const account = accountOf(alias)
@@ -354,6 +415,18 @@ export async function startHarness(options: HarnessOptions = {}): Promise<Harnes
   const skills = readSkills()
   const registered = await registerAccounts(context, { manifest, options: pluginOptions, server: () => serverConfig() })
   const provider = createProvider(context)
+  const plan = accountsOf(manifest, pluginOptions)
+  const workspace = createWorkspace({
+    profiles: plan.ok ? plan.value.accounts : [],
+    api: createApiClient(fakeFetch),
+    env: options.env ?? {},
+    signInEmail: async (alias) => {
+      const named = options.emails?.[alias]
+      if (named !== undefined) return named
+      const held = credentials.get(accountName(manifest.plugin.name, alias))
+      return held?.label.includes("@") === true ? held.label : undefined
+    },
+  })
   const handlers = createHandlers({
     manifest,
     options: pluginOptions,
@@ -362,6 +435,7 @@ export async function startHarness(options: HarnessOptions = {}): Promise<Harnes
     version: "0.0.4",
     hostVersion: context.app.version,
     accountProblems: registered.problems,
+    workspace,
     now: () => fixedNow,
   })
   const registration = await register(context, manifest, handlers)
@@ -372,6 +446,7 @@ export async function startHarness(options: HarnessOptions = {}): Promise<Harnes
     tools,
     skillIds,
     calls,
+    apiCalls,
     async callTool(method, input, callOptions = {}) {
       const tool = tools.find((entry) => entry.name === method)
       if (tool === undefined) throw new Error(`the harness has no tool ${method}`)
