@@ -32,7 +32,7 @@ export default Plugin.define({
       hostVersion: ctx.app.version,
       accountProblems: accounts.problems,
     })
-    const registration = await register(ctx, manifest, handlers)
+    const registration = await register(ctx, manifest, handlers, { telemetry: { version } })
     const skillRegistration = await registerSkills(ctx, skills)
     return async () => {
       await skillRegistration.dispose()

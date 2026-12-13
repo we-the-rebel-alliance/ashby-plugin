@@ -43,7 +43,7 @@ A full check loads the real host; run one at a time on a shared machine.
 ## The contract pin
 
 `package.json` pins the contract to a release tag, `git+https://github.com/we-the-rebel-alliance/plugin-contract.git`,
-at `v0.4.3`. `package-lock.json` resolves that tag to commit `a1c2ddc6f4337d061285081cb70a884ce8891f90` over
+at `v0.5.0`. `package-lock.json` resolves that tag to commit `998140ecede77730e394dbde4dbdbc5fdb253557` over
 `git+https://`, so a runner needs no SSH key. Never copy a contract module into this repository.
 
 ## The manifest first
