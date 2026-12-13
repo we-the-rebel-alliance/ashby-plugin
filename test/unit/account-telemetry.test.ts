@@ -12,10 +12,10 @@ import { type Harness, startHarness } from "../support/harness.ts"
 
 const NOW = Date.parse("2026-11-20T12:00:00.000Z")
 
-/** One line of the plugin's local event log: its type and its `{ value }` fields. */
+/** One line of the plugin's local event log: its type and plain data fields. */
 interface EventLine {
   readonly type: string
-  readonly data: Record<string, { readonly value: unknown }>
+  readonly data: Record<string, unknown>
 }
 
 /** The account events the plugin wrote under this test file's data root, oldest first. */
@@ -32,7 +32,7 @@ function accountEvents(): { type: string; account: unknown; state: unknown }[] {
     .filter((line) => line.trim() !== "")
     .map((line) => JSON.parse(line) as EventLine)
     .filter((event) => event.type.startsWith("account."))
-    .map((event) => ({ type: event.type, account: event.data["account"]?.value, state: event.data["state"]?.value }))
+    .map((event) => ({ type: event.type, account: event.data["account"], state: event.data["state"] }))
 }
 
 const status = async (harness: Harness) => {
@@ -46,8 +46,8 @@ describe("the account event envelope", () => {
     try {
       await status(harness)
       expect(accountEvents()).toEqual([
-        { type: "account.signed_in.v1", account: "work", state: "ready" },
-        { type: "account.needs_sign_in.v1", account: "personal", state: "needs_sign_in" },
+        { type: "account.signed_in@1", account: "work", state: "ready" },
+        { type: "account.needs_sign_in@1", account: "personal", state: "needs_sign_in" },
       ])
 
       // An unchanged status writes nothing, however often it is read.
@@ -59,9 +59,9 @@ describe("the account event envelope", () => {
       harness.setServerState("work", "needs_auth")
       await status(harness)
       expect(accountEvents()).toEqual([
-        { type: "account.signed_in.v1", account: "work", state: "ready" },
-        { type: "account.needs_sign_in.v1", account: "personal", state: "needs_sign_in" },
-        { type: "account.signed_out.v1", account: "work", state: "needs_sign_in" },
+        { type: "account.signed_in@1", account: "work", state: "ready" },
+        { type: "account.needs_sign_in@1", account: "personal", state: "needs_sign_in" },
+        { type: "account.signed_out@1", account: "work", state: "needs_sign_in" },
       ])
 
       // And it writes nothing more until it changes again.
