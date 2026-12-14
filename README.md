@@ -79,7 +79,7 @@ An Org Admin must turn on Ashby's MCP Server (Admin → `Organization Setup` →
 Elevated Access. Then install the plugin and sign in:
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/ashby-plugin#v0.0.6
+opencode plugin add github:we-the-rebel-alliance/ashby-plugin#v0.0.7
 opencode mcp auth ashby
 ```
 
@@ -95,7 +95,7 @@ user** setting. Supply it one of two ways, never in the repository:
 {
   "plugins": [
     {
-      "package": "github:we-the-rebel-alliance/ashby-plugin#v0.0.6",
+      "package": "github:we-the-rebel-alliance/ashby-plugin#v0.0.7",
       "options": {
         "accounts": {
           "work": { "apiKeyEnv": "ASHBY_WORK_API_KEY", "userEmail": "ana@example.com" }

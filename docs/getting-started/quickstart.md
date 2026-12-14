@@ -6,7 +6,7 @@ Admin step in [Installation](installation.md) is done.
 ## 1. Install and sign in
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/ashby-plugin#v0.0.6
+opencode plugin add github:we-the-rebel-alliance/ashby-plugin#v0.0.7
 opencode mcp auth ashby
 ```
 
@@ -58,7 +58,7 @@ Add an alias, then sign in to its own server:
 {
   "plugins": [
     {
-      "package": "github:we-the-rebel-alliance/ashby-plugin#v0.0.6",
+      "package": "github:we-the-rebel-alliance/ashby-plugin#v0.0.7",
       "options": { "accounts": { "work": {}, "personal": {} } }
     }
   ]

@@ -429,7 +429,7 @@ export async function startHarness(options: HarnessOptions = {}): Promise<Harnes
     options: pluginOptions,
     provider,
     context,
-    version: "0.0.6",
+    version: "0.0.7",
     hostVersion: context.app.version,
     accountProblems: registered.problems,
     workspace,
