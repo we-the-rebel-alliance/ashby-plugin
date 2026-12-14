@@ -134,6 +134,7 @@ jobs:
     uses: we-the-rebel-alliance/.github/.github/workflows/reusable-repository-check.yml@master
     with:
       runner: boxd-public
+      kind: plugin
 
   # The one check the branch rule requires (`ci`, decision 0011): it passes only when every job above passed.
   ci:

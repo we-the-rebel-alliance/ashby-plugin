@@ -171,7 +171,7 @@ describe("repository style", () => {
     // aggregate needs every one.
     expect(stepScripts(".github/workflows/ci.yml")).toContain("npm run test:pack")
     expect(jobs(".github/workflows/ci.yml")["repo-check"]?.uses).toBe(`${REUSABLE}/reusable-repository-check.yml@${REUSABLE_REF}`)
-    expect(jobs(".github/workflows/ci.yml")["repo-check"]?.with).toEqual({ runner: "boxd-public" })
+    expect(jobs(".github/workflows/ci.yml")["repo-check"]?.with).toEqual({ runner: "boxd-public", kind: "plugin" })
     expect(jobs(".github/workflows/ci.yml")["ci"]?.needs).toEqual(["plugin", "pack", "docs", "actionlint", "brand", "repo-check"])
     expect(ci).toMatch(/^ {2}ci:\n {4}name: ci\n {4}if: always\(\)$/m)
     expect(ci).toMatch(/^on:\n {2}pull_request:\n {2}push:\n {4}branches:\n {6}- master\n {2}merge_group:$/m)
