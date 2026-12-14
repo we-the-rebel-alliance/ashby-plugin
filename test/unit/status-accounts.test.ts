@@ -34,7 +34,7 @@ describe("status", () => {
         expect(Object.keys(answer).sort()).toEqual(["accounts", "host", "name", "nextStep", "state", "unguardedAgents", "version"])
         expect(answer).toMatchObject({
           name: "ashby",
-          version: "0.0.5",
+          version: "0.0.6",
           host: { version: "2.5.1", range: ">=2.4.5 <2.6.0", tested: ["2.5.1"] },
           state: "ready",
           accounts: [{ alias: "default", state: "ready" }],
