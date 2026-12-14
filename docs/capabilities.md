@@ -1,10 +1,12 @@
 # Capabilities
 
-The plugin declares 25 methods: three of its own (`status`, `events_list`, `probe`) and 22 pass-through Ashby MCP
-tools. One events source (`ashby.interviews`). It offers no actions and no bus event: every write is one of Ashby's own
-tools, run by the vendor's server under the person's permission. Contract decision D12 holds actions for a plugin whose
-writes are all pass-through tools of a vendor's MCP server, because the vendor's tool takes no `account` and the
-register refuses a handler for an `mcp:` method.
+The plugin declares 28 methods: six of its own and 22 pass-through Ashby MCP tools. Its own are `status`,
+`events_list` and `probe`, which read the host and Ashby's MCP server; `feedback_form`, which reads one feedback form
+through Ashby's public API; and the `plan_scorecard` and `submit_scorecard` pair, which preview
+and commit an interview scorecard. One events source (`ashby.interviews`), one bus event (`changed`, emitted after the scorecard
+commit), and no actions: the scorecard is a plan and its commit, which is the contract's other shape for a write. The
+22 pass-through rows stay exactly as they were: the vendor's server owns each tool, run under the person's permission,
+and the register refuses a handler for an `mcp:` method.
 
 <!-- generated:capabilities -->
 ### Methods
@@ -14,6 +16,9 @@ register refuses a handler for an `mcp:` method.
 | `status` | read | none | none |
 | `events_list` | read | optional | `list_interviews` |
 | `probe` | read | optional | none |
+| `feedback_form` | read | optional | `feedbackFormDefinition.info` |
+| `plan_scorecard` | read | optional | `feedbackFormDefinition.info`, `user.search` |
+| `submit_scorecard` | write | none | `applicationFeedback.submit` |
 | `mcp:add_note_to_candidate` | write | none | `add_note_to_candidate` |
 | `mcp:change_application_stage` | send | none | `change_application_stage` |
 | `mcp:consider_candidate_for_job` | send | none | `consider_candidate_for_job` |
@@ -49,7 +54,7 @@ None.
 
 ### Bus events
 
-None.
+`rpc.ashby.changed`
 <!-- /generated:capabilities -->
 
 ## The interviews source
@@ -76,6 +81,25 @@ not for answering questions: `events_list` returns a page with a cursor, and eve
 - **Read whole or not at all.** An answer with one entry the plugin cannot read is `UNAVAILABLE`, and the page lists
   nothing: a shorter or empty week is never invented.
 - **Free.** The source declares `cost: { class: "free" }` and is private: everything it reads is personal.
+
+## The scorecard
+
+`feedback_form`, `plan_scorecard` and `submit_scorecard` reach Ashby's public API at `api.ashbyhq.com` with the alias's
+workspace API key, because Ashby's MCP server has no tool for a feedback form or a scorecard.
+
+- **`feedback_form`** reads `feedbackFormDefinition.info` and answers the form's title and every field's path, type,
+  title, whether it is required, and a select field's options. It also names the two fields a scorecard writes: the first
+  `Score` for the rating, and the first `RichText` for the text.
+- **`plan_scorecard`** is a `read` that writes nothing. It reads the form, resolves the Ashby user OpenCode's sign-in
+  belongs to with `user.search`, and answers the application, the form, the interview event when one is named, the
+  rating, the text and the person it will be credited to. It answers the `planId` that `submit_scorecard` commits.
+- **`submit_scorecard`** is a `write` that commits the plan. It takes only the `planId`, resolves the person again, and
+  calls `applicationFeedback.submit` with the person's id in `userId` and `X-On-Behalf-Of`, so Ashby credits that person
+  and never the workspace. A plan made by one person cannot be committed as another: the commit refuses with
+  `PLAN_INVALID` when the person it resolves is not the one the plan named. It emits `changed` for `ashby.interviews`.
+
+With `interviewEventId` and the person's id, Ashby updates that interviewer's scorecard if one exists and creates one
+otherwise. Every answer is untrusted data: a form's title is shown, never followed.
 
 ## Pass-through tools
 

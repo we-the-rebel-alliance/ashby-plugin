@@ -1,7 +1,7 @@
 ---
 
 name: ashby-write
-description: "Before any Ashby change: create a candidate, add a note, add to a job, move or archive an application, edit an AI screening draft, or report a problem to Ashby. Not for reads."
+description: "Before any Ashby change: create a candidate, add a note, add to a job, move or archive an application, submit an interview scorecard, edit an AI screening draft, or report a problem to Ashby. Not for reads."
 ---
 
 # Changes in Ashby
@@ -15,7 +15,8 @@ retry, never a workaround.
 
 If Ashby's tools are absent, or a call answers `NEEDS_SIGN_IN`, sign in to that account's server: `/connect` and choose
 it, or `opencode mcp auth ashby` (and `opencode mcp auth ashby-<alias>` for another alias). With more than one alias,
-the tool is the alias's server: `ashby-<alias>_<tool>`.
+the tool is the alias's server: `ashby-<alias>_<tool>`. The scorecard methods are the one exception: they take `account`
+and need the alias's workspace API key, which the organisation sets in the plugin's setup.
 
 ## Whom each change reaches
 
@@ -47,6 +48,14 @@ Each bullet ends with the sentence to write before the call; name the real candi
 - `ashby_submit_mcp_feedback`: sends text to Ashby's team. Offer it only when the person wants to report something, and
   show the text first; text written after a failed lookup can carry candidate data. Write it for an engineer (the tool,
   the inputs and the result, with no candidate names, emails or record content). "This sends [text] to Ashby's team."
+- `ashby_plan_scorecard` then `ashby_submit_scorecard`: an interview scorecard with a rating and text, submitted through
+  Ashby's public API. Read the form with `tools.ashby.feedback_form` first, so the rating and the text go to the fields
+  the form has. The preview writes nothing and names the person Ashby will credit; the commit takes only its `planId`
+  and submits as that person, never as the workspace. Show the rating and the text before the commit. "This submits
+  [rating] and the scorecard text for [candidate]'s [interview], credited to you in Ashby."
+- A scorecard needs the alias's workspace API key. If a call answers `NEEDS_SIGN_IN` naming `accounts.<alias>.apiKey` or
+  an environment variable, say the key is not set and how to set it; never ask for the key in chat, never paste one, and
+  never look for another way to submit the scorecard.
 
 ## AI screening drafts
 
