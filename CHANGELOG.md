@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.0.6 (2026-12-14)
+
+Adds preview-then-commit interview scorecard submission (`feedback_form`, `plan_scorecard`, `submit_scorecard`) attributed to the signed-in person via Ashby's public API (`#59`, `#63`).
+
+- Adds `feedback_form`, `plan_scorecard`, and `submit_scorecard` using a per-alias Ashby workspace API key (`accounts.<alias>.credential`, `apiKey`, or `apiKeyEnv`) and acting person attribution (`call.principal.onBehalfOf`, `accounts.<alias>.userEmail`, or MCP OAuth sign-in email) sent in both `userId` and `X-On-Behalf-Of`.
+- Emits `changed` on `ashby.interviews` after `submit_scorecard`, adds `egress` (`api.ashbyhq.com`, `mcp.ashbyhq.com`), surfaces non-secret workspace key `shortfalls` in `status`, and updates the install pins in `README.md` and `docs/` to `v0.0.6`.
+
 ## 0.0.5 (2026-12-14)
 
 The move to OpenCode 2.5.1 and plugin-contract v0.6.0, and the repository standards the whole organisation now shares.
