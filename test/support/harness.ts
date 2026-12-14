@@ -196,7 +196,7 @@ export async function startHarness(options: HarnessOptions = {}): Promise<Harnes
   }
 
   const context: any = {
-    app: { version: "2.4.5" },
+    app: { version: "2.5.1" },
     options: pluginOptions,
     mcp: {
       async list() {
@@ -356,7 +356,7 @@ export async function startHarness(options: HarnessOptions = {}): Promise<Harnes
     options: pluginOptions,
     provider,
     context,
-    version: "0.0.4",
+    version: "0.0.5",
     hostVersion: context.app.version,
     accountProblems: registered.problems,
     now: () => fixedNow,

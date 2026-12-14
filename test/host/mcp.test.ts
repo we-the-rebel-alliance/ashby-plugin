@@ -1,5 +1,5 @@
 /**
- * The built bundle's MCP servers on the real OpenCode 2.4.5 host, in an empty project.
+ * The built bundle's MCP servers on the real OpenCode 2.5.1 host, in an empty project.
  *
  * An `mcp`-mechanism plugin registers one MCP server per account: `ashby` for the default alias, `ashby-<alias>`
  * otherwise. This run points the host at an empty temporary project, and at an empty HOME so no user or project
@@ -70,7 +70,7 @@ const serverNames = async (options: Record<string, unknown>): Promise<string[]> 
   const host = await OpenCode.create({
     plugins: [plugin],
     config: { directory: project },
-    app: { name: "opencode", version: "2.4.5" },
+    app: { name: "opencode", version: "2.5.1" },
     log: { level: "error", emit: () => undefined },
   })
   try {
@@ -91,7 +91,7 @@ const serverNames = async (options: Record<string, unknown>): Promise<string[]> 
   }
 }
 
-describe("the built plugin's MCP servers on OpenCode 2.4.5", () => {
+describe("the built plugin's MCP servers on OpenCode 2.5.1", () => {
   test("registers the default account's server as ashby in an empty project", async () => {
     expect(await serverNames({})).toContain("ashby")
   }, 60_000)

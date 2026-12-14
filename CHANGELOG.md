@@ -1,9 +1,23 @@
 # Changelog
 
-## Unreleased
+## 0.0.5 (2026-12-14)
 
-- Contract: pinned to `plugin-contract` v0.5.0, commit `998140ecede77730e394dbde4dbdbc5fdb253557`, over
-  `git+https://`, passing `{ telemetry: { version } }` to `register(...)`.
+The move to OpenCode 2.5.1 and plugin-contract v0.6.0, and the repository standards the whole organisation now shares.
+
+- The tested OpenCode release moves to 2.5.1: `@opencode/plugin`, `@opencode/sdk` and `@opencode/client` are `2.5.1`,
+  and the manifest's tested list is `["2.5.1"]`. The supported range becomes `>=2.4.5 <2.6.0`, so `assertHost` still
+  refuses 2.6.0 and later, and the host tests, the pack test and the docs name the release they ran on.
+- The contract pin moves to `plugin-contract` v0.6.0, commit `b3af392c48abf670a85706b13230af0db119d63e`, over
+  `git+https://`. `package.json`, the lockfile, `NOTICE`, the conformance fixture, the generated docs and `dist/` are
+  rebuilt from it, and the lockfile resolves nothing over `git+ssh://`.
+- Telemetry: `register(...)` takes `{ telemetry: { version } }`, and the account recorder receives the answering
+  call's `{ traceparent, tracestate }`, so an account event joins the trace of the call that produced it.
+- Decision 0058, the shared repository standards: the MIT copyright is `Copyright (c) 2026 we-the-rebel-alliance`, and
+  `AGENTS.md` carries the organisation baseline inside its 120-line budget and names no 2.4.x release.
+- `ci.yml` calls `reusable-plugin-ci.yml@master` with `opencode-version: "2.5.1"` and adds `repo-check` over
+  `reusable-repository-check.yml@master` to the required `ci` job; `release.yml` pins
+  `reusable-plugin-release.yml@df619fa03ec7fcd69cf0c415170edc204c6418b9`.
+- The install pins in the README and the docs move to `v0.0.5`.
 
 ## 0.0.4 (2026-12-08)
 
