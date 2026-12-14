@@ -1,7 +1,8 @@
 /**
  * GHSA-ghv9-86vm-4v8m covers cross-spawn below 7.1.0: a Windows process that spawns a batch file can carry a command.
- * Every release of `@opencode/util` 2.4.x pins 7.0.6, so `package.json` overrides it to 7.1.2, and this guard reads the
- * lockfile a fresh `npm ci` installs from: no resolution, top-level or nested, may fall below the advisory's floor.
+ * A dependency may still ask for an older range, such as `^7.0.5`, so `package.json` overrides it to 7.1.2, and this
+ * guard reads the lockfile a fresh `npm ci` installs from: no resolution, top-level or nested, may fall below the
+ * advisory's floor.
  */
 import { readFileSync } from "node:fs"
 import { describe, expect, test } from "vitest"

@@ -8,8 +8,9 @@
  * `await call.unguardedAgents()` answered. An unreadable agent list is that call's `{ ok: false, error }`, which
  * `statusAnswer` records as a problem and answers with an empty list, never a zero it did not read.
  *
- * One account recorder, built with the handler, gives every status list to `record`, so an account that signs in, signs
- * out or newly needs a sign-in writes its one event (contract §19). A state that repeats writes nothing.
+ * One account recorder, built with the handler, gives every status list to `record` with the answering call's trace, so
+ * an account that signs in, signs out or newly needs a sign-in writes its one event (contract §19) into that trace. A
+ * state that repeats writes nothing.
  */
 import {
   type AccountSignal,
@@ -77,7 +78,7 @@ export function createStatusHandler(parts: StatusParts): MethodHandler {
       const signals: Record<string, AccountSignal> = {}
       for (const account of plan.value.accounts) signals[account.alias] = signalOf(await serverRecord(parts.context, account.alias))
       const statuses: readonly AccountStatus[] = plan.value.accounts.length === 0 ? [] : accountStatuses(plan.value.accounts, signals)
-      accountEvents.record(statuses)
+      accountEvents.record(statuses, { traceparent: call.traceparent, tracestate: call.tracestate })
       return statusAnswer({
         manifest: parts.manifest,
         version: parts.version,

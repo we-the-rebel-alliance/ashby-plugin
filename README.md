@@ -1,9 +1,40 @@
 # Ashby
 
+<!-- header:start -->
+<!-- header:meta {"title":"Ashby","tagline_1":"Ashby MCP in OpenCode.","tagline_2":"Interviews, candidates and pipelines.","strip":"plugin-contract \u00b7 MCP \u00b7 OpenMono docs","licence":"MIT","lang":"TypeScript","has_release":true} -->
+
+<div align="center">
+
 [![ci](https://github.com/we-the-rebel-alliance/ashby-plugin/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/we-the-rebel-alliance/ashby-plugin/actions/workflows/ci.yml)
-[![release](https://img.shields.io/github/v/release/we-the-rebel-alliance/ashby-plugin)](https://github.com/we-the-rebel-alliance/ashby-plugin/releases)
-[![docs](https://img.shields.io/badge/docs-MkDocs%20Material-blue)](https://we-the-rebel-alliance.github.io/ashby-plugin/)
-[![licence: MIT](https://img.shields.io/badge/licence-MIT-yellow.svg)](LICENSE)
+[![docs](https://img.shields.io/badge/docs-mkdocs%20material-blue.svg)](https://we-the-rebel-alliance.github.io/ashby-plugin/)
+[![release](https://img.shields.io/github/v/release/we-the-rebel-alliance/ashby-plugin?include_prereleases&label=release&logo=github)](https://github.com/we-the-rebel-alliance/ashby-plugin/releases)
+[![licence](https://img.shields.io/badge/licence-MIT-yellow.svg)](LICENSE)
+[![runtime](https://img.shields.io/badge/runtime-TypeScript-orange.svg)](#development)
+
+</div>
+
+```text
+    _        _     _
+   / \   ___| |__ | |__  _   _
+  / _ \ / __| '_ \| '_ \| | | |
+ / ___ \\__ \ | | | |_) | |_| |
+/_/   \_\___/_| |_|_.__/ \__, |
+                         |___/
+
+   Ashby MCP in OpenCode.
+   Interviews, candidates and pipelines.
+```
+
+<div align="center">
+
+**Ashby MCP in OpenCode. Interviews, candidates and pipelines.**
+plugin-contract · MCP · OpenMono docs
+
+[Docs](https://we-the-rebel-alliance.github.io/ashby-plugin/) · [Quickstart](#30-second-start) · [Contract](docs/reference/contract.md) · [Development](#development) · [Security](https://github.com/we-the-rebel-alliance/ashby-plugin/security/policy)
+
+</div>
+
+<!-- header:end -->
 
 Ashby's official MCP server in OpenCode, for recruiters and hiring teams: one Ashby account per alias, your interviews
 as meeting events for automations, and Ashby's own 22 MCP tools for candidates, pipelines and feedback.
@@ -22,7 +53,7 @@ as meeting events for automations, and Ashby's own 22 MCP tools for candidates, 
 - **For:** Ashby's official MCP server in OpenCode, for recruiters and hiring teams: one Ashby account per alias, interviews as meeting events, and Ashby's own 22 MCP tools for candidates, pipelines and feedback.
 - **Not for:** sign-in, credentials, the MCP transport, permission prompts or an agent runtime, which OpenCode holds; or Ashby's own tool inputs, results and account data, which Ashby's MCP server holds.
 - **Publishes:** each GitHub Release at tag `v<version>`: the npm tarball `@we-the-rebel-alliance/ashby-plugin` at that version, with its capabilities manifest at version 1; `conformance.json`; and `SHA256SUMS` over both, each named by its bare file name. Nothing is published to npm.
-- **Consumes:** `@we-the-rebel-alliance/plugin-contract` v0.5.0, locked at commit `998140ecede77730e394dbde4dbdbc5fdb253557`, and bundled into `dist/`; OpenCode's plugin API 2.4.5; and Ashby's MCP server for `list_interviews` and its 22 tools.
+- **Consumes:** `@we-the-rebel-alliance/plugin-contract` v0.6.0, locked at commit `b3af392c48abf670a85706b13230af0db119d63e`, and bundled into `dist/`; OpenCode's plugin API 2.5.1; and Ashby's MCP server for `list_interviews` and its 22 tools.
 - **Run by:** today a person's own OpenCode installs it from the release tag. The managed service's host holds its curated pin until it moves to this repository's v0.0.0 line (app#9088); `deploy` does not run it.
 
 ## Highlights
@@ -42,7 +73,7 @@ An Org Admin must turn on Ashby's MCP Server (Admin → `Organization Setup` →
 Elevated Access. Then install the plugin and sign in:
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/ashby-plugin#v0.0.4
+opencode plugin add github:we-the-rebel-alliance/ashby-plugin#v0.0.5
 opencode mcp auth ashby
 ```
 
@@ -126,7 +157,7 @@ None.
 | `SCHEMA_VIOLATION` | an answer does not keep the contract's shape |
 | `PERMISSION_DENIED` | the person's grant does not cover the call, or the person declined the change |
 | `PLAN_INVALID` | the plan is missing, or belongs to another method |
-| `PLAN_USED` | the plan was already used by an earlier commit |
+| `PLAN_USED` | the plan is already in flight or failed after starting |
 | `GRANT_INVALID` | the action grant did not verify, or was already spent |
 | `HOST_UNTESTED` | OpenCode is outside the plugin's tested range |
 | `OPTIONS_INVALID` | the plugin's options do not match their schema |

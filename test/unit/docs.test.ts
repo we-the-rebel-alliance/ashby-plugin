@@ -27,8 +27,10 @@ const CONTRACT = ["For", "Not for", "Publishes", "Consumes", "Run by"]
 const CONTRACT_PAGE = "docs/reference/contract.md"
 const SITE = ["mkdocs.yml", "docs/index.md", "docs/requirements.txt", "docs/stylesheets/extra.css", "docs/javascripts/mermaid-init.js"]
 const REUSABLE = "we-the-rebel-alliance/.github/.github/workflows"
-// The commit of we-the-rebel-alliance/.github this repository reviewed; every reusable call pins it.
-const PINNED = "9845d9676dc7424f09171cec82ebefa97e77b88a"
+// A CI-class reusable workflow follows `.github`'s protected `master`; a release workflow pins the commit this
+// repository reviewed, because a tag cuts a release.
+const REUSABLE_REF = "master"
+const RELEASE_PIN = "df619fa03ec7fcd69cf0c415170edc204c6418b9"
 const root = fileURLToPath(new URL("../../", import.meta.url))
 const FONT_FACES = {
   openmono: ["OpenMono-Regular.woff2", "OpenMono-Italic.woff2", "OpenMono-SemiBold.woff2", "OpenMono-Bold.woff2"],
@@ -162,12 +164,15 @@ describe("repository style", () => {
     const ci = text(".github/workflows/ci.yml")
     // The calling job is not `ci`: a called workflow reports its checks as `<caller> / <callee>`, and the branch rule
     // requires a check named exactly `ci`.
-    expect(jobs(".github/workflows/ci.yml")["plugin"]?.uses).toBe(`${REUSABLE}/reusable-plugin-ci.yml@${PINNED}`)
-    expect(jobs(".github/workflows/ci.yml")["plugin"]?.with).toEqual({ runner: "boxd-public", install: true })
-    // `pack` is the one step of the old `check` script the reusable workflow does not run. `docs`, `actionlint` and
-    // `brand` are the repository's own checks, and the `ci` aggregate needs every one.
+    expect(jobs(".github/workflows/ci.yml")["plugin"]?.uses).toBe(`${REUSABLE}/reusable-plugin-ci.yml@${REUSABLE_REF}`)
+    expect(jobs(".github/workflows/ci.yml")["plugin"]?.with).toEqual({ runner: "boxd-public", install: true, "opencode-version": "2.5.1" })
+    // `pack` is the one step of the old `check` script the reusable workflow does not run. `docs`, `actionlint`,
+    // `brand` and `repo-check` are the repository's own checks and the organisation's standards, and the `ci`
+    // aggregate needs every one.
     expect(stepScripts(".github/workflows/ci.yml")).toContain("npm run test:pack")
-    expect(jobs(".github/workflows/ci.yml")["ci"]?.needs).toEqual(["plugin", "pack", "docs", "actionlint", "brand"])
+    expect(jobs(".github/workflows/ci.yml")["repo-check"]?.uses).toBe(`${REUSABLE}/reusable-repository-check.yml@${REUSABLE_REF}`)
+    expect(jobs(".github/workflows/ci.yml")["repo-check"]?.with).toEqual({ runner: "boxd-public" })
+    expect(jobs(".github/workflows/ci.yml")["ci"]?.needs).toEqual(["plugin", "pack", "docs", "actionlint", "brand", "repo-check"])
     expect(ci).toMatch(/^ {2}ci:\n {4}name: ci\n {4}if: always\(\)$/m)
     expect(ci).toMatch(/^on:\n {2}pull_request:\n {2}push:\n {4}branches:\n {6}- master\n {2}merge_group:$/m)
     expect(ci).toMatch(/^ {2}group: ci-\$\{\{ github\.workflow \}\}-\$\{\{ github\.ref \}\}$/m)
@@ -214,7 +219,7 @@ describe("repository style", () => {
   })
 
   test("the release workflow calls the org's reusable plugin release, pinned, with contents: write", () => {
-    expect(jobs(".github/workflows/release.yml")["release"]?.uses).toBe(`${REUSABLE}/reusable-plugin-release.yml@${PINNED}`)
+    expect(jobs(".github/workflows/release.yml")["release"]?.uses).toBe(`${REUSABLE}/reusable-plugin-release.yml@${RELEASE_PIN}`)
     expect(jobs(".github/workflows/release.yml")["release"]?.with).toEqual({ runner: "boxd-public" })
     expect(jobs(".github/workflows/release.yml")["release"]?.permissions).toEqual({ contents: "write" })
   })

@@ -1,9 +1,9 @@
 name: ci
 
-# The plugin's CI is the organisation's reusable plugin workflow plus the three checks that belong to this repository:
-# the docs site with its self-hosted faces, actionlint with the organisation's runner labels, and the brand guard.
-# `pack` is the one step of the old `check` script the reusable workflow does not run. `ci` is the required check: it
-# passes only when every job passed.
+# The plugin's CI is the organisation's reusable plugin workflow plus the checks that belong to this repository: the
+# docs site with its self-hosted faces, actionlint with the organisation's runner labels, the brand guard and, through
+# the reusable repository check, the organisation's repository standards. `pack` is the one step of the old `check`
+# script the reusable workflow does not run. `ci` is the required check: it passes only when every job passed.
 #
 # Public repository: every job asks for the org's public runner, `boxd-public`, by name. A pull request from a fork
 # waits for approval before it runs there.
@@ -31,10 +31,11 @@ concurrency:
 jobs:
   plugin:
     name: plugin
-    uses: we-the-rebel-alliance/.github/.github/workflows/reusable-plugin-ci.yml@9845d9676dc7424f09171cec82ebefa97e77b88a
+    uses: we-the-rebel-alliance/.github/.github/workflows/reusable-plugin-ci.yml@master
     with:
       runner: boxd-public
       install: true
+      opencode-version: "2.5.1"
 
   pack:
     name: pack
@@ -126,11 +127,19 @@ jobs:
       - name: No product name in the runtime code
         run: bash scripts/brand-guard.sh
 
+  # Decision 0058: the organisation's repository standards, run from the reusable workflow so every repository applies
+  # the same check once.
+  repo-check:
+    name: repo-check
+    uses: we-the-rebel-alliance/.github/.github/workflows/reusable-repository-check.yml@master
+    with:
+      runner: boxd-public
+
   # The one check the branch rule requires (`ci`, decision 0011): it passes only when every job above passed.
   ci:
     name: ci
     if: always()
-    needs: [plugin, pack, docs, actionlint, brand]
+    needs: [plugin, pack, docs, actionlint, brand, repo-check]
     runs-on: boxd-public
     timeout-minutes: 5
     steps:
