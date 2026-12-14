@@ -28,7 +28,7 @@ To set options, use the object form:
 | Option | Type | Default | Description |
 |---|---|---|---|
 | `access` | `all` \| `ask-changes` \| `read-only` | `"all"` | Reads always run. This decides the rest: all runs every change, ask-changes asks before each one, read-only turns them off. |
-| `accounts` | object | none | One profile per account alias. Each alias is its own Ashby MCP server, such as ashby-work. |
+| `accounts` | object | none | One profile per account alias. Each alias is its own Ashby MCP server, such as ashby-work, and may also name the workspace API key that submits a scorecard as you. |
 | `allowUntestedHost` | boolean | `false` | Start outside the tested OpenCode range. |
 <!-- /generated:configuration -->
 
@@ -42,8 +42,32 @@ wins; the plugin never widens it.
 ### `accounts`
 
 A map of alias to profile. Each alias adds one Ashby MCP server (`ashby` for `default`, `ashby-<alias>` for another)
-with its own OAuth. The profile has no fields. With no `accounts` option there is one account, `default`, and the server
-is `ashby`.
+with its own OAuth. With no `accounts` option there is one account, `default`, and the server is `ashby`. A profile may
+be empty, and every alias that never submits a scorecard can stay empty.
+
+A profile may name the organisation's Ashby workspace API key and the person a scorecard is submitted as:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `apiKey` | string | A workspace API key a host supplies. Leave it out and set `apiKeyEnv` instead, so the value stays out of the file. |
+| `apiKeyEnv` | environment variable name | The variable that holds this alias's workspace API key, such as `ASHBY_WORK_API_KEY`. The name is read, never the value. |
+| `userEmail` | email | The Ashby user this alias acts as, when it differs from the email OpenCode's sign-in for the alias's server reports. |
+
+The key needs `candidatesWrite`, `feedbackFormDefinitionsRead` and `organizationRead`, and the **Allow acting on behalf
+of a user** setting in Ashby's admin. `X-On-Behalf-Of` and `userId` name the person, so a submission credits the person
+and never the workspace. The plugin never writes the key to config, a log, a status line, an answer, an error or
+a fixture, and `status` reports only whether it is set.
+
+```json
+{
+  "options": {
+    "accounts": {
+      "work": { "apiKeyEnv": "ASHBY_WORK_API_KEY", "userEmail": "ana@example.com" },
+      "personal": { "apiKey": "<value the host supplies>" }
+    }
+  }
+}
+```
 
 ### `allowUntestedHost`
 

@@ -10,6 +10,21 @@ Sign in to that account's server: `/connect` and choose it, or run `opencode mcp
 and `opencode mcp auth ashby-<alias>` for another. An Org Admin must have turned on Ashby's MCP Server and given the
 person Elevated Access.
 
+## A scorecard answers `NEEDS_SIGN_IN` naming an API key
+
+The alias names no Ashby workspace API key, or the variable it names is not set. Reading a form and submitting a
+scorecard use Ashby's public API, which needs a workspace key per alias. Set `accounts.<alias>.apiKey` in the plugin's
+setup, or `accounts.<alias>.apiKeyEnv` to a variable name and set that variable. The key needs `candidatesWrite`,
+`feedbackFormDefinitionsRead` and `organizationRead`, and the **Allow acting on behalf of a user** setting. Never paste
+the key in chat: it belongs in the setup or the environment.
+
+## A scorecard answers `NEEDS_SIGN_IN` naming an email or user
+
+The plugin could not name the person Ashby will credit. It reads the email OpenCode's sign-in for the alias's server
+reports; sign in again so the host holds it, or set `accounts.<alias>.userEmail` to the address Ashby knows. If Ashby has
+no single active user for that address, ask an Ashby admin to check it. The plugin refuses rather than credit the
+workspace.
+
 ## `ACCOUNT_REQUIRED`
 
 The plugin serves several aliases and the call names none. Pass `account`, one of the aliases `status` lists.

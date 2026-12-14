@@ -11,8 +11,11 @@ import { findSource, type Manifest, maxBytesOf } from "@we-the-rebel-alliance/pl
 import type { HandlerTable } from "@we-the-rebel-alliance/plugin-contract/register"
 import type { HostContext } from "../accounts.ts"
 import type { Provider } from "../provider/index.ts"
+import type { Workspace } from "../workspace.ts"
 import { listEvents, SOURCE_ID } from "./events.ts"
+import { createFeedbackFormHandler, type ScorecardParts } from "./feedback-form.ts"
 import { createProbeHandler } from "./probe.ts"
+import { createPlanScorecardHandler, createSubmitScorecardHandler } from "./scorecard.ts"
 import { createStatusHandler } from "./status.ts"
 
 /** The source's bound when the manifest somehow omits it: the contract's default `maxBytes` for one answer. */
@@ -32,6 +35,8 @@ interface HandlerParts {
   readonly version: string
   readonly hostVersion: string
   readonly accountProblems: readonly string[]
+  /** The aliases' workspace keys and people, built once at setup. */
+  readonly workspace: Workspace
   /** The clock the page's windows and `asOf` read; `Date.now` in the plugin, a fixed time in a test. */
   readonly now?: (() => number) | undefined
 }
@@ -41,6 +46,7 @@ export function createHandlers(parts: HandlerParts): HandlerTable {
   const source = findSource(parts.manifest, SOURCE_ID)
   const maxBytes = source === undefined ? FALLBACK_MAX_BYTES : maxBytesOf(source)
   const now = parts.now ?? Date.now
+  const scorecard: ScorecardParts = { api: parts.workspace.api, workspace: parts.workspace }
   return {
     status: createStatusHandler({
       manifest: parts.manifest,
@@ -49,6 +55,7 @@ export function createHandlers(parts: HandlerParts): HandlerTable {
       hostVersion: parts.hostVersion,
       accountProblems: parts.accountProblems,
       context: parts.context,
+      workspace: parts.workspace,
     }),
     events_list: {
       description: EVENTS_DESCRIPTION,
@@ -57,5 +64,8 @@ export function createHandlers(parts: HandlerParts): HandlerTable {
       run: (input, call) => listEvents({ provider: parts.provider, maxBytes, now }, call, input),
     },
     probe: createProbeHandler(parts.provider),
+    feedback_form: createFeedbackFormHandler(scorecard),
+    plan_scorecard: createPlanScorecardHandler(scorecard),
+    submit_scorecard: createSubmitScorecardHandler(scorecard),
   }
 }

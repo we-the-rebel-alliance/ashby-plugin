@@ -4,8 +4,9 @@
 
 Ashby for OpenCode is for recruiters and hiring teams. It reads the signed-in person's interviews as meeting events
 for automations, reports who is signed in, and passes Ashby's 22 MCP tools through to the agent: find a candidate,
-read a pipeline, add a note, move an application. Each account alias is its own Ashby MCP server, so two accounts
-never share an OAuth credential, a permission rule or a cursor.
+read a pipeline, add a note, move an application. It also reads an interview's feedback form and submits a scorecard
+with a rating and text, through Ashby's public API, credited to the signed-in person. Each account alias is its own
+Ashby MCP server, so two accounts never share an OAuth credential, a permission rule or a cursor.
 
 ## Start here
 
@@ -20,9 +21,11 @@ never share an OAuth credential, a permission rule or a cursor.
 
 ## What it declares
 
-The plugin has three methods of its own (`status`, `events_list` and `probe`), 22 pass-through `mcp:<tool>` rows and
-one events source, `ashby.interviews`. It offers no actions and no bus event. The complete declaration is in
-[Capabilities](capabilities.md); the error codes are in [Errors](reference/errors.md).
+The plugin has six methods of its own: `status`, `events_list` and `probe`, which read the host and Ashby's MCP
+server, and `feedback_form`, `plan_scorecard` and `submit_scorecard`, which reach Ashby's public API for a form and a
+scorecard. There are 22 pass-through `mcp:<tool>` rows, one events source (`ashby.interviews`), one bus event
+(`changed`, after a scorecard commit), and no actions. The complete declaration is in [Capabilities](capabilities.md);
+the error codes are in [Errors](reference/errors.md).
 
 ## How a read works
 
@@ -38,6 +41,23 @@ flowchart LR
 
 OpenCode owns the transport, the sign-in and the permission rule. Ashby owns the tool inputs and results. The plugin
 declares the account, maps the answer and returns a page with a cursor; it stores nothing.
+
+## How a scorecard works
+
+```mermaid
+flowchart LR
+  A[Agent] --> B[feedback_form]
+  A --> C[plan_scorecard]
+  C --> D[user.search: the person's Ashby id]
+  C --> E[Preview: rating, text, attributed to]
+  A --> F[submit_scorecard]
+  F --> G[applicationFeedback.submit with X-On-Behalf-Of]
+  G --> H[Credited to the person]
+```
+
+The three scorecard methods use the alias's workspace API key, which the organisation sets in the plugin's setup or
+names by an environment variable. Every write carries the person's Ashby id, so Ashby credits the person and never the
+workspace.
 
 ## Help
 
