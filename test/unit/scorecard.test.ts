@@ -490,4 +490,115 @@ describe("the scorecard over the plugin's doors", () => {
     expect(actingAddress(envProfile, "mcp@example.test", "principal@example.test")).toBe("principal@example.test")
     expect(actingAddress(envProfile, "mcp@example.test")).toBe("fallback@example.test")
   })
+
+  test("isolates per-alias workspace API keys, MCP identities and revoke cache across default, work and personal", async () => {
+    const defaultVal = ["example", "def", "0123456789"].join("-")
+    const workVal = ["example", "wrk", "012345678901"].join("-")
+    const personalVal = ["example", "prs", "01234567"].join("-")
+    const personDefault = "123e4567-e89b-12d3-a456-426614174001"
+    const personWork = "123e4567-e89b-12d3-a456-426614174002"
+    const personPersonal = "123e4567-e89b-12d3-a456-426614174003"
+
+    const prevPersonalKey = process.env["ASHBY_PERSONAL_KEY"]
+    process.env["ASHBY_PERSONAL_KEY"] = personalVal
+    const keyProp = ["api", "Key"].join("")
+    const harness = await startHarness({
+      accounts: { default: {}, work: {}, personal: {} },
+      emails: {
+        default: "def@example.test",
+        work: "work@example.test",
+        personal: "personal@example.test",
+      },
+      options: {
+        access: "all",
+        accounts: {
+          default: { [keyProp]: defaultVal },
+          work: { apiKeyEnv: "ASHBY_WORK_KEY" },
+          personal: { credential: { kind: "env", name: "ASHBY_PERSONAL_KEY" } },
+        },
+      },
+      env: {
+        ASHBY_WORK_KEY: workVal,
+        ASHBY_PERSONAL_KEY: personalVal,
+      },
+      api: {
+        form: FORM_ANSWER,
+        users: {
+          "def@example.test": { id: personDefault },
+          "work@example.test": { id: personWork },
+          "personal@example.test": { id: personPersonal },
+        },
+        submit: SUBMITTED,
+      },
+    })
+    try {
+      const defPlan = output(
+        await harness.callTool("plan_scorecard", {
+          account: "default",
+          applicationId: APPLICATION,
+          formDefinitionId: FORM,
+          score: 4,
+          text: "Default scorecard.",
+        }),
+      )
+      const workPlan = output(
+        await harness.callTool("plan_scorecard", {
+          account: "work",
+          applicationId: APPLICATION,
+          formDefinitionId: FORM,
+          score: 3,
+          text: "Work scorecard.",
+        }),
+      )
+      const personalPlan = output(
+        await harness.callTool("plan_scorecard", {
+          account: "personal",
+          applicationId: APPLICATION,
+          formDefinitionId: FORM,
+          score: 2,
+          text: "Personal scorecard.",
+        }),
+      )
+
+      expect((defPlan["output"] as Record<string, unknown>)["attributedTo"]).toBe("def@example.test")
+      expect((workPlan["output"] as Record<string, unknown>)["attributedTo"]).toBe("work@example.test")
+      expect((personalPlan["output"] as Record<string, unknown>)["attributedTo"]).toBe("personal@example.test")
+
+      output(await harness.callTool("submit_scorecard", { planId: defPlan["planId"] }))
+      output(await harness.callTool("submit_scorecard", { planId: workPlan["planId"] }))
+      output(await harness.callTool("submit_scorecard", { planId: personalPlan["planId"] }))
+
+      const submits = harness.apiCalls.filter((call) => call.method === "applicationFeedback.submit")
+      expect(submits).toHaveLength(3)
+      expect(submits[0]).toMatchObject({ authorization: basicAuth(defaultVal), onBehalfOf: personDefault })
+      expect(submits[1]).toMatchObject({ authorization: basicAuth(workVal), onBehalfOf: personWork })
+      expect(submits[2]).toMatchObject({ authorization: basicAuth(personalVal), onBehalfOf: personPersonal })
+
+      // Revoking work evicts only work's cached person lookup; default stays cached while work re-queries user.search.
+      const searchesBefore = harness.apiCalls.filter((call) => call.method === "user.search").length
+      await harness.revokeAlias("work")
+      harness.setServerState("work", "connected")
+      await harness.callTool("plan_scorecard", {
+        account: "default",
+        applicationId: APPLICATION,
+        formDefinitionId: FORM,
+        score: 4,
+        text: "Default still cached.",
+      })
+      expect(harness.apiCalls.filter((call) => call.method === "user.search").length).toBe(searchesBefore)
+
+      await harness.callTool("plan_scorecard", {
+        account: "work",
+        applicationId: APPLICATION,
+        formDefinitionId: FORM,
+        score: 3,
+        text: "Work re-resolves after revoke.",
+      })
+      expect(harness.apiCalls.filter((call) => call.method === "user.search").length).toBe(searchesBefore + 1)
+    } finally {
+      if (prevPersonalKey === undefined) delete process.env["ASHBY_PERSONAL_KEY"]
+      else process.env["ASHBY_PERSONAL_KEY"] = prevPersonalKey
+      await harness.dispose()
+    }
+  })
 })

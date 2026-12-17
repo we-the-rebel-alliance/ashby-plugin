@@ -43,7 +43,7 @@ methods.
 5. `createProvider(ctx)` closes over the host context; nothing is cached between calls.
 6. `createHandlers(...)` builds one handler per own method and passes the manifest's `maxBytes` for the source.
 7. `register(ctx, manifest, handlers)` validates the table against `methods`, generates the access rules into every
-   agent, and registers the six tools in the `ashby` namespace and the one RPC id `ashby`.
+   agent, and registers the seven tools in the `ashby` namespace and the one RPC id `ashby`.
 8. `registerSkills(ctx, skills)` adds every checked skill through `ctx.skill.transform`. Setup returns one cleanup
    that disposes the skill registration and the registration.
 

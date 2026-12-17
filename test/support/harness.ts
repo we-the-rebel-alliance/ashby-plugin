@@ -8,9 +8,10 @@
  * a rate limit, a provider failure or a permission refusal — so a test never fakes the plugin's own code.
  */
 import { evaluate, type PermissionRule, toolAction } from "@we-the-rebel-alliance/plugin-contract/access"
-import { accountName, accountsOf, registerAccounts } from "@we-the-rebel-alliance/plugin-contract/accounts"
+import { accountName, accountsOf } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import type { Manifest } from "@we-the-rebel-alliance/plugin-contract/manifest"
 import { assertHost, register } from "@we-the-rebel-alliance/plugin-contract/register"
+import { accountDetailsFor, registerAshbyAccounts } from "../../src/accounts.ts"
 import { createHandlers } from "../../src/handlers/index.ts"
 import { manifest as installed } from "../../src/manifest.ts"
 import { createApiClient } from "../../src/provider/api.ts"
@@ -131,6 +132,8 @@ export interface Harness {
   callsOf(alias: string): readonly RecordedCall[]
   /** Change one alias's host state after setup, as the host does when a sign-in finishes or lapses. */
   setServerState(alias: string, state: NonNullable<HarnessAccount["status"]>): void
+  /** Revoke one alias's cached per-alias state without affecting other aliases. */
+  revokeAlias(alias: string): Promise<void>
   dispose(): Promise<void>
 }
 
@@ -410,7 +413,6 @@ export async function startHarness(options: HarnessOptions = {}): Promise<Harnes
   sessions.set("ses_test", { agent: "build", permissions: [] })
   assertHost(context, manifest)
   const skills = readSkills()
-  const registered = await registerAccounts(context, { manifest, options: pluginOptions, server: () => serverConfig() })
   const provider = createProvider(context)
   const plan = accountsOf(manifest, pluginOptions)
   const workspace = createWorkspace({
@@ -424,6 +426,9 @@ export async function startHarness(options: HarnessOptions = {}): Promise<Harnes
       return held?.label.includes("@") === true ? held.label : undefined
     },
   })
+  const registered = await registerAshbyAccounts(context, manifest, pluginOptions, serverConfig, {
+    onRevoke: (alias) => workspace.revoke(alias),
+  })
   const handlers = createHandlers({
     manifest,
     options: pluginOptions,
@@ -433,6 +438,7 @@ export async function startHarness(options: HarnessOptions = {}): Promise<Harnes
     hostVersion: context.app.version,
     accountProblems: registered.problems,
     workspace,
+    accountDetails: (alias) => accountDetailsFor(context, alias),
     now: () => fixedNow,
   })
   const registration = await register(context, manifest, handlers)
@@ -470,9 +476,18 @@ export async function startHarness(options: HarnessOptions = {}): Promise<Harnes
       const server = serverOf(accountName(manifest.plugin.name, alias))
       if (server !== undefined) server.state = state
     },
+    async revokeAlias(alias) {
+      const server = serverOf(accountName(manifest.plugin.name, alias))
+      if (server !== undefined) {
+        server.state = "needs_auth"
+        credentials.delete(server.name)
+      }
+      await registered.revoke(alias)
+    },
     async dispose() {
       if (disposed) return
       disposed = true
+      await registered.dispose()
       await skillRegistration.dispose()
       await registration.dispose()
     },

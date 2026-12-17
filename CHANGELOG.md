@@ -4,6 +4,7 @@
 
 First published release carrying preview-then-commit interview scorecard submission (`#59`, `#63`, superseding un-released spent tag `v0.0.6`).
 
+- Multi-account reconciliation & `plugin-contract` `v0.8.0` (`97fdf34a7deb0aebacf364b94174312a9ed41eff`): adds `accounts_list` (`accounts: "none"`) returning every configured alias with non-secret connection details and `active` state without mutating active credentials, wires per-alias `revoke` cleanup and disconnect event watching to clear only the disconnected alias's cached person lookup, and enforces `output.account === call.account` on `submit_scorecard`.
 - Adds `feedback_form`, `plan_scorecard`, and `submit_scorecard` using a per-alias Ashby workspace API key (`accounts.<alias>.credential`, `apiKey`, or `apiKeyEnv`) and acting person attribution (`call.principal.onBehalfOf`, `accounts.<alias>.userEmail`, or MCP OAuth sign-in email) sent in both `userId` and `X-On-Behalf-Of`.
 - Emits `changed` on `ashby.interviews` after `submit_scorecard`, adds `egress` (`api.ashbyhq.com`, `mcp.ashbyhq.com`), surfaces non-secret workspace key `shortfalls` in `status`, and updates the install pins in `README.md` and `docs/` to `v0.0.7`.
 

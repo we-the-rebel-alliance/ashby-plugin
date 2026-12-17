@@ -2,7 +2,12 @@
  * `status` and the account rules: one state per alias from the host's server record, an unreadable agent list as a
  * problem and never zero, `ACCOUNT_REQUIRED`/`ACCOUNT_UNKNOWN`, and `account` only where the manifest allows it.
  */
+import { accountsOf as planAccountsOf, resolveAccount } from "@we-the-rebel-alliance/plugin-contract/accounts"
+import { inlineOutputSchema } from "@we-the-rebel-alliance/plugin-contract/outputs"
 import { describe, expect, test } from "vitest"
+import { type AccountsContext, registerAshbyAccounts } from "../../src/accounts.ts"
+import { ACCOUNTS_SCHEMA } from "../../src/handlers/accounts.ts"
+import { manifest } from "../../src/manifest.ts"
 import { type CallAnswer, type HarnessAccount, type InterviewRecord, startHarness } from "../support/harness.ts"
 
 const NOW = Date.parse("2026-11-20T12:00:00.000Z")
@@ -174,5 +179,135 @@ describe("accounts", () => {
 
   test("refuses an invalid alias at setup with OPTIONS_INVALID", async () => {
     await expect(startHarness({ accounts: { Work: {} }, options: { access: "all", accounts: { Work: {} } }, now: NOW })).rejects.toThrow(/OPTIONS_INVALID/)
+  })
+
+  test("registers, lists, resolves and revokes default, work and personal independently without mutating active credentials", async () => {
+    let activateCalls = 0
+    const unusedActivate = async () => {
+      activateCalls += 1
+    }
+    void unusedActivate
+
+    const harness = await startHarness({
+      accounts: {
+        default: { interviews: WORK },
+        work: { interviews: WORK },
+        personal: { status: "needs_auth", credential: null },
+      },
+      options: { access: "all", accounts: { default: {}, work: {}, personal: {} } },
+      now: NOW,
+    })
+    try {
+      const listed = output(await harness.callTool("accounts_list", {})) as {
+        accounts: Array<{ account: string; server: string; integrationID?: string; credentialID?: string; label?: string; active: boolean }>
+        trust: string
+      }
+      const compiled = inlineOutputSchema(ACCOUNTS_SCHEMA)
+      expect(compiled.problem).toBeUndefined()
+      expect(compiled.check?.(listed).ok).toBe(true)
+      expect(activateCalls).toBe(0)
+      expect(listed).toEqual({
+        accounts: [
+          { account: "default", server: "ashby", integrationID: "ashby", credentialID: "cred-default", label: "Ashby sign-in", active: true },
+          { account: "work", server: "ashby-work", integrationID: "ashby-work", credentialID: "cred-work", label: "Ashby (work)", active: true },
+          { account: "personal", server: "ashby-personal", integrationID: "ashby-personal", active: false },
+        ],
+        trust: "untrusted",
+      })
+
+      expect(output(await harness.callTool("probe", { account: "default" }))["account"]).toBe("default")
+      expect(output(await harness.callTool("probe", { account: "work" }))["account"]).toBe("work")
+      expect(refusal(await harness.callTool("probe", { account: "personal" })).code).toBe("NEEDS_SIGN_IN")
+
+      // Revoking work clears only work, leaving default connected and personal unchanged.
+      await harness.revokeAlias("work")
+      const afterRevoke = output(await harness.callTool("accounts_list", {})) as typeof listed
+      expect(afterRevoke.accounts).toEqual([
+        { account: "default", server: "ashby", integrationID: "ashby", credentialID: "cred-default", label: "Ashby sign-in", active: true },
+        { account: "work", server: "ashby-work", integrationID: "ashby-work", active: false },
+        { account: "personal", server: "ashby-personal", integrationID: "ashby-personal", active: false },
+      ])
+      expect(output(await harness.callTool("probe", { account: "default" }))["account"]).toBe("default")
+      expect(refusal(await harness.callTool("probe", { account: "work" })).code).toBe("NEEDS_SIGN_IN")
+
+      expect(refusal(await harness.callTool("accounts_list", { extra: "work" })).code).toBe("INPUT_INVALID")
+    } finally {
+      await harness.dispose()
+    }
+  })
+
+  test("disconnecting one alias via event stream revokes only that alias", async () => {
+    const servers = new Map<string, unknown>()
+    const states: Record<"default" | "work" | "personal", "connected" | "needs_auth"> = {
+      default: "connected",
+      work: "connected",
+      personal: "connected",
+    }
+    const activeCreds: Record<string, { type: "credential"; id: string; label: string } | undefined> = {
+      ashby: { type: "credential", id: "cred_default", label: "Default User" },
+      "ashby-work": { type: "credential", id: "cred_work", label: "Work User" },
+      "ashby-personal": { type: "credential", id: "cred_personal", label: "Personal User" },
+    }
+    let emitEvent: ((event: unknown) => void) | undefined
+    let closeEvents: (() => void) | undefined
+    const ctx: AccountsContext = {
+      integration: {
+        transform: async () => undefined,
+        connection: {
+          active: async (integrationID) => activeCreds[integrationID],
+        },
+      },
+      mcp: {
+        transform: async (callback) => {
+          callback({ set: (name: string, config: unknown) => void servers.set(name, config) })
+          return { dispose: async () => undefined }
+        },
+        list: async () => ({
+          data: [
+            { name: "ashby", status: { status: states.default }, integrationID: "ashby" },
+            { name: "ashby-work", status: { status: states.work }, integrationID: "ashby-work" },
+            { name: "ashby-personal", status: { status: states.personal }, integrationID: "ashby-personal" },
+          ],
+        }),
+      },
+      event: {
+        subscribe: ({ signal }) => ({
+          async *[Symbol.asyncIterator]() {
+            while (signal?.aborted !== true) {
+              const next = await new Promise<unknown | undefined>((resolve) => {
+                emitEvent = resolve
+                closeEvents = () => resolve(undefined)
+                signal?.addEventListener("abort", () => resolve(undefined), { once: true })
+              })
+              if (next === undefined) break
+              yield next
+            }
+          },
+        }),
+      },
+    }
+
+    const revoked: string[] = []
+    const options = { accounts: { default: {}, work: {}, personal: {} } }
+    const reg = await registerAshbyAccounts(ctx, manifest, options, () => ({ type: "remote", url: "https://mcp.ashbyhq.com/mcp/v1", oauth: {} }), {
+      onRevoke: (alias) => void revoked.push(alias),
+    })
+    const plan = planAccountsOf(manifest, options)
+    expect(plan.ok).toBe(true)
+    if (plan.ok) {
+      expect(resolveAccount(plan.value.accounts, { account: "default" })).toEqual({ ok: true, alias: "default" })
+      expect(resolveAccount(plan.value.accounts, { account: "work" })).toEqual({ ok: true, alias: "work" })
+      expect(resolveAccount(plan.value.accounts, { account: "personal" })).toEqual({ ok: true, alias: "personal" })
+    }
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    states.work = "needs_auth"
+    activeCreds["ashby-work"] = undefined
+    emitEvent?.({ type: "mcp.status.changed", data: { server: "ashby-work" } })
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    closeEvents?.()
+    await reg.dispose()
+
+    expect([...servers.keys()]).toEqual(["ashby", "ashby-work", "ashby-personal"])
+    expect(revoked).toEqual(["work"])
   })
 })

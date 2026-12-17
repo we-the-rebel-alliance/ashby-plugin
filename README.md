@@ -55,7 +55,7 @@ scorecard you submit as yourself through Ashby's public API.
 - **For:** Ashby in OpenCode, for recruiters and hiring teams: one Ashby account per alias, interviews as meeting events, Ashby's own 22 MCP tools for candidates, pipelines and feedback, and an interview scorecard submitted as the signed-in person through Ashby's public API.
 - **Not for:** sign-in, credentials, the MCP transport, permission prompts or an agent runtime, which OpenCode holds; or Ashby's own tool inputs, results, form shapes and account data, which Ashby holds.
 - **Publishes:** each GitHub Release at tag `v<version>`: the npm tarball `@we-the-rebel-alliance/ashby-plugin` at that version, with its capabilities manifest at version 1; `conformance.json`; and `SHA256SUMS` over both, each named by its bare file name. Nothing is published to npm.
-- **Consumes:** `@we-the-rebel-alliance/plugin-contract` v0.6.0, locked at commit `b3af392c48abf670a85706b13230af0db119d63e`, and bundled into `dist/`; OpenCode's plugin API 2.5.1; Ashby's MCP server for `list_interviews` and its 22 tools; and Ashby's public API at `api.ashbyhq.com` for a feedback form, a user lookup and a scorecard submission.
+- **Consumes:** `@we-the-rebel-alliance/plugin-contract` v0.8.0, locked at commit `97fdf34a7deb0aebacf364b94174312a9ed41eff`, and bundled into `dist/`; OpenCode's plugin API 2.5.1; Ashby's MCP server for `list_interviews` and its 22 tools; and Ashby's public API at `api.ashbyhq.com` for a feedback form, a user lookup and a scorecard submission.
 - **Run by:** today a person's own OpenCode installs it from the release tag. The managed service's host holds its curated pin until it moves to this repository's v0.0.0 line (app#9088); `deploy` does not run it.
 
 ## Highlights
@@ -128,6 +128,7 @@ The declaration below is generated from the manifest.
 | Method | Class | Accounts | Operations |
 |---|---|---|---|
 | `status` | read | none | none |
+| `accounts_list` | read | none | none |
 | `events_list` | read | optional | `list_interviews` |
 | `probe` | read | optional | none |
 | `feedback_form` | read | optional | `feedbackFormDefinition.info` |

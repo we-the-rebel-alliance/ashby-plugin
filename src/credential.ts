@@ -160,6 +160,7 @@ export function actingAddress(profile: AccountProfile | undefined, signInEmail: 
 export interface PersonCache {
   get(alias: string, email: string): Person | undefined
   set(alias: string, person: Person): void
+  delete(alias: string): void
   clear(): void
 }
 
@@ -170,6 +171,12 @@ export function personCache(): PersonCache {
     get: (alias, email) => held.get(key(alias, email)),
     set: (alias, person) => {
       held.set(key(alias, person.email), person)
+    },
+    delete: (alias) => {
+      const prefix = `${alias}\u0000`
+      for (const entry of held.keys()) {
+        if (entry.startsWith(prefix)) held.delete(entry)
+      }
     },
     clear: () => held.clear(),
   }

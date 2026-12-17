@@ -1,7 +1,7 @@
 # Capabilities
 
-The plugin declares 28 methods: six of its own and 22 pass-through Ashby MCP tools. Its own are `status`,
-`events_list` and `probe`, which read the host and Ashby's MCP server; `feedback_form`, which reads one feedback form
+The plugin declares 29 methods: seven of its own and 22 pass-through Ashby MCP tools. Its own are `status`,
+`accounts_list`, `events_list` and `probe`, which read the host and Ashby's MCP server; `feedback_form`, which reads one feedback form
 through Ashby's public API; and the `plan_scorecard` and `submit_scorecard` pair, which preview
 and commit an interview scorecard. One events source (`ashby.interviews`), one bus event (`changed`, emitted after the scorecard
 commit), and no actions: the scorecard is a plan and its commit, which is the contract's other shape for a write. The
@@ -14,6 +14,7 @@ and the register refuses a handler for an `mcp:` method.
 | Method | Class | Accounts | Operations |
 |---|---|---|---|
 | `status` | read | none | none |
+| `accounts_list` | read | none | none |
 | `events_list` | read | optional | `list_interviews` |
 | `probe` | read | optional | none |
 | `feedback_form` | read | optional | `feedbackFormDefinition.info` |

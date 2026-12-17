@@ -36,7 +36,7 @@ const check = (status: Record<string, unknown>) => {
 }
 
 describe("the built plugin on OpenCode 2.5.1", () => {
-  test("loads with the ashby id and namespace, six tools, one RPC id and the two aliases' rules", async () => {
+  test("loads with the ashby id and namespace, seven tools, one RPC id and the two aliases' rules", async () => {
     const run = await createHost({ directory, version: "2.5.1", pluginId: "ashby", options: { access: "all", accounts: ACCOUNTS } })
     try {
       expect(run.failure).toBeUndefined()
@@ -44,6 +44,7 @@ describe("the built plugin on OpenCode 2.5.1", () => {
       expect(run.definition?.id).toBe("ashby")
       expect(run.namespace).toEqual({ name: "ashby", description: manifest.plugin.summary })
       expect(run.tools.map((tool) => tool.permission).sort()).toEqual([
+        "ashby.accounts_list",
         "ashby.events_list",
         "ashby.feedback_form",
         "ashby.plan_scorecard",
@@ -53,7 +54,15 @@ describe("the built plugin on OpenCode 2.5.1", () => {
       ])
       expect(run.tools.every((tool) => tool.codemode === true)).toBe(true)
       expect(run.rpc?.id).toBe("ashby")
-      expect([...(run.rpc?.methods ?? [])].sort()).toEqual(["events_list", "feedback_form", "plan_scorecard", "probe", "status", "submit_scorecard"])
+      expect([...(run.rpc?.methods ?? [])].sort()).toEqual([
+        "accounts_list",
+        "events_list",
+        "feedback_form",
+        "plan_scorecard",
+        "probe",
+        "status",
+        "submit_scorecard",
+      ])
       expect(run.rpc?.events).toEqual(["changed"])
       expect(run.agents.length).toBeGreaterThan(0)
       for (const agent of run.agents) {
@@ -62,6 +71,7 @@ describe("the built plugin on OpenCode 2.5.1", () => {
           "ashby-work_list_interviews",
           "ashby-personal_list_interviews",
           "ashby-work_add_note_to_candidate",
+          "ashby.accounts_list",
           "ashby.events_list",
           "ashby.probe",
           "ashby.status",
