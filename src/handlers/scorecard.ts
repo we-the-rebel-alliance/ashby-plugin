@@ -36,9 +36,15 @@ const record = (value: unknown): value is Record<string, unknown> => typeof valu
 const text = (value: unknown): string | undefined => (typeof value === "string" && value.trim() !== "" ? value.trim() : undefined)
 
 /** The values the preview showed, read back from the plan the register stored. */
-function planned(value: unknown): { readonly scorecard: Scorecard; readonly attributedTo: string } {
+function planned(value: unknown, expectedAccount: string): { readonly scorecard: Scorecard; readonly attributedTo: string } {
   const plan = record(value) ? value : {}
   const output = record(plan["output"]) ? plan["output"] : {}
+  const account = text(output["account"])
+  if (account !== undefined && account !== expectedAccount) {
+    throw new RegisterError(
+      refusal("PLAN_INVALID", "the stored scorecard plan belongs to another account", "Plan the scorecard again for this account, then commit the new planId."),
+    )
+  }
   const applicationId = text(output["applicationId"])
   const formDefinitionId = text(output["formDefinitionId"])
   const ratingPath = text(output["ratingPath"])
@@ -118,7 +124,7 @@ export function createSubmitScorecardHandler(parts: ScorecardParts): MethodHandl
     input: COMMIT_INPUT,
     output: SCORECARD_OUTPUT,
     async run(_input, call) {
-      const { scorecard, attributedTo } = planned(call.plan)
+      const { scorecard, attributedTo } = planned(call.plan, call.account)
       const person = await parts.workspace.person(call.account, call.signal, call.principal?.onBehalfOf?.id, call.credential?.secret)
       if (person.email !== attributedTo) {
         throw new RegisterError(

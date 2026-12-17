@@ -35,6 +35,8 @@ export interface Workspace {
   person(account: string, signal: AbortSignal, principalEmail?: string, resolvedSecret?: string): Promise<Person>
   /** What status says about the alias's key, read without a provider call and without a value. */
   describe(account: string): { readonly key: "set" | "missing"; readonly problem?: string }
+  /** Evict cached per-alias identity state when an alias is revoked or disconnected. */
+  revoke(account: string): void
 }
 
 const message = (problem: string, next: string): RegisterError => new RegisterError(refusal("NEEDS_SIGN_IN", problem, next))
@@ -92,6 +94,9 @@ export function createWorkspace(parts: WorkspaceParts): Workspace {
       if (found === undefined) return { key: "missing", problem: `no Ashby workspace API key is set for ${account}` }
       if (isKeyProblem(found)) return { key: "missing", problem: found.problem }
       return { key: "set" }
+    },
+    revoke(account) {
+      people.delete(account)
     },
   }
 }

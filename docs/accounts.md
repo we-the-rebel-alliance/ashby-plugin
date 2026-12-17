@@ -69,7 +69,7 @@ name. `probe` reports the credential's own label, or `Ashby sign-in` when OpenCo
 
 ## Picking an account in a call
 
-`events_list` and `probe` take `account`. With more than one alias, leaving it out is `ACCOUNT_REQUIRED`, whose next
+`events_list`, `probe`, `feedback_form` and `plan_scorecard` take `account`. `accounts_list` takes no account and returns every configured alias with its server, non-secret connection details and `active` state without mutating active credentials. Disconnecting or revoking one alias clears only that alias's cached user attribution without affecting other aliases. With more than one alias, leaving `account` out is `ACCOUNT_REQUIRED`, whose next
 step lists the aliases; an alias the plugin does not serve is `ACCOUNT_UNKNOWN`. With one account it may be left out.
 
 Pass-through tools take no `account`: the alias is the server the agent calls. `ashby-work_list_interviews` is

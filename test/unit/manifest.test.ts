@@ -91,7 +91,7 @@ describe("the capabilities manifest", () => {
       "@opencode/plugin": "2.5.1",
       "@opencode/sdk": "2.5.1",
       "@types/node": "24.19.2",
-      "@we-the-rebel-alliance/plugin-contract": "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.6.0",
+      "@we-the-rebel-alliance/plugin-contract": "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.8.0",
       esbuild: "0.28.2",
       typescript: "5.9.3",
       vitest: "5.1.1",
@@ -147,17 +147,18 @@ describe("the capabilities manifest", () => {
     expect(manifest.egress).toEqual({ hosts: ["api.ashbyhq.com", "mcp.ashbyhq.com"], authorization: [] })
   })
 
-  test("declares 28 methods: 6 own and 22 pass-through, with 19 reads, 6 writes and 3 sends", () => {
-    expect(Object.keys(manifest.methods)).toHaveLength(28)
-    expect(own).toHaveLength(6)
+  test("declares 29 methods: 7 own and 22 pass-through, with 20 reads, 6 writes and 3 sends", () => {
+    expect(Object.keys(manifest.methods)).toHaveLength(29)
+    expect(own).toHaveLength(7)
     expect(passThrough).toHaveLength(22)
     const classes: Record<string, number> = {}
     for (const item of Object.values(manifest.methods)) classes[item.class] = (classes[item.class] ?? 0) + 1
-    expect(classes).toEqual({ read: 19, write: 6, send: 3 })
+    expect(classes).toEqual({ read: 20, write: 6, send: 3 })
   })
 
   test("gives every own method its recorded class, account rule and operations", () => {
     expect(manifest.methods["status"]).toEqual({ class: "read", accounts: "none" })
+    expect(manifest.methods["accounts_list"]).toEqual({ class: "read", accounts: "none" })
     expect(manifest.methods["events_list"]).toEqual({ class: "read", accounts: "optional", operations: ["list_interviews"] })
     expect(manifest.methods["probe"]).toEqual({ class: "read", accounts: "optional" })
     expect(manifest.methods["feedback_form"]).toEqual({ class: "read", accounts: "optional", operations: ["feedbackFormDefinition.info"] })

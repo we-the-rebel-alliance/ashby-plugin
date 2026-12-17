@@ -9,9 +9,10 @@
 import { EVENTS_LIST_INPUT_SCHEMA, PAGE_SCHEMA } from "@we-the-rebel-alliance/plugin-contract/events"
 import { findSource, type Manifest, maxBytesOf } from "@we-the-rebel-alliance/plugin-contract/manifest"
 import type { HandlerTable } from "@we-the-rebel-alliance/plugin-contract/register"
-import type { HostContext } from "../accounts.ts"
+import type { AccountListEntry, HostContext } from "../accounts.ts"
 import type { Provider } from "../provider/index.ts"
 import type { Workspace } from "../workspace.ts"
+import { createAccountsListHandler } from "./accounts.ts"
 import { listEvents, SOURCE_ID } from "./events.ts"
 import { createFeedbackFormHandler, type ScorecardParts } from "./feedback-form.ts"
 import { createProbeHandler } from "./probe.ts"
@@ -37,6 +38,8 @@ interface HandlerParts {
   readonly accountProblems: readonly string[]
   /** The aliases' workspace keys and people, built once at setup. */
   readonly workspace: Workspace
+  /** Optional non-secret connection details reader for `accounts_list`. */
+  readonly accountDetails?: ((alias: string) => Promise<AccountListEntry>) | undefined
   /** The clock the page's windows and `asOf` read; `Date.now` in the plugin, a fixed time in a test. */
   readonly now?: (() => number) | undefined
 }
@@ -56,6 +59,12 @@ export function createHandlers(parts: HandlerParts): HandlerTable {
       accountProblems: parts.accountProblems,
       context: parts.context,
       workspace: parts.workspace,
+    }),
+    accounts_list: createAccountsListHandler({
+      manifest: parts.manifest,
+      options: parts.options,
+      context: parts.context,
+      accountDetails: parts.accountDetails,
     }),
     events_list: {
       description: EVENTS_DESCRIPTION,
