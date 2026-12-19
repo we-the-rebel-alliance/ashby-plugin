@@ -165,7 +165,7 @@ describe("repository style", () => {
     // The calling job is not `ci`: a called workflow reports its checks as `<caller> / <callee>`, and the branch rule
     // requires a check named exactly `ci`.
     expect(jobs(".github/workflows/ci.yml")["plugin"]?.uses).toBe(`${REUSABLE}/reusable-plugin-ci.yml@${REUSABLE_REF}`)
-    expect(jobs(".github/workflows/ci.yml")["plugin"]?.with).toEqual({ runner: "boxd-public", install: true, "opencode-version": "2.5.1" })
+    expect(jobs(".github/workflows/ci.yml")["plugin"]?.with).toEqual({ runner: "boxd-public", install: true, "opencode-version": "2.6.4" })
     // `pack` is the one step of the old `check` script the reusable workflow does not run. `docs`, `actionlint`,
     // `brand` and `repo-check` are the repository's own checks and the organisation's standards, and the `ci`
     // aggregate needs every one.
