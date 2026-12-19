@@ -30,7 +30,7 @@ methods.
 
 ## Setup
 
-1. `assertHost(ctx, manifest)` reads `ctx.app.version` against `>=2.4.5 <2.6.0` and refuses an untested release with
+1. `assertHost(ctx, manifest)` reads `ctx.app.version` against `>=2.5.1 <2.7.0` and refuses an untested release with
    `HOST_UNTESTED` and a next step, before anything is wired. `allowUntestedHost: true` starts it anyway.
 2. `readSkills()` reads every `skills/<id>/SKILL.md`, parses its frontmatter as YAML (so `>`, `|`, `>-` and `|-`
    descriptions register their text) and checks the name, description and body; a malformed file fails setup with

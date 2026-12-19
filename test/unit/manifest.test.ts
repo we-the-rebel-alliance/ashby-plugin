@@ -67,12 +67,12 @@ describe("the capabilities manifest", () => {
     ])
     expect(manifestHash(manifest)).toMatch(/^sha256:[0-9a-f]{64}$/)
     expect(packageName).toBe("@we-the-rebel-alliance/ashby-plugin")
-    expect(version).toBe("0.0.7")
+    expect(version).toBe("0.0.8")
   })
 
   test("declares the package shape the standard names: one server entry, no runtime dependencies, pinned dev tooling", () => {
     expect(pkg["name"]).toBe("@we-the-rebel-alliance/ashby-plugin")
-    expect(pkg["version"]).toBe("0.0.7")
+    expect(pkg["version"]).toBe("0.0.8")
     expect(pkg["engines"]).toEqual({ node: ">=24" })
     expect(pkg["type"]).toBe("module")
     expect(pkg["license"]).toBe("MIT")
@@ -87,11 +87,11 @@ describe("the capabilities manifest", () => {
     for (const script of ["build", "prepack", "prepare", "preinstall", "install", "postinstall"]) expect(pkg["scripts"]).not.toHaveProperty(script)
     expect(pkg["devDependencies"]).toEqual({
       "@biomejs/biome": "2.6.9",
-      "@opencode/client": "2.5.1",
-      "@opencode/plugin": "2.5.1",
-      "@opencode/sdk": "2.5.1",
+      "@opencode/client": "2.6.4",
+      "@opencode/plugin": "2.6.4",
+      "@opencode/sdk": "2.6.4",
       "@types/node": "24.19.2",
-      "@we-the-rebel-alliance/plugin-contract": "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.8.0",
+      "@we-the-rebel-alliance/plugin-contract": "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.9.0",
       esbuild: "0.28.2",
       typescript: "5.9.3",
       vitest: "5.1.1",
@@ -104,7 +104,7 @@ describe("the capabilities manifest", () => {
       name: "ashby",
       title: "Ashby",
       vendor: { id: "ashby", name: "Ashby", domain: "ashbyhq.com" },
-      host: { opencode: ">=2.4.5 <2.6.0", tested: [TESTED_OPENCODE] },
+      host: { opencode: ">=2.5.1 <2.7.0", tested: [TESTED_OPENCODE] },
     })
     expect(manifest.plugin.summary.length).toBeLessThanOrEqual(400)
     expect(manifest.plugin.summary.length).toBeLessThanOrEqual(300)
