@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "provider": {
+    "id": "ashby",
+    "label": "Ashby"
+  },
+  "artwork": [
+    {
+      "iconIndex": 0,
+      "purpose": "provider",
+      "background": "either"
+    },
+    {
+      "iconIndex": 1,
+      "purpose": "provider",
+      "background": "either",
+      "size": 128
+    },
+    {
+      "iconIndex": 2,
+      "purpose": "provider",
+      "background": "either",
+      "size": 256
+    }
+  ],
+  "connection": {
+    "accountLabel": "Ashby account",
+    "instructions": "Choose the Ashby account you use for interviews. Submitting scorecards also requires a workspace API key and a named reviewer."
+  }
+}
