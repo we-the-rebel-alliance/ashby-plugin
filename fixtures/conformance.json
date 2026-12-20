@@ -412,7 +412,7 @@
     ],
     "status": {
       "name": "ashby",
-      "version": "0.0.8",
+      "version": "0.0.9",
       "host": {
         "version": "2.6.4",
         "range": ">=2.5.1 <2.7.0",
