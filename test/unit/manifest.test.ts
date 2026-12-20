@@ -79,8 +79,15 @@ describe("the capabilities manifest", () => {
     // No org package is published to npm: the GitHub Release is the publication.
     expect(pkg["private"]).toBe(true)
     expect(pkg["repository"]).toBe("github:we-the-rebel-alliance/ashby-plugin")
-    expect(pkg["exports"]).toEqual({ "./server": "./dist/index.js" })
-    expect(pkg["files"]).toEqual(["dist", "skills", "assets", "README.md", "LICENSE", "NOTICE"])
+    expect(pkg["exports"]).toEqual({
+      "./server": "./dist/index.js",
+      "./package.json": "./package.json",
+      "./presentation.v1.json": "./presentation.v1.json",
+      "./icon.svg": "./assets/icon.svg",
+      "./icon-128.png": "./assets/icon-128.png",
+      "./icon-256.png": "./assets/icon-256.png",
+    })
+    expect(pkg["files"]).toEqual(["dist", "skills", "assets", "presentation.v1.json", "README.md", "LICENSE", "NOTICE"])
     expect(Object.keys(pkg["scripts"]).sort()).toEqual(["bundle", "check", "conformance", "lint", "test", "test:pack", "typecheck"])
     // npm prepares a git dependency that has any of these lifecycle scripts by running `npm install` inside it, which
     // fails inside an OpenCode host; the committed dist/ means none is needed.
@@ -91,7 +98,7 @@ describe("the capabilities manifest", () => {
       "@opencode/plugin": "2.6.4",
       "@opencode/sdk": "2.6.4",
       "@types/node": "24.19.2",
-      "@we-the-rebel-alliance/plugin-contract": "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.9.0",
+      "@we-the-rebel-alliance/plugin-contract": "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.10.0",
       esbuild: "0.28.2",
       typescript: "5.9.3",
       vitest: "5.1.1",

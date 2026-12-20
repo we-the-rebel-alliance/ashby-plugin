@@ -29,6 +29,7 @@ try {
   const installed = join(stage, "package")
   const required = [
     "package.json",
+    "presentation.v1.json",
     "dist/index.js",
     "skills/ashby/SKILL.md",
     "skills/ashby-write/SKILL.md",
