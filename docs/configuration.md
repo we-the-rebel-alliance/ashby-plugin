@@ -1,11 +1,11 @@
 # Configuration
 
-Every option is optional. Install from a release tag (`#v0.0.8` is the current release on plugin-contract v0); there is no
+Every option is optional. Install from a release tag (`#v0.0.9` is the current release on plugin-contract v0); there is no
 `master` install.
 
 ```json
 {
-  "plugins": [{ "package": "github:we-the-rebel-alliance/ashby-plugin#v0.0.8" }]
+  "plugins": [{ "package": "github:we-the-rebel-alliance/ashby-plugin#v0.0.9" }]
 }
 ```
 
@@ -15,7 +15,7 @@ To set options, use the object form:
 {
   "plugins": [
     {
-      "package": "github:we-the-rebel-alliance/ashby-plugin#v0.0.8",
+      "package": "github:we-the-rebel-alliance/ashby-plugin#v0.0.9",
       "options": { "access": "ask-changes", "accounts": { "work": {}, "personal": {} } }
     }
   ]
@@ -81,7 +81,7 @@ One account, asking before every change:
 
 ```json
 {
-  "plugins": [{ "package": "github:we-the-rebel-alliance/ashby-plugin#v0.0.8", "options": { "access": "ask-changes" } }]
+  "plugins": [{ "package": "github:we-the-rebel-alliance/ashby-plugin#v0.0.9", "options": { "access": "ask-changes" } }]
 }
 ```
 
@@ -91,7 +91,7 @@ Two accounts, reads only:
 {
   "plugins": [
     {
-      "package": "github:we-the-rebel-alliance/ashby-plugin#v0.0.8",
+      "package": "github:we-the-rebel-alliance/ashby-plugin#v0.0.9",
       "options": { "access": "read-only", "accounts": { "work": {}, "personal": {} } }
     }
   ]
