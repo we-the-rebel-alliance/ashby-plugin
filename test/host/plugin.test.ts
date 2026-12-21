@@ -36,7 +36,7 @@ const check = (status: Record<string, unknown>) => {
 }
 
 describe("the built plugin on OpenCode 2.6.4", () => {
-  test("loads with the ashby id and namespace, seven tools, one RPC id and the two aliases' rules", async () => {
+  test("loads with the ashby id and namespace, nineteen tools, one RPC id and the two aliases' rules", async () => {
     const run = await createHost({ directory, version: "2.6.4", pluginId: "ashby", options: { access: "all", accounts: ACCOUNTS } })
     try {
       expect(run.failure).toBeUndefined()
@@ -45,23 +45,47 @@ describe("the built plugin on OpenCode 2.6.4", () => {
       expect(run.namespace).toEqual({ name: "ashby", description: manifest.plugin.summary })
       expect(run.tools.map((tool) => tool.permission).sort()).toEqual([
         "ashby.accounts_list",
+        "ashby.commit_candidate_consider",
+        "ashby.commit_candidate_create",
+        "ashby.commit_note",
+        "ashby.commit_stage_change",
         "ashby.events_list",
         "ashby.feedback_form",
+        "ashby.pipeline_read",
+        "ashby.plan_candidate_consider",
+        "ashby.plan_candidate_create",
+        "ashby.plan_note",
+        "ashby.plan_revoke",
         "ashby.plan_scorecard",
+        "ashby.plan_stage_change",
         "ashby.probe",
+        "ashby.revoke",
         "ashby.status",
         "ashby.submit_scorecard",
+        "ashby.tasks_list",
       ])
       expect(run.tools.every((tool) => tool.codemode === true)).toBe(true)
       expect(run.rpc?.id).toBe("ashby")
       expect([...(run.rpc?.methods ?? [])].sort()).toEqual([
         "accounts_list",
+        "commit_candidate_consider",
+        "commit_candidate_create",
+        "commit_note",
+        "commit_stage_change",
         "events_list",
         "feedback_form",
+        "pipeline_read",
+        "plan_candidate_consider",
+        "plan_candidate_create",
+        "plan_note",
+        "plan_revoke",
         "plan_scorecard",
+        "plan_stage_change",
         "probe",
+        "revoke",
         "status",
         "submit_scorecard",
+        "tasks_list",
       ])
       expect(run.rpc?.events).toEqual(["changed"])
       expect(run.agents.length).toBeGreaterThan(0)
@@ -78,6 +102,13 @@ describe("the built plugin on OpenCode 2.6.4", () => {
           "ashby.feedback_form",
           "ashby.plan_scorecard",
           "ashby.submit_scorecard",
+          "ashby.tasks_list",
+          "ashby.pipeline_read",
+          "ashby.plan_note",
+          "ashby.plan_stage_change",
+          "ashby.plan_candidate_create",
+          "ashby.plan_candidate_consider",
+          "ashby.plan_revoke",
         ]) {
           expect({ agent: agent.id, action, effect: evaluate(agent.permissions, action, "*") }).toEqual({ agent: agent.id, action, effect: "allow" })
         }

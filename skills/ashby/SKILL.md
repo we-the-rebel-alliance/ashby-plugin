@@ -26,9 +26,10 @@ the plugin's setup, not something the person types in chat. An Org Admin must tu
 
 `tools.ashby.status` lists every alias, its state and whether it can submit a scorecard, and needs no account.
 `tools.ashby.probe` names the signed-in credential of one alias. With more than one alias, pass `account` to
-`events_list`, `probe`, `feedback_form` and `plan_scorecard`; with one it may be left out. Never assume an alias
-exists. The pass-through tools take no `account`: the alias is the server, `ashby_<tool>` for the default account and
-`ashby-<alias>_<tool>` for another.
+`events_list`, `probe`, `feedback_form`, `plan_scorecard`, `tasks_list`, `pipeline_read` and every `plan_*` method; with
+one it may be left out. The commits take only `planId`, so the alias is the one their plan recorded. Never assume an
+alias exists. The pass-through tools take no `account`: the alias is the server, `ashby_<tool>` for the default account
+and `ashby-<alias>_<tool>` for another.
 
 ## Find the record first
 
@@ -58,7 +59,8 @@ exists. The pass-through tools take no `account`: the alias is the server, `ashb
 - "My interviews": `ashby_list_interviews`, which covers the past seven days through the next seven.
 - "Prep me for my next interview": `ashby_list_interviews`, then `ashby_get_interview_details` (candidate background,
   resume summary, panel, hiring team).
-- "What do I owe": `ashby_get_pending_tasks` (scorecards, approvals, follow-ups, reviews, surveys).
+- "What do I owe": `ashby_get_pending_tasks` (scorecards, approvals, follow-ups, reviews, surveys), or
+  `tools.ashby.tasks_list` for the same as a snapshot a collector or automation reads.
 - A job's stages: `ashby_get_interview_plan`.
 - Feedback: `ashby_get_submitted_feedback` is only the person's own scorecards. The panel's feedback, as far as their
   role allows, is in `ashby_get_candidate`. Never conclude "no feedback" from the first alone.
@@ -74,7 +76,16 @@ person's interviews as meeting events, oldest first, with a cursor, metadata onl
 candidate and the interviewers by id and name, and a link. It never carries contact details, feedback, notes or
 transcripts, and an interview is listed once it started 30 minutes ago. Pass the previous cursor with its account to
 list what came after; a cursor from one alias is refused under another. `tools.ashby.probe` names who is signed in and
-calls Ashby for nothing.
+calls Ashby for nothing; pass `source: "tasks"` or `source: "pipeline"` to name one of the snapshots.
+
+## The snapshots
+
+- `tools.ashby.tasks_list` answers what Ashby says the person owes, as the contract's `list` output: each task's id,
+  text, whether it is done, its due date and a short note, up to fifty items. It is a snapshot, not a count.
+- `tools.ashby.pipeline_read` answers the candidate count in every stage of a job, as the contract's `table` output: a
+  job, a stage and a count in each row. Pass the jobs' `jobIds` (at most ten), or leave them out and it counts up to
+  ten active jobs itself. For a question about one job's stages, `ashby_get_job_pipeline` is the tool to use; the
+  snapshot is for a collector that reads it on a cadence.
 
 ## Answer
 

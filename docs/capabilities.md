@@ -1,12 +1,16 @@
 # Capabilities
 
-The plugin declares 29 methods: seven of its own and 22 pass-through Ashby MCP tools. Its own are `status`,
-`accounts_list`, `events_list` and `probe`, which read the host and Ashby's MCP server; `feedback_form`, which reads one feedback form
-through Ashby's public API; and the `plan_scorecard` and `submit_scorecard` pair, which preview
-and commit an interview scorecard. One events source (`ashby.interviews`), one bus event (`changed`, emitted after the scorecard
-commit), and no actions: the scorecard is a plan and its commit, which is the contract's other shape for a write. The
-22 pass-through rows stay exactly as they were: the vendor's server owns each tool, run under the person's permission,
-and the register refuses a handler for an `mcp:` method.
+The plugin declares 41 methods: nineteen of its own and 22 pass-through Ashby MCP tools. Its own are `status` and
+`accounts_list`, which read the host; `events_list` and `probe`, which read the alias's Ashby MCP server; `feedback_form`,
+which reads one feedback form through Ashby's public API; two snapshots, `tasks_list` and `pipeline_read`; and six
+preview-then-commit pairs, `plan_scorecard`/`submit_scorecard`, `plan_note`/`commit_note`,
+`plan_stage_change`/`commit_stage_change`, `plan_candidate_create`/`commit_candidate_create`,
+`plan_candidate_consider`/`commit_candidate_consider` and `plan_revoke`/`revoke`.
+
+Three sources (`ashby.interviews`, an events feed; `ashby.tasks`, a list snapshot; `ashby.pipeline`, a table snapshot),
+one bus event (`changed`, emitted after each commit that writes to Ashby), and six actions, one for each pair. The 22
+pass-through rows stay exactly as they were: the vendor's server owns each tool, run under the person's permission, and
+the register refuses a handler for an `mcp:` method.
 
 <!-- generated:capabilities -->
 ### Methods
@@ -20,6 +24,18 @@ and the register refuses a handler for an `mcp:` method.
 | `feedback_form` | read | optional | `feedbackFormDefinition.info` |
 | `plan_scorecard` | read | optional | `feedbackFormDefinition.info`, `user.search` |
 | `submit_scorecard` | write | none | `applicationFeedback.submit` |
+| `tasks_list` | read | optional | `get_pending_tasks` |
+| `pipeline_read` | read | optional | `get_job_pipeline`, `filter_records` |
+| `plan_note` | read | optional | `add_note_to_candidate` |
+| `commit_note` | write | none | `add_note_to_candidate` |
+| `plan_stage_change` | read | optional | `change_application_stage` |
+| `commit_stage_change` | send | none | `change_application_stage` |
+| `plan_candidate_create` | read | optional | `create_candidate` |
+| `commit_candidate_create` | write | none | `create_candidate` |
+| `plan_candidate_consider` | read | optional | `consider_candidate_for_job` |
+| `commit_candidate_consider` | send | none | `consider_candidate_for_job` |
+| `plan_revoke` | read | optional | none |
+| `revoke` | write | none | none |
 | `mcp:add_note_to_candidate` | write | none | `add_note_to_candidate` |
 | `mcp:change_application_stage` | send | none | `change_application_stage` |
 | `mcp:consider_candidate_for_job` | send | none | `consider_candidate_for_job` |
@@ -48,10 +64,19 @@ and the register refuses a handler for an `mcp:` method.
 | Source | Kind | Reads or output | Method | Cost |
 |---|---|---|---|---|
 | `ashby.interviews` | events | `meeting` | `events_list` | free |
+| `ashby.tasks` | snapshot | `list` | `tasks_list` | free |
+| `ashby.pipeline` | snapshot | `table` | `pipeline_read` | free |
 
 ### Actions
 
-None.
+| Action | Effect | Preview | Commit |
+|---|---|---|---|
+| `ashby.scorecard` | notify | `plan_scorecard` | `submit_scorecard` |
+| `ashby.note` | local | `plan_note` | `commit_note` |
+| `ashby.stage-change` | notify | `plan_stage_change` | `commit_stage_change` |
+| `ashby.candidate-create` | local | `plan_candidate_create` | `commit_candidate_create` |
+| `ashby.candidate-consider` | notify | `plan_candidate_consider` | `commit_candidate_consider` |
+| `ashby.revoke` | local | `plan_revoke` | `revoke` |
 
 ### Bus events
 
@@ -101,6 +126,46 @@ workspace API key, because Ashby's MCP server has no tool for a feedback form or
 
 With `interviewEventId` and the person's id, Ashby updates that interviewer's scorecard if one exists and creates one
 otherwise. Every answer is untrusted data: a form's title is shown, never followed.
+
+## The two snapshots
+
+`ashby.tasks` and `ashby.pipeline` are snapshots: the latest state, read on demand, in an envelope of `{ account, data,
+asOf, trust }`. An answer over the source's `maxBytes` is `TOO_LARGE`, never a quietly shortened table.
+
+- **`ashby.tasks`** reads `get_pending_tasks` and answers the contract's `list` output. Each item carries Ashby's task
+  id, its text, whether it is done, its due date when Ashby gives one, and a short note. It holds at most fifty items and
+  is never editable. The reader accepts the grouped-by-category form Ashby records, and a flat list: a task stays the
+  same item either way, and a task Ashby gives no id for gets a stable derived one. An id is at most 128 characters.
+- **`ashby.pipeline`** reads `get_job_pipeline` and answers the contract's `table` output, one row per stage of one job:
+  the job, the stage and the candidate count. Its columns are `job`, `stage` and `candidates`. Ashby requires the jobs,
+  so the source takes a `jobIds` param of one to ten, and when it is omitted it finds up to ten active jobs itself with
+  `filter_records` first. It reads the grouped-by-interview-plan form Ashby records, and a flat row list.
+- **Read whole or nothing.** An answer with nothing the reader recognises is `UNAVAILABLE`, never an empty list: missing
+  data is unknown, never zero. A due date is an ISO date-time with a zone, whose offset carries a colon, or a real
+  calendar date: `2026-02-30` is refused, not carried into March.
+
+## The typed writes
+
+Each of the six actions is a preview and its commit. The preview validates the input, writes nothing and calls neither
+Ashby nor its MCP server; it answers the values the commit would send, the account, who it reaches and what changes, and
+the `planId` the commit takes. Every `changes` line is at most 500 characters, and one cut short ends in `...`. An
+optional value given as whitespace alone is refused rather than dropped, and an email is measured after trimming, so a
+commit never sends a value its own output schema would refuse.
+
+| Action | What the commit calls | Effect |
+| --- | --- | --- |
+| `ashby.scorecard` | `applicationFeedback.submit` through Ashby's public API | notify |
+| `ashby.note` | `add_note_to_candidate` | local |
+| `ashby.stage-change` | `change_application_stage` | notify |
+| `ashby.candidate-create` | `create_candidate` | local |
+| `ashby.candidate-consider` | `consider_candidate_for_job` | notify |
+| `ashby.revoke` | the host's connection status, for one alias | local |
+
+A commit reads the stored plan, refuses a plan whose account or values are not the ones this plugin produced, runs its
+one tool, and emits `changed` for the source its action applies to. Every commit takes only `planId`, so the commit's
+account is the plan's own, resolved by the register: a plan made for one alias cannot be committed under another.
+`ashby.revoke` is the one local action: it clears the alias's cached person and marks that alias's connection as needing
+a sign-in again, and it reaches no Ashby record.
 
 ## Pass-through tools
 

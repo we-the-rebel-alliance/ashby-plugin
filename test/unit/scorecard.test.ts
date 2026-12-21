@@ -338,14 +338,19 @@ describe("the scorecard over the plugin's doors", () => {
       )
       expect(plan["method"]).toBe("submit_scorecard")
       const preview = plan["output"] as Record<string, unknown>
+      // The preview answers the action's own output: no submitted instance, because nothing was submitted. The two
+      // field paths a submission needs are the plan's own bookkeeping, under `private`.
       expect(preview).toMatchObject({
         applicationId: APPLICATION,
         formDefinitionId: FORM,
         score: 4,
-        ratingPath: "technical_score",
-        textPath: "feedback",
         attributedTo: "ana@example.test",
+        trust: "untrusted",
       })
+      expect(preview).not.toHaveProperty("submittedFormInstanceId")
+      // The plan's own bookkeeping never reaches the caller: only the contract's public plan fields do.
+      expect(plan).not.toHaveProperty("private")
+      expect(Object.keys(plan).sort()).toEqual(["changes", "cost", "method", "output", "planId", "trust"])
       // The preview wrote nothing: only the form and the user were read.
       expect(harness.apiCalls.map((call) => call.method)).toEqual(["feedbackFormDefinition.info", "user.search"])
 

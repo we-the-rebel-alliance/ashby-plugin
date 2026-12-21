@@ -16,6 +16,7 @@ import { createHandlers } from "./handlers/index.ts"
 import { manifest, version } from "./manifest.ts"
 import { createApiClient } from "./provider/api.ts"
 import { createProvider, serverConfig } from "./provider/index.ts"
+import { revokeAlias } from "./revoke.ts"
 import { readSkills, registerSkills } from "./skills.ts"
 import { createWorkspace, type SignInEmail } from "./workspace.ts"
 
@@ -36,6 +37,13 @@ function signInEmail(context: Pick<Plugin.Context, "mcp" | "integration">): Sign
   }
 }
 
+/**
+ * Mark one alias's Ashby connection as needing a sign-in again, and leave every other alias alone.
+ *
+ * Ashby's MCP credential is OpenCode's own, keyed by server name, so the plugin cannot delete it: it reports the
+ * connection's problem through the host, which the person clears by signing in again. `revoke.ts` holds the one
+ * implementation, so the harness wires exactly what this file wires.
+ */
 export default Plugin.define({
   id: manifest.plugin.name,
   async setup(ctx) {
@@ -62,6 +70,7 @@ export default Plugin.define({
       accountProblems: accounts.problems,
       workspace,
       accountDetails: (alias) => accountDetailsFor(ctx, alias),
+      revokeAccount: (alias) => revokeAlias(ctx, alias),
     })
     const registration = await register(ctx, manifest, handlers, { telemetry: { version } })
     const skillRegistration = await registerSkills(ctx, skills)

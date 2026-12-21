@@ -16,6 +16,7 @@ import { createHandlers } from "../../src/handlers/index.ts"
 import { manifest as installed } from "../../src/manifest.ts"
 import { createApiClient } from "../../src/provider/api.ts"
 import { createProvider, serverConfig } from "../../src/provider/index.ts"
+import { revokeAlias } from "../../src/revoke.ts"
 import { readSkills, registerSkills } from "../../src/skills.ts"
 import { createWorkspace } from "../../src/workspace.ts"
 
@@ -36,6 +37,32 @@ export interface InterviewRecord {
 /** How a fake account's `list_interviews` fails, when it does. */
 type Failure = "rate-limit" | "unavailable" | "permission" | "empty" | "text"
 
+/** The tools Ashby's MCP server lists to a signed-in account, as `test/unit/ashby-tools.json` records them. */
+const ASHBY_TOOLS: readonly string[] = [
+  "add_note_to_candidate",
+  "change_application_stage",
+  "consider_candidate_for_job",
+  "create_ai_interviewer",
+  "create_ai_interviewer_version",
+  "create_candidate",
+  "describe_object_fields",
+  "filter_records",
+  "get_ai_interviewer_details",
+  "get_ai_screening_interview_analytics",
+  "get_ai_screening_interview_results",
+  "get_candidate",
+  "get_interview_details",
+  "get_interview_plan",
+  "get_job_pipeline",
+  "get_pending_tasks",
+  "get_record_details",
+  "get_submitted_feedback",
+  "list_interviews",
+  "search_records_by_name",
+  "submit_mcp_feedback",
+  "update_ai_interviewer_outline",
+]
+
 /** One alias's fake server and its answer. */
 export interface HarnessAccount {
   /** The host's server state; `missing` means `registerAccounts` set it but the host does not list it. */
@@ -48,6 +75,13 @@ export interface HarnessAccount {
   readonly listTool?: boolean | undefined
   /** Replace `list_interviews`' answer for the found interviews. */
   readonly answer?: ((found: readonly InterviewRecord[], input: Readonly<Record<string, unknown>>) => unknown) | undefined
+  /**
+   * Extra MCP tools this alias's server lists, each with the answer it gives: a fixed value, or a function of the call's
+   * input for a tool whose answer depends on what it was asked, such as `get_job_pipeline` with its `jobIds`.
+   */
+  readonly tools?: Readonly<Record<string, unknown | ((input: Readonly<Record<string, unknown>>) => unknown)>> | undefined
+  /** Tools this alias's server does not list, though the plugin may ask for them. */
+  readonly absentTools?: readonly string[] | undefined
   readonly fail?: Failure | undefined
   /** The message a `text` answer carries, or a failure's own line. */
   readonly message?: string | undefined
@@ -69,6 +103,8 @@ interface HarnessOptions {
   readonly emails?: Readonly<Record<string, string | undefined>> | undefined
   /** The environment the workspace reads a key from, instead of the process's own. */
   readonly env?: Readonly<Record<string, string | undefined>> | undefined
+  /** Answer an ask with an allow, as a person clicking yes does; the default declines. */
+  readonly answerAsks?: boolean | undefined
 }
 
 /** One recorded call the fake MCP server received. */
@@ -134,6 +170,8 @@ export interface Harness {
   setServerState(alias: string, state: NonNullable<HarnessAccount["status"]>): void
   /** Revoke one alias's cached per-alias state without affecting other aliases. */
   revokeAlias(alias: string): Promise<void>
+  /** Every connection status the plugin reported, in order, so a revoke is visible where the host sees it. */
+  readonly statuses: readonly { readonly integrationID: string; readonly status?: { readonly status: string; readonly message?: string } }[]
   dispose(): Promise<void>
 }
 
@@ -171,6 +209,8 @@ export async function startHarness(options: HarnessOptions = {}): Promise<Harnes
   const accounts = new Map<string, HarnessAccount>(entries)
   const servers: { name: string; alias: string; state: NonNullable<HarnessAccount["status"]>; reason?: string; integrationID: string; config: unknown }[] = []
   const credentials = new Map<string, { id: string; label: string }>()
+  /** Every connection status the plugin reported, in order, so a revoke is visible where the host sees it. */
+  const statuses: { integrationID: string; status?: { status: string; message?: string } }[] = []
   const calls: RecordedCall[] = []
   let requests = 0
   const requestId = (tool: string) => {
@@ -247,12 +287,19 @@ export async function startHarness(options: HarnessOptions = {}): Promise<Harnes
     return { output: envelope(listed, input, { truncated: found.length > listed.length }) }
   }
 
+  /** The tool list this server offers: Ashby's own 22 tools, less any the account says are absent. */
+  const toolNames = (account: HarnessAccount): string[] => {
+    const names = account.listTool === false ? [] : [...ASHBY_TOOLS]
+    for (const tool of Object.keys(account.tools ?? {})) if (!names.includes(tool)) names.push(tool)
+    return names.filter((name) => !(account.absentTools ?? []).includes(name))
+  }
+
   const allTools = () => {
     const list: { id: string; server: string; alias: string; tool: string }[] = []
     for (const server of servers) {
       if (server.state !== "connected") continue
       const account = accountOf(server.alias)
-      for (const tool of account.listTool === false ? [] : ["list_interviews"]) {
+      for (const tool of toolNames(account)) {
         list.push({ id: toolAction(server.name, tool), server: server.name, alias: server.alias, tool })
       }
     }
@@ -310,6 +357,10 @@ export async function startHarness(options: HarnessOptions = {}): Promise<Harnes
           if (held === undefined || held.id === "") return undefined
           return { type: "credential" as const, id: held.id, label: held.label, method: "oauth" as const }
         },
+        /** Record every status the plugin reports on a connection, so a revoke can be seen where the host sees it. */
+        async status(input: { readonly integrationID: string; readonly status?: { readonly status: string; readonly message?: string } }) {
+          statuses.push({ integrationID: input.integrationID, ...(input.status === undefined ? {} : { status: input.status }) })
+        },
       },
     },
     skill: {
@@ -337,6 +388,10 @@ export async function startHarness(options: HarnessOptions = {}): Promise<Harnes
             const request = requestId(entry.tool)
             calls.push({ alias: entry.alias, tool: entry.tool, request, input: (input ?? {}) as Record<string, unknown> })
             if (entry.tool === "list_interviews") return answerFor(entry.alias, request, (input ?? {}) as Record<string, unknown>)
+            const scripted = accountOf(entry.alias).tools?.[entry.tool]
+            if (typeof scripted === "function")
+              return { output: (scripted as (value: Readonly<Record<string, unknown>>) => unknown)((input ?? {}) as Record<string, unknown>) }
+            if (scripted !== undefined) return { output: scripted }
             return { output: { tool: entry.tool, request, input } }
           },
         }))
@@ -382,7 +437,8 @@ export async function startHarness(options: HarnessOptions = {}): Promise<Harnes
         const rules = [...(agents.find((entry) => entry.id === input.agent)?.permissions ?? []), ...(session?.permissions ?? [])]
         const effect = evaluate(rules, input.action, "*")
         if (effect === "deny") throw Object.assign(new Error(`Permission.BlockedError: ${input.action}`), { _tag: "Permission.BlockedError" })
-        if (effect === "ask") throw Object.assign(new Error(`Permission.DeclinedError: ${input.action}`), { _tag: "Permission.DeclinedError" })
+        if (effect === "ask" && options.answerAsks !== true)
+          throw Object.assign(new Error(`Permission.DeclinedError: ${input.action}`), { _tag: "Permission.DeclinedError" })
       },
       async hook() {
         return { async dispose() {} }
@@ -439,6 +495,8 @@ export async function startHarness(options: HarnessOptions = {}): Promise<Harnes
     accountProblems: registered.problems,
     workspace,
     accountDetails: (alias) => accountDetailsFor(context, alias),
+    // The same hook `src/index.ts` wires, so a revoke is reported exactly where the host sees it.
+    revokeAccount: (alias) => revokeAlias(context, alias),
     now: () => fixedNow,
   })
   const registration = await register(context, manifest, handlers)
@@ -450,6 +508,7 @@ export async function startHarness(options: HarnessOptions = {}): Promise<Harnes
     skillIds,
     calls,
     apiCalls,
+    statuses,
     async callTool(method, input, callOptions = {}) {
       const tool = tools.find((entry) => entry.name === method)
       if (tool === undefined) throw new Error(`the harness has no tool ${method}`)

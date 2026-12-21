@@ -158,6 +158,14 @@ export function isId(value: unknown): value is string {
 }
 
 /**
+ * A rating as Ashby's Score field takes it: a whole number from 1 to 4, inclusive. Anything else, including a value
+ * that is integral in value but not in type, is refused rather than rounded.
+ */
+export function isScore(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= SCORE_MIN && value <= SCORE_MAX
+}
+
+/**
  * A plan's input, checked before any read: the application, the form, an optional interview event, a whole rating and the
  * text. A missing or out-of-range rating is `INPUT_INVALID`, not a repair.
  */
@@ -177,7 +185,7 @@ export function scorecardRequest(input: Readonly<Record<string, unknown>>): {
     throw invalid("interviewEventId", "Pass the interview event's id, or leave it out for a scorecard that is not tied to one interview.")
   }
   const score = input["score"]
-  if (typeof score !== "number" || !Number.isInteger(score) || score < SCORE_MIN || score > SCORE_MAX) {
+  if (!isScore(score)) {
     throw invalid("score", `Pass a whole rating from ${SCORE_MIN} to ${SCORE_MAX}.`)
   }
   const body = input["text"]
