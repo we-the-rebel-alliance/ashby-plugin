@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.0.10 (2026-12-21)
+
+Wave 4 (`#74`): the `ashby.scorecard` action, five typed writes and two snapshot sources.
+
 - **Typed writes:** five preview-then-commit actions beside the scorecard: `ashby.note` (`plan_note` to `commit_note`,
   `add_note_to_candidate`), `ashby.stage-change` (`plan_stage_change` to `commit_stage_change`,
   `change_application_stage`), `ashby.candidate-create` (`plan_candidate_create` to `commit_candidate_create`,
