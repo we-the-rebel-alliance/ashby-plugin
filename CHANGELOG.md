@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Pin `plugin-contract` `v0.0.0-beta`, commit `06404083bb6a9f201e05c95410afefcbee0ca570`. The pin guards accept a
+  prerelease tag, and the plugin version is unchanged.
+
 ## 0.0.10 (2026-12-21)
 
 Wave 4 (`#74`): the `ashby.scorecard` action, five typed writes and two snapshot sources.

@@ -74,8 +74,8 @@ describe("the lockfile's contract resolution", () => {
   test("resolves the contract over git+https, at the tag package.json names and one 40-hex commit", () => {
     // A runner has no SSH key, so the lockfile must not resolve through `git+ssh://`; it must name the tag's commit.
     expect(contract.resolved).toMatch(/^git\+https:\/\/github\.com\/we-the-rebel-alliance\/plugin-contract\.git#[0-9a-f]{40}$/)
-    const tag = /#(v\d+\.\d+\.\d+)$/.exec(spec)?.[1]
-    expect(tag).toMatch(/^v\d+\.\d+\.\d+$/)
+    const tag = /#(v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/.exec(spec)?.[1]
+    expect(tag).toMatch(/^v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/)
     expect(spec).toBe(`git+https://github.com/we-the-rebel-alliance/plugin-contract.git#${tag}`)
     expect(contract.version).toBe(tag!.slice(1))
   })
