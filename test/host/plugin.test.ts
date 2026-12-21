@@ -21,7 +21,7 @@ const ACCOUNT_KEYS = ["alias", "owner", "reason", "shortfalls", "state"]
 const check = (status: Record<string, unknown>) => {
   expect(Object.keys(status).sort()).toEqual(STATUS_KEYS)
   expect(status["name"]).toBe("ashby")
-  expect(status["version"]).toBe("0.0.9")
+  expect(status["version"]).toBe("0.0.10")
   expect(status["host"]).toEqual({ version: "2.6.4", range: ">=2.5.1 <2.7.0", tested: ["2.6.4"] })
   expect(["ready", "needs_sign_in", "error"]).toContain(status["state"])
   expect(Array.isArray(status["unguardedAgents"])).toBe(true)
