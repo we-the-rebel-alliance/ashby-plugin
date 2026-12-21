@@ -61,11 +61,14 @@ interface HandlerParts {
 
 /** One handler per own method, and nothing for a pass-through MCP tool. */
 export function createHandlers(parts: HandlerParts): HandlerTable {
-  const source = findSource(parts.manifest, SOURCE_ID)
-  const maxBytes = source === undefined ? FALLBACK_MAX_BYTES : maxBytesOf(source)
+  const events = findSource(parts.manifest, SOURCE_ID)
+  const maxBytes = events === undefined ? FALLBACK_MAX_BYTES : maxBytesOf(events)
+  const tasks = findSource(parts.manifest, "ashby.tasks")
+  const pipeline = findSource(parts.manifest, "ashby.pipeline")
   const now = parts.now ?? Date.now
   const scorecard: ScorecardParts = { api: parts.workspace.api, workspace: parts.workspace }
-  const snapshot = { provider: parts.provider, now }
+  const tasksSnapshot = { provider: parts.provider, now, maxBytes: tasks === undefined ? FALLBACK_MAX_BYTES : maxBytesOf(tasks) }
+  const pipelineSnapshot = { provider: parts.provider, now, maxBytes: pipeline === undefined ? FALLBACK_MAX_BYTES : maxBytesOf(pipeline) }
   const actions = { provider: parts.provider, workspace: parts.workspace, revokeAccount: parts.revokeAccount }
   return {
     status: createStatusHandler({
@@ -93,8 +96,8 @@ export function createHandlers(parts: HandlerParts): HandlerTable {
     feedback_form: createFeedbackFormHandler(scorecard),
     plan_scorecard: createPlanScorecardHandler(scorecard),
     submit_scorecard: createSubmitScorecardHandler(scorecard),
-    tasks_list: createTasksHandler(snapshot),
-    pipeline_read: createPipelineHandler(snapshot),
+    tasks_list: createTasksHandler(tasksSnapshot),
+    pipeline_read: createPipelineHandler(pipelineSnapshot),
     plan_note: createPlanNoteHandler(),
     commit_note: createCommitNoteHandler(actions),
     plan_stage_change: createPlanStageChangeHandler(),

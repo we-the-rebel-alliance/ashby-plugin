@@ -1,10 +1,16 @@
 /**
  * The five typed Ashby writes, each previewed and then committed (contract §8).
  *
- * Every pair has the same shape. The preview validates the input, writes nothing and calls Ashby not at all; it answers
- * the exact values the commit would send, the account, who it reaches and what changes, and the `planId` the commit
- * takes. The commit reads the stored plan, refuses a plan whose account or values are not the ones this plugin
- * produced, runs the one Ashby MCP tool the pair declares, and emits `changed` for the source the action applies to.
+ * Every pair has the same shape. The preview validates the input, writes nothing and calls neither Ashby nor its MCP
+ * server; it answers the exact values the commit would send, the account, who it reaches and what changes, and the
+ * `planId` the commit takes. The commit reads the stored plan, refuses a plan whose account or values are not the ones
+ * this plugin produced, runs the one Ashby MCP tool the pair declares, and emits `changed` for the source its action
+ * applies to, or for the tasks source when nothing else was read.
+ *
+ * Ashby's recorded live schema bounds `reason` at 500 characters and its ids are its own; every value the preview shows
+ * is therefore cut or checked before it reaches a plan, and every `changes` line is at most 500 characters, which is
+ * what the contract's own plan answer takes. The commit repeats the same checks on the plan's own values, so a plan the
+ * register accepted can never make a tool call that its own schema refuses.
  *
  * The commit's account is the plan's own, resolved by the register from the plan it stored, so a plan made for one
  * alias can never be committed under another. `revoke` is the one local action: it clears the alias's cached person and
@@ -18,8 +24,74 @@ import type { Workspace } from "../workspace.ts"
 const INTERVIEWS = "ashby.interviews"
 const PIPELINE = "ashby.pipeline"
 
+/** The longest one `changes` line may be: the contract's own plan answer bound. */
+export const CHANGE_MAX = 500
+
 const record = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value)
 const text = (value: unknown): string | undefined => (typeof value === "string" && value.trim() !== "" ? value.trim() : undefined)
+
+/**
+ * A `changes` line, cut to the contract's bound. A cut line ends in `...`, so a reader sees that a value was shortened
+ * rather than mistaking the cut for the whole value.
+ */
+export function changeLine(value: string): string {
+  const oneLine = value.replace(/\s+/g, " ").trim()
+  if (oneLine.length <= CHANGE_MAX) return oneLine
+  return `${oneLine.slice(0, CHANGE_MAX - 3).replace(/[ ,;:]+$/, "")}...`
+}
+
+/** Every `changes` line, each cut to the contract's bound. */
+const changesOf = (...lines: readonly string[]): string[] => lines.filter((line) => line.trim() !== "").map(changeLine)
+
+/** The most characters an Ashby id or a reason may take, as the plugin bounds what its own plan carries. */
+const ID_MAX = 200
+const NOTE_MAX = 20_000
+const CHANGE_VALUE_MAX = 120
+
+/** The longest an id may be before it is refused: a plan never carries a value Ashby's own tool would reject. */
+function idOf(value: unknown, field: string): string {
+  const found = text(value)
+  if (found === undefined) {
+    throw new RegisterError(refusal("INPUT_INVALID", `the ${field} is empty`, `Pass ${field}, as the action's schema describes.`))
+  }
+  if (found.length > ID_MAX) {
+    throw new RegisterError(
+      refusal(
+        "INPUT_INVALID",
+        `the ${field} is ${found.length} characters, over ${ID_MAX}`,
+        `Pass the ${field} Ashby gives, which is at most ${ID_MAX} characters.`,
+      ),
+    )
+  }
+  return found
+}
+
+/**
+ * A required text input, trimmed. A value that holds only whitespace is refused rather than sent as nothing, because
+ * the call the person confirmed is not the call it would make.
+ */
+function requiredText(value: unknown, field: string, max: number): string {
+  if (typeof value !== "string") {
+    throw new RegisterError(refusal("INPUT_INVALID", `the ${field} is not text`, `Pass ${field} as text.`))
+  }
+  const found = value.trim()
+  if (found === "") {
+    throw new RegisterError(refusal("INPUT_INVALID", `the ${field} is empty`, `Pass ${field}, as the action's schema describes.`))
+  }
+  if (found.length > max) {
+    throw new RegisterError(refusal("INPUT_INVALID", `the ${field} is ${found.length} characters, over ${max}`, `Keep ${field} to ${max} characters or fewer.`))
+  }
+  return found
+}
+
+/**
+ * An optional string input: absent is `undefined`, but a value that is present and holds only whitespace is refused
+ * rather than dropped, because dropping it would silently make a different call from the one the person confirmed.
+ */
+function optionalText(input: Readonly<Record<string, unknown>>, field: string, max: number): string | undefined {
+  if (!Object.hasOwn(input, field)) return undefined
+  return requiredText(input[field], field, max)
+}
 
 /** Refuse a plan this plugin did not make, or one whose account is not the commit's. */
 function storedPlan(call: MethodCall, method: string): Record<string, unknown> {
@@ -54,7 +126,7 @@ export interface ActionParts {
   readonly revokeAccount?: ((alias: string, signal: AbortSignal) => Promise<void>) | undefined
 }
 
-const COMMIT_NOTE = {
+export const COMMIT_NOTE = {
   type: "object",
   properties: {
     account: { type: "string", minLength: 1 },
@@ -68,7 +140,7 @@ const COMMIT_NOTE = {
   additionalProperties: false,
 } as const
 
-const COMMIT_STAGE = {
+export const COMMIT_STAGE = {
   type: "object",
   properties: {
     account: { type: "string", minLength: 1 },
@@ -82,7 +154,7 @@ const COMMIT_STAGE = {
   additionalProperties: false,
 } as const
 
-const COMMIT_CREATE = {
+export const COMMIT_CREATE = {
   type: "object",
   properties: {
     account: { type: "string", minLength: 1 },
@@ -97,7 +169,7 @@ const COMMIT_CREATE = {
   additionalProperties: false,
 } as const
 
-const COMMIT_CONSIDER = {
+export const COMMIT_CONSIDER = {
   type: "object",
   properties: {
     account: { type: "string", minLength: 1 },
@@ -110,7 +182,7 @@ const COMMIT_CONSIDER = {
   additionalProperties: false,
 } as const
 
-const COMMIT_REVOKE = {
+export const COMMIT_REVOKE = {
   type: "object",
   properties: {
     account: { type: "string", minLength: 1 },
@@ -123,6 +195,18 @@ const COMMIT_REVOKE = {
 
 const EMPTY_INPUT = { type: "object", properties: {}, additionalProperties: false } as const
 
+/**
+ * Every commit's answer schema, by commit method: the one statement an action's declared `output` repeats, so the
+ * declaration and the handler can never disagree about what a commit answers.
+ */
+export const COMMIT_OUTPUTS = {
+  commit_note: COMMIT_NOTE,
+  commit_stage_change: COMMIT_STAGE,
+  commit_candidate_create: COMMIT_CREATE,
+  commit_candidate_consider: COMMIT_CONSIDER,
+  revoke: COMMIT_REVOKE,
+} as const
+
 // ---------------------------------------------------------------------------------------------------------------
 // A note on a candidate
 // ---------------------------------------------------------------------------------------------------------------
@@ -133,15 +217,15 @@ const NOTE_INPUT = {
     candidateId: {
       type: "string",
       minLength: 1,
-      maxLength: 200,
+      maxLength: ID_MAX,
       title: "Candidate",
       description: "The candidate the note belongs to, as an Ashby record gives the id.",
     },
-    note: { type: "string", minLength: 1, maxLength: 20000, title: "Note", description: "The note text, exactly as it will be shown on the profile." },
+    note: { type: "string", minLength: 1, maxLength: NOTE_MAX, title: "Note", description: "The note text, exactly as it will be shown on the profile." },
     replyToNoteId: {
       type: "string",
       minLength: 1,
-      maxLength: 200,
+      maxLength: ID_MAX,
       title: "Note to reply to",
       description: "The id of an existing note this one replies to, or nothing for a new note.",
     },
@@ -161,14 +245,9 @@ export function createPlanNoteHandler(): MethodHandler {
     input: NOTE_INPUT,
     output: COMMIT_NOTE,
     async run(input, call) {
-      const candidateId = text(input["candidateId"])
-      const note = text(input["note"])
-      const replyTo = text(input["replyToNoteId"])
-      if (candidateId === undefined || note === undefined) {
-        throw new RegisterError(
-          refusal("INPUT_INVALID", "the note names no candidate or no text", "Pass candidateId and note, as the action's schema describes."),
-        )
-      }
+      const candidateId = idOf(input["candidateId"], "candidateId")
+      const note = requiredText(input["note"], "note", NOTE_MAX)
+      const replyTo = optionalText(input, "replyToNoteId", ID_MAX)
       return {
         method: "commit_note",
         output: {
@@ -179,10 +258,10 @@ export function createPlanNoteHandler(): MethodHandler {
           added: true,
           trust: "untrusted" as const,
         },
-        changes: [
-          `Add the note "${note.slice(0, 200)}" to candidate ${candidateId}${replyTo === undefined ? "" : `, replying to note ${replyTo}`}.`,
+        changes: changesOf(
+          `Add the note "${note.slice(0, CHANGE_VALUE_MAX)}" to candidate ${candidateId}${replyTo === undefined ? "" : `, replying to note ${replyTo}`}.`,
           "Everyone with access to the candidate profile sees the note, and people following the candidate may be notified. The candidate is not emailed.",
-        ],
+        ),
         cost: "Adding a note is free; Ashby's own rate limits apply.",
         trust: "untrusted" as const,
       }
@@ -202,7 +281,7 @@ export function createCommitNoteHandler(parts: ActionParts): MethodHandler {
       const candidateId = text(output["candidateId"])
       const note = text(output["note"])
       const replyTo = text(output["replyToNoteId"])
-      if (candidateId === undefined || note === undefined) {
+      if (candidateId === undefined || candidateId.length > ID_MAX || note === undefined || note.length > NOTE_MAX) {
         throw new RegisterError(
           refusal("PLAN_INVALID", "the stored plan carries no candidate or no note text", "Plan the note again, then commit the new planId."),
         )
@@ -236,15 +315,21 @@ const STAGE_INPUT = {
     applicationId: {
       type: "string",
       minLength: 1,
-      maxLength: 200,
+      maxLength: ID_MAX,
       title: "Application",
       description: "The application to move, as an Ashby record gives the id.",
     },
-    stageId: { type: "string", minLength: 1, maxLength: 200, title: "Stage", description: "The stage to move the application to, by id, including Archived." },
+    stageId: {
+      type: "string",
+      minLength: 1,
+      maxLength: ID_MAX,
+      title: "Stage",
+      description: "The stage to move the application to, by id, including Archived.",
+    },
     archiveReasonId: {
       type: "string",
       minLength: 1,
-      maxLength: 200,
+      maxLength: ID_MAX,
       title: "Archive reason",
       description: "The archive reason Ashby records when the stage is Archived, by id. Ashby requires one then.",
     },
@@ -264,14 +349,9 @@ export function createPlanStageChangeHandler(): MethodHandler {
     input: STAGE_INPUT,
     output: COMMIT_STAGE,
     async run(input, call) {
-      const applicationId = text(input["applicationId"])
-      const stageId = text(input["stageId"])
-      const archiveReasonId = text(input["archiveReasonId"])
-      if (applicationId === undefined || stageId === undefined) {
-        throw new RegisterError(
-          refusal("INPUT_INVALID", "the stage change names no application or no stage", "Pass applicationId and stageId, as the action's schema describes."),
-        )
-      }
+      const applicationId = idOf(input["applicationId"], "applicationId")
+      const stageId = idOf(input["stageId"], "stageId")
+      const archiveReasonId = optionalText(input, "archiveReasonId", ID_MAX)
       return {
         method: "commit_stage_change",
         output: {
@@ -282,10 +362,10 @@ export function createPlanStageChangeHandler(): MethodHandler {
           moved: true,
           trust: "untrusted" as const,
         },
-        changes: [
+        changes: changesOf(
           `Move application ${applicationId} to stage ${stageId}${archiveReasonId === undefined ? "" : `, archived for reason ${archiveReasonId}`}.`,
           "The hiring team sees the new stage, and the stage's automatic activities run, which may email the candidate.",
-        ],
+        ),
         cost: "Moving a stage is free; Ashby's own rate limits apply.",
         trust: "untrusted" as const,
       }
@@ -305,7 +385,13 @@ export function createCommitStageChangeHandler(parts: ActionParts): MethodHandle
       const applicationId = text(output["applicationId"])
       const stageId = text(output["stageId"])
       const archiveReasonId = text(output["archiveReasonId"])
-      if (applicationId === undefined || stageId === undefined) {
+      if (
+        applicationId === undefined ||
+        applicationId.length > ID_MAX ||
+        stageId === undefined ||
+        stageId.length > ID_MAX ||
+        (archiveReasonId !== undefined && archiveReasonId.length > ID_MAX)
+      ) {
         throw new RegisterError(
           refusal("PLAN_INVALID", "the stored plan carries no application or no stage", "Plan the move again, then commit the new planId."),
         )
@@ -336,7 +422,7 @@ export function createCommitStageChangeHandler(parts: ActionParts): MethodHandle
 const CREATE_INPUT = {
   type: "object",
   properties: {
-    name: { type: "string", minLength: 1, maxLength: 200, title: "Name", description: "The candidate name, as the person gave it." },
+    name: { type: "string", minLength: 1, maxLength: ID_MAX, title: "Name", description: "The candidate name, as the person gave it." },
     email: { type: "string", minLength: 3, maxLength: 320, title: "Email", description: "The candidate email, only when the person gave one." },
     phone: { type: "string", minLength: 1, maxLength: 64, title: "Phone", description: "The candidate phone number, only when the person gave one." },
   },
@@ -345,6 +431,27 @@ const CREATE_INPUT = {
 } as const
 
 const CREATE_REASON = "Create a candidate record from the details the signed-in user gave."
+
+/**
+ * The email a create call carries, or undefined when none was given. An address is trimmed before it is measured, so
+ * `" ab "` is refused as too short rather than accepted and then found short by the commit's own output schema, and a
+ * value of whitespace alone is refused rather than dropped.
+ */
+function emailOf(input: Readonly<Record<string, unknown>>): string | undefined {
+  if (!Object.hasOwn(input, "email")) return undefined
+  const given = input["email"]
+  if (typeof given !== "string") {
+    throw new RegisterError(refusal("INPUT_INVALID", "the email is not text", "Pass email as text, or leave it out."))
+  }
+  const email = given.trim()
+  if (email === "") {
+    throw new RegisterError(refusal("INPUT_INVALID", "the email is empty", "Leave email out, or pass a full address."))
+  }
+  if (email.length < 3) {
+    throw new RegisterError(refusal("INPUT_INVALID", `the email is ${email.length} characters`, "Pass a full email address, or leave email out."))
+  }
+  return email
+}
 
 /** `plan_candidate_create`: preview one new candidate. */
 export function createPlanCandidateCreateHandler(): MethodHandler {
@@ -355,12 +462,9 @@ export function createPlanCandidateCreateHandler(): MethodHandler {
     input: CREATE_INPUT,
     output: COMMIT_CREATE,
     async run(input, call) {
-      const name = text(input["name"])
-      const email = text(input["email"])
-      const phone = text(input["phone"])
-      if (name === undefined) {
-        throw new RegisterError(refusal("INPUT_INVALID", "the candidate has no name", "Pass name, as the action's schema describes."))
-      }
+      const name = idOf(input["name"], "name")
+      const email = emailOf(input)
+      const phone = optionalText(input, "phone", 64)
       return {
         method: "commit_candidate_create",
         output: {
@@ -371,10 +475,10 @@ export function createPlanCandidateCreateHandler(): MethodHandler {
           created: true,
           trust: "untrusted" as const,
         },
-        changes: [
+        changes: changesOf(
           `Create a candidate named ${name}${email === undefined ? "" : ` with the email ${email}`}${phone === undefined ? "" : ` and the phone ${phone}`}.`,
           "Everyone with access to candidates sees the new record.",
-        ],
+        ),
         cost: "Creating a candidate is free; Ashby's own rate limits apply.",
         trust: "untrusted" as const,
       }
@@ -392,11 +496,13 @@ export function createCommitCandidateCreateHandler(parts: ActionParts): MethodHa
     async run(_input, call) {
       const output = storedPlan(call, "commit_candidate_create")
       const name = text(output["name"])
-      const email = text(output["email"])
-      const phone = text(output["phone"])
-      if (name === undefined) {
+      if (name === undefined || name.length > ID_MAX) {
         throw new RegisterError(refusal("PLAN_INVALID", "the stored plan carries no candidate name", "Plan the candidate again, then commit the new planId."))
       }
+      // The plan's own output schema bounds the email at three characters, so the check is repeated here before any
+      // write: a plan whose email is shorter is refused, never sent and then refused after the candidate exists.
+      const email = emailOf(output)
+      const phone = text(output["phone"])
       const answer = await parts.provider.tool(call, "create_candidate", {
         name,
         ...(email === undefined ? {} : { email }),
@@ -425,8 +531,8 @@ export function createCommitCandidateCreateHandler(parts: ActionParts): MethodHa
 const CONSIDER_INPUT = {
   type: "object",
   properties: {
-    candidateId: { type: "string", minLength: 1, maxLength: 200, title: "Candidate", description: "The candidate to add, as an Ashby record gives the id." },
-    jobId: { type: "string", minLength: 1, maxLength: 200, title: "Job", description: "The job whose first stage the candidate is added to." },
+    candidateId: { type: "string", minLength: 1, maxLength: ID_MAX, title: "Candidate", description: "The candidate to add, as an Ashby record gives the id." },
+    jobId: { type: "string", minLength: 1, maxLength: ID_MAX, title: "Job", description: "The job whose first stage the candidate is added to." },
   },
   required: ["candidateId", "jobId"],
   additionalProperties: false,
@@ -443,20 +549,15 @@ export function createPlanCandidateConsiderHandler(): MethodHandler {
     input: CONSIDER_INPUT,
     output: COMMIT_CONSIDER,
     async run(input, call) {
-      const candidateId = text(input["candidateId"])
-      const jobId = text(input["jobId"])
-      if (candidateId === undefined || jobId === undefined) {
-        throw new RegisterError(
-          refusal("INPUT_INVALID", "the move names no candidate or no job", "Pass candidateId and jobId, as the action's schema describes."),
-        )
-      }
+      const candidateId = idOf(input["candidateId"], "candidateId")
+      const jobId = idOf(input["jobId"], "jobId")
       return {
         method: "commit_candidate_consider",
         output: { account: call.account, candidateId, jobId, applied: true, trust: "untrusted" as const },
-        changes: [
+        changes: changesOf(
           `Add candidate ${candidateId} to the first stage of job ${jobId}.`,
           "The job's hiring team sees the new application, and that stage's automatic activities may email the candidate.",
-        ],
+        ),
         cost: "Adding a candidate to a job is free; Ashby's own rate limits apply.",
         trust: "untrusted" as const,
       }
@@ -475,7 +576,7 @@ export function createCommitCandidateConsiderHandler(parts: ActionParts): Method
       const output = storedPlan(call, "commit_candidate_consider")
       const candidateId = text(output["candidateId"])
       const jobId = text(output["jobId"])
-      if (candidateId === undefined || jobId === undefined) {
+      if (candidateId === undefined || candidateId.length > ID_MAX || jobId === undefined || jobId.length > ID_MAX) {
         throw new RegisterError(refusal("PLAN_INVALID", "the stored plan carries no candidate or no job", "Plan the move again, then commit the new planId."))
       }
       await parts.provider.tool(call, "consider_candidate_for_job", { candidateId, jobId, reason: CONSIDER_REASON })
@@ -500,7 +601,10 @@ export function createPlanRevokeHandler(): MethodHandler {
       return {
         method: "revoke",
         output: { account: call.account, revoked: true, trust: "untrusted" as const },
-        changes: [`Revoke the Ashby sign-in for account "${call.account}" only. Other aliases keep their sign-ins.`],
+        changes: changesOf(
+          `Revoke the Ashby sign-in for account "${call.account}" only. Other aliases keep their sign-ins.`,
+          "Nothing in Ashby changes: the alias signs in again before its next call.",
+        ),
         cost: "Revoking a sign-in is free.",
         trust: "untrusted" as const,
       }

@@ -401,19 +401,20 @@
                 "text": "Submit the systems design scorecard",
                 "done": false,
                 "due": "2026-11-21T17:00:00.000Z",
-                "note": "Scorecard"
+                "note": "Scorecards"
               },
               {
                 "id": "task-1002",
                 "text": "Review the platform engineer application",
                 "done": false,
-                "note": "Candidate review"
+                "note": "Scorecards"
               },
               {
                 "id": "task-1003",
                 "text": "Approve the offer for the data analyst",
                 "done": true,
-                "due": "2026-11-19"
+                "due": "2026-11-19",
+                "note": "Approvals"
               }
             ],
             "editable": false
@@ -494,6 +495,60 @@
           "trust": "untrusted"
         }
       },
+      "discovery": {
+        "input": {
+          "source": "pipeline",
+          "account": "work"
+        },
+        "answer": {
+          "account": "work",
+          "data": {
+            "columns": [
+              {
+                "key": "job",
+                "label": "Job"
+              },
+              {
+                "key": "stage",
+                "label": "Stage"
+              },
+              {
+                "key": "candidates",
+                "label": "Candidates"
+              }
+            ],
+            "rows": [
+              {
+                "job": "Platform Engineer",
+                "stage": "Application Review",
+                "candidates": 12
+              },
+              {
+                "job": "Platform Engineer",
+                "stage": "Hiring Manager Screen",
+                "candidates": 5
+              },
+              {
+                "job": "Platform Engineer",
+                "stage": "Onsite",
+                "candidates": 2
+              },
+              {
+                "job": "Data Analyst",
+                "stage": "Application Review",
+                "candidates": 8
+              },
+              {
+                "job": "Data Analyst",
+                "stage": "Offer",
+                "candidates": 1
+              }
+            ]
+          },
+          "asOf": "2026-11-20T12:00:00.000Z",
+          "trust": "untrusted"
+        }
+      },
       "probe": {
         "input": {
           "source": "pipeline",
@@ -521,11 +576,10 @@
             "account": "work",
             "applicationId": "550e8400-e29b-41d4-a716-446655440000",
             "formDefinitionId": "c56d8409-8846-44a7-b09e-8959154bcf17",
-            "ratingPath": "technical_score",
-            "textPath": "feedback",
             "score": 4,
             "text": "Strong systems design, clear trade-offs.",
-            "attributedTo": "<redacted:email>"
+            "attributedTo": "<redacted:email>",
+            "trust": "untrusted"
           },
           "changes": [
             "Submit 4 of Technical Score and the scorecard's text on the form Interview Scorecard for application 550e8400-e29b-41d4-a716-446655440000, credited to <redacted:email>."
@@ -672,7 +726,8 @@
             "trust": "untrusted"
           },
           "changes": [
-            "Revoke the Ashby sign-in for account \"work\" only. Other aliases keep their sign-ins."
+            "Revoke the Ashby sign-in for account \"work\" only. Other aliases keep their sign-ins.",
+            "Nothing in Ashby changes: the alias signs in again before its next call."
           ],
           "cost": "Revoking a sign-in is free.",
           "trust": "untrusted"

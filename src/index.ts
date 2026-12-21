@@ -16,6 +16,7 @@ import { createHandlers } from "./handlers/index.ts"
 import { manifest, version } from "./manifest.ts"
 import { createApiClient } from "./provider/api.ts"
 import { createProvider, serverConfig } from "./provider/index.ts"
+import { revokeAlias } from "./revoke.ts"
 import { readSkills, registerSkills } from "./skills.ts"
 import { createWorkspace, type SignInEmail } from "./workspace.ts"
 
@@ -40,25 +41,9 @@ function signInEmail(context: Pick<Plugin.Context, "mcp" | "integration">): Sign
  * Mark one alias's Ashby connection as needing a sign-in again, and leave every other alias alone.
  *
  * Ashby's MCP credential is OpenCode's own, keyed by server name, so the plugin cannot delete it: it reports the
- * connection's problem through the host, which the person clears by signing in again. A server the host does not list,
- * or one with no active connection, is already revoked as far as this plugin is concerned, so nothing is reported.
+ * connection's problem through the host, which the person clears by signing in again. `revoke.ts` holds the one
+ * implementation, so the harness wires exactly what this file wires.
  */
-async function revokeAlias(context: Pick<Plugin.Context, "mcp" | "integration">, account: string): Promise<void> {
-  const name = serverName(account)
-  const server = (await context.mcp.list()).data.find((entry) => entry.name === name)
-  const integrationID = server?.integrationID
-  if (integrationID === undefined) return
-  const connection = await context.integration.connection.active(integrationID).catch(() => undefined)
-  if (connection === undefined) return
-  await context.integration.connection
-    .status({
-      integrationID,
-      connection,
-      status: { status: "needs_auth", message: `The Ashby sign-in for ${account} was revoked. Sign in again to use this account.` },
-    })
-    .catch(() => undefined)
-}
-
 export default Plugin.define({
   id: manifest.plugin.name,
   async setup(ctx) {

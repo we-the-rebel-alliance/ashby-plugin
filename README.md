@@ -145,7 +145,7 @@ The declaration below is generated from the manifest.
 | `plan_scorecard` | read | optional | `feedbackFormDefinition.info`, `user.search` |
 | `submit_scorecard` | write | none | `applicationFeedback.submit` |
 | `tasks_list` | read | optional | `get_pending_tasks` |
-| `pipeline_read` | read | optional | `get_job_pipeline` |
+| `pipeline_read` | read | optional | `get_job_pipeline`, `filter_records` |
 | `plan_note` | read | optional | `add_note_to_candidate` |
 | `commit_note` | write | none | `add_note_to_candidate` |
 | `plan_stage_change` | read | optional | `change_application_stage` |
@@ -155,7 +155,7 @@ The declaration below is generated from the manifest.
 | `plan_candidate_consider` | read | optional | `consider_candidate_for_job` |
 | `commit_candidate_consider` | send | none | `consider_candidate_for_job` |
 | `plan_revoke` | read | optional | none |
-| `revoke` | write | optional | none |
+| `revoke` | write | none | none |
 | `mcp:add_note_to_candidate` | write | none | `add_note_to_candidate` |
 | `mcp:change_application_stage` | send | none | `change_application_stage` |
 | `mcp:consider_candidate_for_job` | send | none | `consider_candidate_for_job` |

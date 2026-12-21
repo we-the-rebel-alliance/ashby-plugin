@@ -250,7 +250,8 @@
         "class": "read",
         "accounts": "optional",
         "operations": [
-          "get_job_pipeline"
+          "get_job_pipeline",
+          "filter_records"
         ]
       },
       "plan_note": {
@@ -324,7 +325,7 @@
       },
       "revoke": {
         "class": "write",
-        "accounts": "optional",
+        "accounts": "none",
         "commits": "plan_revoke",
         "effect": "ask"
       },
@@ -544,13 +545,27 @@
           "label": "Pipeline"
         },
         "operations": [
-          "get_job_pipeline"
+          "get_job_pipeline",
+          "filter_records"
         ],
         "private": true,
         "cost": {
           "class": "free"
         },
-        "maxBytes": 65536
+        "maxBytes": 65536,
+        "params": {
+          "jobIds": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 10,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "describe": "The Ashby job ids to count, at most ten. Leave it out and the source finds up to ten active jobs itself."
+          }
+        }
       }
     ],
     "actions": [
@@ -663,7 +678,6 @@
             "account",
             "applicationId",
             "formDefinitionId",
-            "submittedFormInstanceId",
             "score",
             "attributedTo",
             "trust"
@@ -1057,11 +1071,19 @@
             "revoked": {
               "type": "boolean",
               "title": "Revoked"
+            },
+            "trust": {
+              "type": "string",
+              "enum": [
+                "untrusted"
+              ],
+              "title": "Trust"
             }
           },
           "required": [
             "account",
-            "revoked"
+            "revoked",
+            "trust"
           ],
           "additionalProperties": false
         }

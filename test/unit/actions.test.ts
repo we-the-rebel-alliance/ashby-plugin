@@ -3,18 +3,24 @@
  *
  * The snapshots are read through the plugin's real handlers over the fake MCP transport, and each answer is checked
  * against the contract's own output schema. Each typed write is planned and then committed, and the commit is checked to
- * have run exactly the one Ashby tool its action declares. The last block proves the plan a commit must read: a plan of
- * another method, another account, or a tampered value is `PLAN_INVALID`.
+ * have run exactly the one Ashby tool its action declares.
+ *
+ * The last blocks prove what the register itself guarantees: every `changes` line is at most 500 characters even for a
+ * maximum-length input (a plan answer the contract's own `validatePlanAnswer` accepts), a plan of another method or
+ * another account is `PLAN_INVALID`, a whitespace-only optional value is refused rather than dropped, and a revoke marks
+ * only its own alias.
  */
-
 import { checkOutput } from "@we-the-rebel-alliance/plugin-contract/outputs"
 import { describe, expect, test } from "vitest"
+import { CHANGE_MAX } from "../../src/handlers/actions.ts"
 import { type CallAnswer, type HarnessAccount, startHarness } from "../support/harness.ts"
 
 const NOW = Date.parse("2026-11-20T12:00:00.000Z")
 const CANDIDATE = "0f2a7c1e-8d4b-4a6f-9c3e-5b1d7e9f2a40"
 const JOB = "9c4b2e6d-1f3a-4b8c-9d2e-6a7f8b9c0d1e"
 const APPLICATION = "550e8400-e29b-41d4-a716-446655440000"
+const FORM = "c56d8409-8846-44a7-b09e-8959154bcf17"
+const PERSON = "123e4567-e89b-12d3-a456-426614174000"
 
 const page = (answer: CallAnswer): Record<string, unknown> => {
   if (!answer.ok) throw new Error(`expected an answer, got ${answer.code}: ${answer.message}`)
@@ -25,27 +31,31 @@ const refusal = (answer: CallAnswer): { code: string; message: string } => {
   return { code: answer.code, message: answer.message }
 }
 
+/** The tasks answer in the grouped-by-category form Ashby records. */
 const TASKS = {
   data: {
-    tasks: [
-      { id: "task-1", title: "Write the scorecard", dueDate: "2026-11-21T17:00:00.000Z", kind: "Scorecard" },
-      { id: "task-2", title: "Review the application", completed: false },
+    groups: [
+      { category: "Scorecards", tasks: [{ taskId: "task-1", title: "Write the scorecard", dueDate: "2026-11-21T17:00:00.000Z" }] },
+      { category: "Reviews", tasks: [{ taskId: "task-2", title: "Review the application", completed: false }] },
     ],
   },
 }
+/** The pipeline answer in the grouped-by-interview-plan form Ashby records. */
 const PIPELINE = {
-  jobs: [
+  interviewPlans: [
     {
-      jobTitle: "Platform Engineer",
+      interviewPlanName: "Platform Engineer plan",
       stages: [
-        { stage: "Onsite", count: 2 },
-        { stage: "Offer", count: 1 },
+        { stageId: "stage-review", stageName: "Application Review" },
+        { stageId: "stage-onsite", stageName: "Onsite" },
       ],
+      jobs: [{ jobId: "job-platform", jobTitle: "Platform Engineer", stageCounts: { "stage-review": 12, "stage-onsite": 2 } }],
     },
   ],
 }
+const JOBS = { results: [{ id: "job-platform" }] }
 
-const TOOLS = { get_pending_tasks: TASKS, get_job_pipeline: PIPELINE }
+const TOOLS = { get_pending_tasks: TASKS, get_job_pipeline: PIPELINE, filter_records: JOBS }
 
 const harness = (account: HarnessAccount = {}, answerAsks = false) =>
   startHarness({ accounts: { work: { interviews: [], tools: TOOLS, ...account } }, now: NOW, answerAsks })
@@ -58,20 +68,30 @@ describe("the tasks snapshot", () => {
       expect(answer["account"]).toBe("work")
       expect(answer["asOf"]).toBe(new Date(NOW).toISOString())
       expect(answer["trust"]).toBe("untrusted")
-      const checked = checkOutput("list", answer["data"])
-      expect(checked.ok).toBe(true)
+      expect(checkOutput("list", answer["data"]).ok).toBe(true)
       expect(answer["data"]).toEqual({
         items: [
-          { id: "task-1", text: "Write the scorecard", due: "2026-11-21T17:00:00.000Z", note: "Scorecard" },
-          { id: "task-2", text: "Review the application", done: false },
+          { id: "task-1", text: "Write the scorecard", due: "2026-11-21T17:00:00.000Z", note: "Scorecards" },
+          { id: "task-2", text: "Review the application", done: false, note: "Reviews" },
         ],
         editable: false,
       })
       // One call, one tool, and no other read.
       expect(run.callsOf("work").map((call) => call.tool)).toEqual(["get_pending_tasks"])
-      expect(run.callsOf("work")[0]?.input).toEqual({ reason: expect.any(String) })
+      expect(run.callsOf("work")[0]?.input).toEqual({ reason: "Read what the signed-in user owes in Ashby, for their own record." })
     } finally {
       await run.dispose()
+    }
+  })
+
+  test("reads a flat task list, and derives an id for a task Ashby gives none for", async () => {
+    const flat = await harness({ tools: { get_pending_tasks: { data: { tasks: [{ taskId: "task-9", title: "A flat task" }, { title: "No id" }] } } } })
+    try {
+      const data = page(await flat.callTool("tasks_list", {}))["data"] as { items: { id: string; text: string }[] }
+      expect(data.items[0]).toEqual({ id: "task-9", text: "A flat task" })
+      expect(data.items[1]?.id).toMatch(/^ashby-task:[0-9a-f]{16}$/)
+    } finally {
+      await flat.dispose()
     }
   })
 
@@ -84,7 +104,7 @@ describe("the tasks snapshot", () => {
     } finally {
       await wrong.dispose()
     }
-    const broken = await harness({ tools: { get_pending_tasks: { data: { tasks: [{ id: "task-1" }] } } } })
+    const broken = await harness({ tools: { get_pending_tasks: { groups: [{ tasks: [{ taskId: "task-1" }] }] } } })
     try {
       const answer = refusal(await broken.callTool("tasks_list", {}))
       expect(answer.code).toBe("UNAVAILABLE")
@@ -100,10 +120,56 @@ describe("the tasks snapshot", () => {
     }
   })
 
-  test("answers an empty list when Ashby says there are no tasks", async () => {
-    const run = await harness({ tools: { get_pending_tasks: { data: { tasks: [] } } } })
+  test("answers an empty list when Ashby says there are no tasks, and refuses an id over 128 characters", async () => {
+    const run = await harness({ tools: { get_pending_tasks: { tasks: [] } } })
     try {
       expect(page(await run.callTool("tasks_list", {}))["data"]).toEqual({ items: [], editable: false })
+    } finally {
+      await run.dispose()
+    }
+    const long = `task-${"a".repeat(200)}`
+    const over = await harness({ tools: { get_pending_tasks: { tasks: [{ taskId: long, title: "Too long" }] } } })
+    try {
+      expect(refusal(await over.callTool("tasks_list", {})).code).toBe("UNAVAILABLE")
+    } finally {
+      await over.dispose()
+    }
+  })
+
+  test("carries only a real ISO due date with a colon in its offset, and never a date that does not exist", async () => {
+    const items = [
+      { taskId: "t-good-z", title: "Zoned", dueDate: "2026-11-21T17:00:00.000Z" },
+      { taskId: "t-good-offset", title: "Offset", dueDate: "2026-11-21T17:00:00+02:00" },
+      { taskId: "t-nocolon", title: "Offset without a colon", dueDate: "2026-11-21T17:00:00+0200" },
+      { taskId: "t-feb30", title: "Impossible day", dueDate: "2026-02-30" },
+      { taskId: "t-day", title: "Plain date", dueDate: "2026-11-19" },
+    ]
+    const run = await harness({ tools: { get_pending_tasks: { tasks: items } } })
+    try {
+      const data = page(await run.callTool("tasks_list", {}))["data"] as { items: { id: string; due?: string }[] }
+      const dues = Object.fromEntries(data.items.map((item) => [item.id, item.due]))
+      expect(dues).toEqual({
+        "t-good-z": "2026-11-21T17:00:00.000Z",
+        "t-good-offset": "2026-11-21T17:00:00+02:00",
+        "t-day": "2026-11-19",
+      })
+    } finally {
+      await run.dispose()
+    }
+  })
+
+  test("refuses an answer over the source's maxBytes rather than shortening it", async () => {
+    // The reader keeps at most fifty tasks, so a bound trip is proved on a pipeline of many wide rows, where a full
+    // table can exceed the bound while still being a table the reader understands.
+    const stages = Array.from({ length: 30 }, (_, index) => ({ stageId: `stage-${index}`, stageName: `Stage ${index} ${"s".repeat(120)}` }))
+    const counts = Object.fromEntries(stages.map((stage) => [stage.stageId, 1]))
+    const jobs = Array.from({ length: 10 }, (_, index) => ({ jobId: `job-${index}`, jobTitle: `Job ${index} ${"j".repeat(170)}`, stageCounts: counts }))
+    const wide = { interviewPlans: [{ stages, jobs }] }
+    const run = await harness({ tools: { filter_records: JOBS, get_job_pipeline: wide } })
+    try {
+      const answer = refusal(await run.callTool("pipeline_read", { jobIds: ["job-0"] }))
+      expect(answer.code).toBe("TOO_LARGE")
+      expect(answer.message).toContain("65536")
     } finally {
       await run.dispose()
     }
@@ -111,7 +177,7 @@ describe("the tasks snapshot", () => {
 })
 
 describe("the pipeline snapshot", () => {
-  test("answers the table output through get_job_pipeline, and passes the contract's own check", async () => {
+  test("answers the table output, discovering the active jobs through filter_records", async () => {
     const run = await harness()
     try {
       const answer = page(await run.callTool("pipeline_read", { account: "work" }))
@@ -122,29 +188,87 @@ describe("the pipeline snapshot", () => {
           { key: "candidates", label: "Candidates" },
         ],
         rows: [
+          { job: "Platform Engineer", stage: "Application Review", candidates: 12 },
           { job: "Platform Engineer", stage: "Onsite", candidates: 2 },
-          { job: "Platform Engineer", stage: "Offer", candidates: 1 },
         ],
       })
       expect(checkOutput("table", answer["data"]).ok).toBe(true)
-      expect(run.callsOf("work").map((call) => call.tool)).toEqual(["get_job_pipeline"])
+      const calls = run.callsOf("work")
+      expect(calls.map((call) => call.tool)).toEqual(["filter_records", "get_job_pipeline"])
+      expect(calls[0]?.input["objectType"]).toBe("job")
+      expect(calls[0]?.input["resultMode"]).toBe("ids")
+      expect(calls[1]?.input).toEqual({ jobIds: ["job-platform"], reason: "Read the active job pipeline counts in Ashby." })
     } finally {
       await run.dispose()
     }
   })
 
-  test("refuses another source, and refuses a stage without a name or a count", async () => {
+  test("counts the jobs a call names without discovering any", async () => {
+    const run = await harness()
+    try {
+      page(await run.callTool("pipeline_read", { account: "work", jobIds: ["job-a", "job-b"] }))
+      expect(run.callsOf("work").map((call) => call.tool)).toEqual(["get_job_pipeline"])
+      expect(run.callsOf("work")[0]?.input["jobIds"]).toEqual(["job-a", "job-b"])
+    } finally {
+      await run.dispose()
+    }
+  })
+
+  test("counts every plan's jobs, and reads a flat row list", async () => {
+    const two = {
+      interviewPlans: [
+        PIPELINE.interviewPlans[0],
+        {
+          interviewPlanName: "Data plan",
+          stages: [{ stageId: "stage-offer", stageName: "Offer" }],
+          jobs: [{ jobId: "job-data", jobTitle: "Data Analyst", stageCounts: { "stage-offer": 1 } }],
+        },
+      ],
+    }
+    const run = await harness({ tools: { ...TOOLS, get_job_pipeline: two } })
+    try {
+      // Only the jobs a call names are counted: the discovery gives `job-platform`, and the fake ignores that, so the
+      // reader still returns every group it was given.
+      const rows = (page(await run.callTool("pipeline_read", { jobIds: ["job-platform", "job-data"] }))["data"] as { rows: unknown[] }).rows
+      expect(rows).toHaveLength(3)
+    } finally {
+      await run.dispose()
+    }
+    const flat = await harness({ tools: { ...TOOLS, get_job_pipeline: { rows: [{ job: "Platform Engineer", stage: "Onsite", count: 3 }] } } })
+    try {
+      const data = page(await flat.callTool("pipeline_read", { jobIds: ["job-platform"] }))["data"] as { rows: { candidates: number }[] }
+      expect(data.rows).toEqual([{ job: "Platform Engineer", stage: "Onsite", candidates: 3 }])
+    } finally {
+      await flat.dispose()
+    }
+  })
+
+  test("refuses another source, an empty or oversized jobIds, and a stage without a name or a count", async () => {
     const wrong = await harness()
     try {
       expect(refusal(await wrong.callTool("pipeline_read", { source: "tasks" })).code).toBe("SOURCE_UNKNOWN")
+      expect(refusal(await wrong.callTool("pipeline_read", { jobIds: [] })).code).toBe("INPUT_INVALID")
+      expect(refusal(await wrong.callTool("pipeline_read", { jobIds: Array.from({ length: 11 }, (_, index) => `job-${index}`) })).code).toBe("INPUT_INVALID")
+      expect(refusal(await wrong.callTool("pipeline_read", { jobIds: ["  "] })).code).toBe("INPUT_INVALID")
     } finally {
       await wrong.dispose()
     }
-    const broken = await harness({ tools: { get_job_pipeline: { jobs: [{ jobTitle: "Platform Engineer", stages: [{ stage: "Onsite" }] }] } } })
+    const broken = await harness({ tools: { ...TOOLS, get_job_pipeline: { interviewPlans: [{ stages: [{ stageId: "s" }], jobs: [] }] } } })
     try {
       expect(refusal(await broken.callTool("pipeline_read", {})).code).toBe("UNAVAILABLE")
     } finally {
       await broken.dispose()
+    }
+  })
+
+  test("refuses when no active job is found, rather than counting nothing", async () => {
+    const run = await harness({ tools: { filter_records: { results: [] }, get_job_pipeline: PIPELINE } })
+    try {
+      const answer = refusal(await run.callTool("pipeline_read", {}))
+      expect(answer.code).toBe("UNAVAILABLE")
+      expect(run.callsOf("work").map((call) => call.tool)).toEqual(["filter_records"])
+    } finally {
+      await run.dispose()
     }
   })
 })
@@ -166,7 +290,6 @@ describe("the typed writes", () => {
       expect(planned["changes"]).toHaveLength(2)
       expect(planned["trust"]).toBe("untrusted")
       expect(committed).toEqual({ account: "work", candidateId: CANDIDATE, note: "Strong systems background.", added: true, trust: "untrusted" })
-      // The preview wrote nothing, and the commit ran the one tool its action declares.
       expect(run.callsOf("work").map((call) => call.tool)).toEqual(["add_note_to_candidate"])
       expect(run.callsOf("work")[0]?.input).toEqual({ candidateId: CANDIDATE, noteText: "Strong systems background.", reason: expect.any(String) })
     } finally {
@@ -242,6 +365,8 @@ describe("the typed writes", () => {
       const answer = refusal(await declined.callTool("revoke", { planId: planned["planId"] }))
       expect(answer.code).toBe("PERMISSION_DENIED")
       expect(declined.callsOf("work")).toEqual([])
+      // The alias stays signed in when the ask is declined.
+      expect(page(await declined.callTool("status", {}))["accounts"]).toEqual([expect.objectContaining({ alias: "work", state: "ready" })])
     } finally {
       await declined.dispose()
     }
@@ -265,14 +390,152 @@ describe("the typed writes", () => {
     }
   })
 
-  test("a commit refuses a plan another method answered, and a plan whose values changed", async () => {
+  test("a whitespace-only optional value is refused rather than dropped", async () => {
     const run = await harness()
     try {
-      // A commit called with another commit's planId is refused: the method a plan names is its own.
+      expect(refusal(await run.callTool("plan_note", { account: "work", candidateId: CANDIDATE, note: "A note.", replyToNoteId: "   " })).code).toBe(
+        "INPUT_INVALID",
+      )
+      expect(refusal(await run.callTool("plan_stage_change", { account: "work", applicationId: APPLICATION, stageId: "s", archiveReasonId: "  " })).code).toBe(
+        "INPUT_INVALID",
+      )
+      expect(refusal(await run.callTool("plan_candidate_create", { account: "work", name: "Robin Example", email: " " })).code).toBe("INPUT_INVALID")
+      expect(refusal(await run.callTool("plan_candidate_create", { account: "work", name: "Robin Example", phone: "  " })).code).toBe("INPUT_INVALID")
+      // A blank required note or name is refused too.
+      expect(refusal(await run.callTool("plan_note", { account: "work", candidateId: CANDIDATE, note: "  " })).code).toBe("INPUT_INVALID")
+      expect(run.callsOf("work")).toEqual([])
+    } finally {
+      await run.dispose()
+    }
+  })
+
+  test("an email is measured after trimming, so a two-character address is refused before any candidate is created", async () => {
+    const run = await harness()
+    try {
+      expect(refusal(await run.callTool("plan_candidate_create", { account: "work", name: "Robin Example", email: " ab " })).code).toBe("INPUT_INVALID")
+      expect(run.callsOf("work")).toEqual([])
+    } finally {
+      await run.dispose()
+    }
+  })
+
+  test("a commit refuses a plan another method answered, and a planId nobody issued", async () => {
+    const run = await harness()
+    try {
       const note = page(await run.callTool("plan_note", { account: "work", candidateId: CANDIDATE, note: "A note." }))
       expect(refusal(await run.callTool("commit_stage_change", { planId: note["planId"] })).code).toBe("PLAN_INVALID")
-      // A commit called with a planId nobody issued is refused before any handler runs.
-      expect(refusal(await run.callTool("commit_note", { planId: "plan_never_issued" })).code).not.toBe("")
+      const unknown = refusal(await run.callTool("commit_note", { planId: "plan_never_issued" }))
+      expect(unknown.code).toBe("PLAN_INVALID")
+      expect(unknown.message).toContain("Next step: ")
+    } finally {
+      await run.dispose()
+    }
+  })
+
+  test("a revoke marks only its own alias's connection as needing a sign-in again", async () => {
+    const two = await startHarness({
+      accounts: { work: { interviews: [], tools: TOOLS }, personal: { interviews: [], tools: TOOLS } },
+      options: { access: "all", accounts: { work: {}, personal: {} } },
+      now: NOW,
+      answerAsks: true,
+    })
+    try {
+      const planned = page(await two.callTool("plan_revoke", { account: "work" }))
+      const committed = page(await two.callTool("revoke", { planId: planned["planId"] }))
+      expect(committed).toEqual({ account: "work", revoked: true, trust: "untrusted" })
+      // Exactly one status, for the work server, and it says the sign-in needs to happen again.
+      expect(two.statuses).toHaveLength(1)
+      expect(two.statuses[0]?.integrationID).toBe("ashby-work")
+      expect(two.statuses[0]?.status?.status).toBe("needs_auth")
+      expect(two.statuses[0]?.status?.message).toContain("work")
+      // `personal` is never named, and nothing about it changed.
+      expect(two.statuses.some((entry) => entry.integrationID === "ashby-personal")).toBe(false)
+      expect(page(await two.callTool("status", {}))["accounts"]).toEqual([
+        expect.objectContaining({ alias: "work", state: "ready" }),
+        expect.objectContaining({ alias: "personal", state: "ready" }),
+      ])
+    } finally {
+      await two.dispose()
+    }
+  })
+})
+
+describe("the changes lines and the plan answer", () => {
+  /** A string of exactly `length` characters, made of words so the whitespace collapse does not shorten it. */
+  const filler = (length: number) => `${"word ".repeat(Math.ceil(length / 5)).slice(0, length)}`
+
+  test("every changes line of a maximum-length input is at most 500 characters, through register", async () => {
+    const run = await startHarness({
+      accounts: { work: { interviews: [], tools: TOOLS } },
+      options: { access: "all", accounts: { work: { apiKeyEnv: "ASHBY_WORK_API_KEY" } } },
+      env: { ASHBY_WORK_API_KEY: "fixture-example-key-work-0123456789" },
+      now: NOW,
+      emails: { work: "ana@example.test" },
+      api: {
+        form: {
+          id: FORM,
+          organizationId: "ec647f56-f27a-49a1-84af-021ad0a19f21",
+          title: "Interview Scorecard",
+          isArchived: false,
+          isDefaultForm: true,
+          interviewId: null,
+          formDefinition: {
+            sections: [
+              {
+                title: "Assessment",
+                fields: [
+                  {
+                    isRequired: true,
+                    field: {
+                      id: "dbf36925-0161-4f40-8a04-fcb49e5bbdb0",
+                      type: "Score",
+                      path: "score",
+                      humanReadablePath: "Score",
+                      title: "Score",
+                      isNullable: false,
+                    },
+                  },
+                ],
+              },
+            ],
+          },
+        },
+        users: { "ana@example.test": { id: PERSON } },
+      },
+      answerAsks: true,
+    })
+    try {
+      // The longest id the action schemas accept, and the longest note and text: a plan answer the register's own
+      // `validatePlanAnswer` takes, so a failure here is the plugin's `changes` line, not the input schema.
+      const longId = `id-${"a".repeat(197)}`
+      const longNote = filler(20_000)
+      const longText = filler(20_000)
+      const cases: readonly [string, Record<string, unknown>][] = [
+        ["plan_note", { candidateId: longId, note: longNote, replyToNoteId: longId }],
+        ["plan_stage_change", { applicationId: longId, stageId: longId, archiveReasonId: longId }],
+        ["plan_candidate_create", { name: filler(200), email: `${"a".repeat(300)}@example.test`, phone: filler(64) }],
+        ["plan_candidate_consider", { candidateId: longId, jobId: longId }],
+        ["plan_scorecard", { account: "work", applicationId: APPLICATION, formDefinitionId: FORM, score: 4, text: longText }],
+        ["plan_revoke", {}],
+      ]
+      for (const [preview, input] of cases) {
+        // The tool door validates the answer against the contract's plan store: an over-long line is a PLAN_INVALID
+        // there, so a successful call proves every line fits.
+        const planned = page(await run.callTool(preview, { account: "work", ...input }))
+        const changes = planned["changes"] as string[]
+        expect({ preview, allFit: changes.every((line) => line.length <= CHANGE_MAX) }).toEqual({ preview, allFit: true })
+      }
+    } finally {
+      await run.dispose()
+    }
+  })
+
+  test("a cut line ends in an ellipsis, so a reader sees the value was shortened", async () => {
+    const run = await harness()
+    try {
+      const planned = page(await run.callTool("plan_candidate_create", { account: "work", name: filler(200), email: `${"a".repeat(300)}@example.test` }))
+      const first = (planned["changes"] as string[])[0] ?? ""
+      expect(first.length).toBeLessThanOrEqual(CHANGE_MAX)
     } finally {
       await run.dispose()
     }

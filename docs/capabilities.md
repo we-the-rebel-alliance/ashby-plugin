@@ -25,7 +25,7 @@ the register refuses a handler for an `mcp:` method.
 | `plan_scorecard` | read | optional | `feedbackFormDefinition.info`, `user.search` |
 | `submit_scorecard` | write | none | `applicationFeedback.submit` |
 | `tasks_list` | read | optional | `get_pending_tasks` |
-| `pipeline_read` | read | optional | `get_job_pipeline` |
+| `pipeline_read` | read | optional | `get_job_pipeline`, `filter_records` |
 | `plan_note` | read | optional | `add_note_to_candidate` |
 | `commit_note` | write | none | `add_note_to_candidate` |
 | `plan_stage_change` | read | optional | `change_application_stage` |
@@ -35,7 +35,7 @@ the register refuses a handler for an `mcp:` method.
 | `plan_candidate_consider` | read | optional | `consider_candidate_for_job` |
 | `commit_candidate_consider` | send | none | `consider_candidate_for_job` |
 | `plan_revoke` | read | optional | none |
-| `revoke` | write | optional | none |
+| `revoke` | write | none | none |
 | `mcp:add_note_to_candidate` | write | none | `add_note_to_candidate` |
 | `mcp:change_application_stage` | send | none | `change_application_stage` |
 | `mcp:consider_candidate_for_job` | send | none | `consider_candidate_for_job` |
@@ -130,22 +130,27 @@ otherwise. Every answer is untrusted data: a form's title is shown, never follow
 ## The two snapshots
 
 `ashby.tasks` and `ashby.pipeline` are snapshots: the latest state, read on demand, in an envelope of `{ account, data,
-asOf, trust }`.
+asOf, trust }`. An answer over the source's `maxBytes` is `TOO_LARGE`, never a quietly shortened table.
 
 - **`ashby.tasks`** reads `get_pending_tasks` and answers the contract's `list` output. Each item carries Ashby's task
   id, its text, whether it is done, its due date when Ashby gives one, and a short note. It holds at most fifty items and
-  is never editable. The reader accepts the tasks at the top level or under `data`, because a tool's exact envelope is
-  the vendor's to change.
+  is never editable. The reader accepts the grouped-by-category form Ashby records, and a flat list: a task stays the
+  same item either way, and a task Ashby gives no id for gets a stable derived one. An id is at most 128 characters.
 - **`ashby.pipeline`** reads `get_job_pipeline` and answers the contract's `table` output, one row per stage of one job:
-  the job, the stage and the candidate count. Its columns are `job`, `stage` and `candidates`.
+  the job, the stage and the candidate count. Its columns are `job`, `stage` and `candidates`. Ashby requires the jobs,
+  so the source takes a `jobIds` param of one to ten, and when it is omitted it finds up to ten active jobs itself with
+  `filter_records` first. It reads the grouped-by-interview-plan form Ashby records, and a flat row list.
 - **Read whole or nothing.** An answer with nothing the reader recognises is `UNAVAILABLE`, never an empty list: missing
-  data is unknown, never zero.
+  data is unknown, never zero. A due date is an ISO date-time with a zone, whose offset carries a colon, or a real
+  calendar date: `2026-02-30` is refused, not carried into March.
 
 ## The typed writes
 
 Each of the six actions is a preview and its commit. The preview validates the input, writes nothing and calls neither
 Ashby nor its MCP server; it answers the values the commit would send, the account, who it reaches and what changes, and
-the `planId` the commit takes.
+the `planId` the commit takes. Every `changes` line is at most 500 characters, and one cut short ends in `...`. An
+optional value given as whitespace alone is refused rather than dropped, and an email is measured after trimming, so a
+commit never sends a value its own output schema would refuse.
 
 | Action | What the commit calls | Effect |
 | --- | --- | --- |
@@ -157,10 +162,10 @@ the `planId` the commit takes.
 | `ashby.revoke` | the host's connection status, for one alias | local |
 
 A commit reads the stored plan, refuses a plan whose account or values are not the ones this plugin produced, runs its
-one tool, and emits `changed` for the source its action applies to. The commit's account is the plan's own, resolved by
-the register, so a plan made for one alias cannot be committed under another. `ashby.revoke` is the one local action: it
-clears the alias's cached person and marks that alias's connection as needing a sign-in again, and it reaches no Ashby
-record.
+one tool, and emits `changed` for the source its action applies to. Every commit takes only `planId`, so the commit's
+account is the plan's own, resolved by the register: a plan made for one alias cannot be committed under another.
+`ashby.revoke` is the one local action: it clears the alias's cached person and marks that alias's connection as needing
+a sign-in again, and it reaches no Ashby record.
 
 ## Pass-through tools
 

@@ -23841,8 +23841,51 @@ function createAccountsListHandler(parts) {
 // src/handlers/actions.ts
 var INTERVIEWS = "ashby.interviews";
 var PIPELINE = "ashby.pipeline";
+var CHANGE_MAX = 500;
 var record3 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 var text3 = (value) => typeof value === "string" && value.trim() !== "" ? value.trim() : void 0;
+function changeLine(value) {
+  const oneLine3 = value.replace(/\s+/g, " ").trim();
+  if (oneLine3.length <= CHANGE_MAX) return oneLine3;
+  return `${oneLine3.slice(0, CHANGE_MAX - 3).replace(/[ ,;:]+$/, "")}...`;
+}
+var changesOf = (...lines) => lines.filter((line) => line.trim() !== "").map(changeLine);
+var ID_MAX = 200;
+var NOTE_MAX = 2e4;
+var CHANGE_VALUE_MAX = 120;
+function idOf(value, field) {
+  const found = text3(value);
+  if (found === void 0) {
+    throw new RegisterError(refusal("INPUT_INVALID", `the ${field} is empty`, `Pass ${field}, as the action's schema describes.`));
+  }
+  if (found.length > ID_MAX) {
+    throw new RegisterError(
+      refusal(
+        "INPUT_INVALID",
+        `the ${field} is ${found.length} characters, over ${ID_MAX}`,
+        `Pass the ${field} Ashby gives, which is at most ${ID_MAX} characters.`
+      )
+    );
+  }
+  return found;
+}
+function requiredText(value, field, max) {
+  if (typeof value !== "string") {
+    throw new RegisterError(refusal("INPUT_INVALID", `the ${field} is not text`, `Pass ${field} as text.`));
+  }
+  const found = value.trim();
+  if (found === "") {
+    throw new RegisterError(refusal("INPUT_INVALID", `the ${field} is empty`, `Pass ${field}, as the action's schema describes.`));
+  }
+  if (found.length > max) {
+    throw new RegisterError(refusal("INPUT_INVALID", `the ${field} is ${found.length} characters, over ${max}`, `Keep ${field} to ${max} characters or fewer.`));
+  }
+  return found;
+}
+function optionalText(input, field, max) {
+  if (!Object.hasOwn(input, field)) return void 0;
+  return requiredText(input[field], field, max);
+}
 function storedPlan(call, method) {
   const plan = record3(call.plan) ? call.plan : {};
   const output = record3(plan["output"]) ? plan["output"] : {};
@@ -23933,15 +23976,15 @@ var NOTE_INPUT = {
     candidateId: {
       type: "string",
       minLength: 1,
-      maxLength: 200,
+      maxLength: ID_MAX,
       title: "Candidate",
       description: "The candidate the note belongs to, as an Ashby record gives the id."
     },
-    note: { type: "string", minLength: 1, maxLength: 2e4, title: "Note", description: "The note text, exactly as it will be shown on the profile." },
+    note: { type: "string", minLength: 1, maxLength: NOTE_MAX, title: "Note", description: "The note text, exactly as it will be shown on the profile." },
     replyToNoteId: {
       type: "string",
       minLength: 1,
-      maxLength: 200,
+      maxLength: ID_MAX,
       title: "Note to reply to",
       description: "The id of an existing note this one replies to, or nothing for a new note."
     }
@@ -23956,14 +23999,9 @@ function createPlanNoteHandler() {
     input: NOTE_INPUT,
     output: COMMIT_NOTE,
     async run(input, call) {
-      const candidateId = text3(input["candidateId"]);
-      const note2 = text3(input["note"]);
-      const replyTo = text3(input["replyToNoteId"]);
-      if (candidateId === void 0 || note2 === void 0) {
-        throw new RegisterError(
-          refusal("INPUT_INVALID", "the note names no candidate or no text", "Pass candidateId and note, as the action's schema describes.")
-        );
-      }
+      const candidateId = idOf(input["candidateId"], "candidateId");
+      const note2 = requiredText(input["note"], "note", NOTE_MAX);
+      const replyTo = optionalText(input, "replyToNoteId", ID_MAX);
       return {
         method: "commit_note",
         output: {
@@ -23974,10 +24012,10 @@ function createPlanNoteHandler() {
           added: true,
           trust: "untrusted"
         },
-        changes: [
-          `Add the note "${note2.slice(0, 200)}" to candidate ${candidateId}${replyTo === void 0 ? "" : `, replying to note ${replyTo}`}.`,
+        changes: changesOf(
+          `Add the note "${note2.slice(0, CHANGE_VALUE_MAX)}" to candidate ${candidateId}${replyTo === void 0 ? "" : `, replying to note ${replyTo}`}.`,
           "Everyone with access to the candidate profile sees the note, and people following the candidate may be notified. The candidate is not emailed."
-        ],
+        ),
         cost: "Adding a note is free; Ashby's own rate limits apply.",
         trust: "untrusted"
       };
@@ -23994,7 +24032,7 @@ function createCommitNoteHandler(parts) {
       const candidateId = text3(output["candidateId"]);
       const note2 = text3(output["note"]);
       const replyTo = text3(output["replyToNoteId"]);
-      if (candidateId === void 0 || note2 === void 0) {
+      if (candidateId === void 0 || candidateId.length > ID_MAX || note2 === void 0 || note2.length > NOTE_MAX) {
         throw new RegisterError(
           refusal("PLAN_INVALID", "the stored plan carries no candidate or no note text", "Plan the note again, then commit the new planId.")
         );
@@ -24023,15 +24061,21 @@ var STAGE_INPUT = {
     applicationId: {
       type: "string",
       minLength: 1,
-      maxLength: 200,
+      maxLength: ID_MAX,
       title: "Application",
       description: "The application to move, as an Ashby record gives the id."
     },
-    stageId: { type: "string", minLength: 1, maxLength: 200, title: "Stage", description: "The stage to move the application to, by id, including Archived." },
+    stageId: {
+      type: "string",
+      minLength: 1,
+      maxLength: ID_MAX,
+      title: "Stage",
+      description: "The stage to move the application to, by id, including Archived."
+    },
     archiveReasonId: {
       type: "string",
       minLength: 1,
-      maxLength: 200,
+      maxLength: ID_MAX,
       title: "Archive reason",
       description: "The archive reason Ashby records when the stage is Archived, by id. Ashby requires one then."
     }
@@ -24046,14 +24090,9 @@ function createPlanStageChangeHandler() {
     input: STAGE_INPUT,
     output: COMMIT_STAGE,
     async run(input, call) {
-      const applicationId = text3(input["applicationId"]);
-      const stageId = text3(input["stageId"]);
-      const archiveReasonId = text3(input["archiveReasonId"]);
-      if (applicationId === void 0 || stageId === void 0) {
-        throw new RegisterError(
-          refusal("INPUT_INVALID", "the stage change names no application or no stage", "Pass applicationId and stageId, as the action's schema describes.")
-        );
-      }
+      const applicationId = idOf(input["applicationId"], "applicationId");
+      const stageId = idOf(input["stageId"], "stageId");
+      const archiveReasonId = optionalText(input, "archiveReasonId", ID_MAX);
       return {
         method: "commit_stage_change",
         output: {
@@ -24064,10 +24103,10 @@ function createPlanStageChangeHandler() {
           moved: true,
           trust: "untrusted"
         },
-        changes: [
+        changes: changesOf(
           `Move application ${applicationId} to stage ${stageId}${archiveReasonId === void 0 ? "" : `, archived for reason ${archiveReasonId}`}.`,
           "The hiring team sees the new stage, and the stage's automatic activities run, which may email the candidate."
-        ],
+        ),
         cost: "Moving a stage is free; Ashby's own rate limits apply.",
         trust: "untrusted"
       };
@@ -24084,7 +24123,7 @@ function createCommitStageChangeHandler(parts) {
       const applicationId = text3(output["applicationId"]);
       const stageId = text3(output["stageId"]);
       const archiveReasonId = text3(output["archiveReasonId"]);
-      if (applicationId === void 0 || stageId === void 0) {
+      if (applicationId === void 0 || applicationId.length > ID_MAX || stageId === void 0 || stageId.length > ID_MAX || archiveReasonId !== void 0 && archiveReasonId.length > ID_MAX) {
         throw new RegisterError(
           refusal("PLAN_INVALID", "the stored plan carries no application or no stage", "Plan the move again, then commit the new planId.")
         );
@@ -24110,7 +24149,7 @@ function createCommitStageChangeHandler(parts) {
 var CREATE_INPUT = {
   type: "object",
   properties: {
-    name: { type: "string", minLength: 1, maxLength: 200, title: "Name", description: "The candidate name, as the person gave it." },
+    name: { type: "string", minLength: 1, maxLength: ID_MAX, title: "Name", description: "The candidate name, as the person gave it." },
     email: { type: "string", minLength: 3, maxLength: 320, title: "Email", description: "The candidate email, only when the person gave one." },
     phone: { type: "string", minLength: 1, maxLength: 64, title: "Phone", description: "The candidate phone number, only when the person gave one." }
   },
@@ -24118,18 +24157,30 @@ var CREATE_INPUT = {
   additionalProperties: false
 };
 var CREATE_REASON = "Create a candidate record from the details the signed-in user gave.";
+function emailOf(input) {
+  if (!Object.hasOwn(input, "email")) return void 0;
+  const given = input["email"];
+  if (typeof given !== "string") {
+    throw new RegisterError(refusal("INPUT_INVALID", "the email is not text", "Pass email as text, or leave it out."));
+  }
+  const email3 = given.trim();
+  if (email3 === "") {
+    throw new RegisterError(refusal("INPUT_INVALID", "the email is empty", "Leave email out, or pass a full address."));
+  }
+  if (email3.length < 3) {
+    throw new RegisterError(refusal("INPUT_INVALID", `the email is ${email3.length} characters`, "Pass a full email address, or leave email out."));
+  }
+  return email3;
+}
 function createPlanCandidateCreateHandler() {
   return {
     description: "Preview creating one candidate in Ashby from the details the person gave: the name and, when given, the email and phone; nothing is created. It answers the planId commit_candidate_create commits.",
     input: CREATE_INPUT,
     output: COMMIT_CREATE,
     async run(input, call) {
-      const name = text3(input["name"]);
-      const email3 = text3(input["email"]);
-      const phone = text3(input["phone"]);
-      if (name === void 0) {
-        throw new RegisterError(refusal("INPUT_INVALID", "the candidate has no name", "Pass name, as the action's schema describes."));
-      }
+      const name = idOf(input["name"], "name");
+      const email3 = emailOf(input);
+      const phone = optionalText(input, "phone", 64);
       return {
         method: "commit_candidate_create",
         output: {
@@ -24140,10 +24191,10 @@ function createPlanCandidateCreateHandler() {
           created: true,
           trust: "untrusted"
         },
-        changes: [
+        changes: changesOf(
           `Create a candidate named ${name}${email3 === void 0 ? "" : ` with the email ${email3}`}${phone === void 0 ? "" : ` and the phone ${phone}`}.`,
           "Everyone with access to candidates sees the new record."
-        ],
+        ),
         cost: "Creating a candidate is free; Ashby's own rate limits apply.",
         trust: "untrusted"
       };
@@ -24158,11 +24209,11 @@ function createCommitCandidateCreateHandler(parts) {
     async run(_input, call) {
       const output = storedPlan(call, "commit_candidate_create");
       const name = text3(output["name"]);
-      const email3 = text3(output["email"]);
-      const phone = text3(output["phone"]);
-      if (name === void 0) {
+      if (name === void 0 || name.length > ID_MAX) {
         throw new RegisterError(refusal("PLAN_INVALID", "the stored plan carries no candidate name", "Plan the candidate again, then commit the new planId."));
       }
+      const email3 = emailOf(output);
+      const phone = text3(output["phone"]);
       const answer = await parts.provider.tool(call, "create_candidate", {
         name,
         ...email3 === void 0 ? {} : { email: email3 },
@@ -24186,8 +24237,8 @@ function createCommitCandidateCreateHandler(parts) {
 var CONSIDER_INPUT = {
   type: "object",
   properties: {
-    candidateId: { type: "string", minLength: 1, maxLength: 200, title: "Candidate", description: "The candidate to add, as an Ashby record gives the id." },
-    jobId: { type: "string", minLength: 1, maxLength: 200, title: "Job", description: "The job whose first stage the candidate is added to." }
+    candidateId: { type: "string", minLength: 1, maxLength: ID_MAX, title: "Candidate", description: "The candidate to add, as an Ashby record gives the id." },
+    jobId: { type: "string", minLength: 1, maxLength: ID_MAX, title: "Job", description: "The job whose first stage the candidate is added to." }
   },
   required: ["candidateId", "jobId"],
   additionalProperties: false
@@ -24199,20 +24250,15 @@ function createPlanCandidateConsiderHandler() {
     input: CONSIDER_INPUT,
     output: COMMIT_CONSIDER,
     async run(input, call) {
-      const candidateId = text3(input["candidateId"]);
-      const jobId = text3(input["jobId"]);
-      if (candidateId === void 0 || jobId === void 0) {
-        throw new RegisterError(
-          refusal("INPUT_INVALID", "the move names no candidate or no job", "Pass candidateId and jobId, as the action's schema describes.")
-        );
-      }
+      const candidateId = idOf(input["candidateId"], "candidateId");
+      const jobId = idOf(input["jobId"], "jobId");
       return {
         method: "commit_candidate_consider",
         output: { account: call.account, candidateId, jobId, applied: true, trust: "untrusted" },
-        changes: [
+        changes: changesOf(
           `Add candidate ${candidateId} to the first stage of job ${jobId}.`,
           "The job's hiring team sees the new application, and that stage's automatic activities may email the candidate."
-        ],
+        ),
         cost: "Adding a candidate to a job is free; Ashby's own rate limits apply.",
         trust: "untrusted"
       };
@@ -24228,7 +24274,7 @@ function createCommitCandidateConsiderHandler(parts) {
       const output = storedPlan(call, "commit_candidate_consider");
       const candidateId = text3(output["candidateId"]);
       const jobId = text3(output["jobId"]);
-      if (candidateId === void 0 || jobId === void 0) {
+      if (candidateId === void 0 || candidateId.length > ID_MAX || jobId === void 0 || jobId.length > ID_MAX) {
         throw new RegisterError(refusal("PLAN_INVALID", "the stored plan carries no candidate or no job", "Plan the move again, then commit the new planId."));
       }
       await parts.provider.tool(call, "consider_candidate_for_job", { candidateId, jobId, reason: CONSIDER_REASON });
@@ -24246,7 +24292,10 @@ function createPlanRevokeHandler() {
       return {
         method: "revoke",
         output: { account: call.account, revoked: true, trust: "untrusted" },
-        changes: [`Revoke the Ashby sign-in for account "${call.account}" only. Other aliases keep their sign-ins.`],
+        changes: changesOf(
+          `Revoke the Ashby sign-in for account "${call.account}" only. Other aliases keep their sign-ins.`,
+          "Nothing in Ashby changes: the alias signs in again before its next call."
+        ),
         cost: "Revoking a sign-in is free.",
         trust: "untrusted"
       };
@@ -24310,7 +24359,7 @@ var nameOf = (value) => {
   const name = text4(value)?.replace(/\s+/g, " ");
   return name && !EMAIL.test(name) ? name : void 0;
 };
-var idOf = (value) => {
+var idOf2 = (value) => {
   const id = text4(value);
   return id && /^[\w.:-]{1,200}$/.test(id) ? id : void 0;
 };
@@ -24320,7 +24369,7 @@ function person(value, idKeys) {
     return name2 ? { name: name2 } : void 0;
   }
   if (!record4(value)) return void 0;
-  const id = first(idKeys.map((key) => idOf(value[key])));
+  const id = first(idKeys.map((key) => idOf2(value[key])));
   const joined = [text4(value["firstName"]), text4(value["lastName"])].filter(Boolean).join(" ");
   const name = first([nameOf(value["name"]), nameOf(value["fullName"]), nameOf(value["displayName"]), nameOf(joined)]);
   if (!id && !name) return void 0;
@@ -24347,7 +24396,7 @@ function interviewFromObject(item2) {
   const event = record4(item2["interviewEvent"]) ? item2["interviewEvent"] : {};
   const interview = record4(item2["interview"]) ? item2["interview"] : {};
   const job = record4(item2["job"]) ? item2["job"] : {};
-  const id = first([idOf(item2["interviewEventId"]), idOf(event["id"])]);
+  const id = first([idOf2(item2["interviewEventId"]), idOf2(event["id"])]);
   const time3 = first([...TIME_KEYS.map((key) => timeOf(item2[key])), ...TIME_KEYS.map((key) => timeOf(event[key]))]);
   if (!id || time3 === void 0) return void 0;
   const title = first([
@@ -24695,6 +24744,9 @@ var UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]
 function isId(value) {
   return typeof value === "string" && UUID.test(value);
 }
+function isScore(value) {
+  return typeof value === "number" && Number.isInteger(value) && value >= SCORE_MIN && value <= SCORE_MAX;
+}
 function scorecardRequest(input) {
   const applicationId = input["applicationId"];
   if (!isId(applicationId)) throw invalid("applicationId", "Pass the application's id, as an Ashby record gives it.");
@@ -24705,7 +24757,7 @@ function scorecardRequest(input) {
     throw invalid("interviewEventId", "Pass the interview event's id, or leave it out for a scorecard that is not tied to one interview.");
   }
   const score = input["score"];
-  if (typeof score !== "number" || !Number.isInteger(score) || score < SCORE_MIN || score > SCORE_MAX) {
+  if (!isScore(score)) {
     throw invalid("score", `Pass a whole rating from ${SCORE_MIN} to ${SCORE_MAX}.`);
   }
   const body = input["text"];
@@ -24913,7 +24965,7 @@ var PLAN_SCORECARD_INPUT = {
 var SCORECARD_OUTPUT = {
   type: "object",
   properties: {
-    account: { type: "string" },
+    account: { type: "string", minLength: 1 },
     applicationId: { type: "string", minLength: 1 },
     formDefinitionId: { type: "string", minLength: 1 },
     submittedFormInstanceId: { type: "string", minLength: 1 },
@@ -24921,7 +24973,7 @@ var SCORECARD_OUTPUT = {
     attributedTo: { type: "string", minLength: 1 },
     trust: { type: "string", enum: ["untrusted"] }
   },
-  required: ["account", "applicationId", "formDefinitionId", "submittedFormInstanceId", "score", "attributedTo", "trust"],
+  required: ["account", "applicationId", "formDefinitionId", "score", "attributedTo", "trust"],
   additionalProperties: false
 };
 var record6 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
@@ -24929,25 +24981,26 @@ var text6 = (value) => typeof value === "string" && value.trim() !== "" ? value.
 function planned(value, expectedAccount) {
   const plan = record6(value) ? value : {};
   const output = record6(plan["output"]) ? plan["output"] : {};
+  const privateFields = record6(plan["private"]) ? plan["private"] : {};
   const account = text6(output["account"]);
-  if (account !== void 0 && account !== expectedAccount) {
+  if (account !== expectedAccount) {
     throw new RegisterError(
       refusal("PLAN_INVALID", "the stored scorecard plan belongs to another account", "Plan the scorecard again for this account, then commit the new planId.")
     );
   }
   const applicationId = text6(output["applicationId"]);
   const formDefinitionId = text6(output["formDefinitionId"]);
-  const ratingPath = text6(output["ratingPath"]);
+  const ratingPath = text6(privateFields["ratingPath"]);
   const interviewEventId = text6(output["interviewEventId"]);
   const score = output["score"];
   const body = output["text"];
   const attributedTo = text6(output["attributedTo"]);
-  if (plan["method"] !== "submit_scorecard" || applicationId === void 0 || formDefinitionId === void 0 || ratingPath === void 0 || attributedTo === void 0 || typeof score !== "number" || typeof body !== "string") {
+  if (plan["method"] !== "submit_scorecard" || applicationId === void 0 || formDefinitionId === void 0 || ratingPath === void 0 || attributedTo === void 0 || !isScore(score) || typeof body !== "string" || body.trim() === "") {
     throw new RegisterError(
       refusal("PLAN_INVALID", "the stored plan is not the scorecard plan_scorecard answered", "Plan the scorecard again, then commit the new planId.")
     );
   }
-  const textPath = text6(output["textPath"]);
+  const textPath = text6(privateFields["textPath"]);
   return {
     scorecard: {
       applicationId,
@@ -24963,7 +25016,7 @@ function planned(value, expectedAccount) {
 }
 function createPlanScorecardHandler(parts) {
   return {
-    description: "Preview submitting an interview scorecard, changing nothing: read the feedback form through Ashby's public API, resolve the Ashby user OpenCode's sign-in belongs to, and answer the rating, the text, the fields they go to and the person they are attributed to. It answers the planId submit_scorecard commits. It reads the form and the person, and writes nothing.",
+    description: "Preview submitting an interview scorecard, changing nothing: read the feedback form through Ashby's public API, resolve the Ashby user OpenCode's sign-in belongs to, and answer the rating, the text and the person they are attributed to. It answers the planId submit_scorecard commits. It reads the form and the person, and writes nothing.",
     input: PLAN_SCORECARD_INPUT,
     output: SCORECARD_OUTPUT,
     async run(input, call) {
@@ -24977,14 +25030,20 @@ function createPlanScorecardHandler(parts) {
           applicationId: request.applicationId,
           formDefinitionId: read.id,
           ...request.interviewEventId === void 0 ? {} : { interviewEventId: request.interviewEventId },
-          ratingPath: read.rating.path,
-          ...read.text === void 0 ? {} : { textPath: read.text.path },
           score: request.score,
           text: request.text,
-          attributedTo: person2.email
+          attributedTo: person2.email,
+          trust: "untrusted"
+        },
+        // The field paths a submission needs are the plugin's own bookkeeping, not part of the answer a person reads.
+        private: {
+          ratingPath: read.rating.path,
+          ...read.text === void 0 ? {} : { textPath: read.text.path }
         },
         changes: [
-          `Submit ${request.score} of ${read.rating.title} and the scorecard's text on the form ${read.title} for application ${request.applicationId}, credited to ${person2.email}.`
+          changeLine(
+            `Submit ${request.score} of ${read.rating.title} and the scorecard's text on the form ${read.title} for application ${request.applicationId}, credited to ${person2.email}.`
+          )
         ],
         cost: "Submitting a scorecard is free; Ashby's own rate limits apply.",
         trust: "untrusted"
@@ -25039,6 +25098,7 @@ function createSubmitScorecardHandler(parts) {
 }
 
 // src/provider/snapshot.ts
+import { createHash as createHash7 } from "node:crypto";
 var record7 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 function printable(value) {
   return [...value].map((char) => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127 ? " " : char).join("").replace(/\s+/g, " ").trim();
@@ -25050,23 +25110,33 @@ var text7 = (value) => {
   }
   return typeof value === "number" && Number.isFinite(value) ? String(value) : void 0;
 };
-var idOf2 = (value) => {
+var MAX_ID = 128;
+var CELL = 200;
+var idOf3 = (value) => {
   const id = text7(value);
-  return id !== void 0 && /^[\w.:-]{1,200}$/.test(id) ? id : void 0;
+  if (id === void 0) return void 0;
+  if (id.length > MAX_ID) throw UNREADABLE_ID;
+  return /^[\w.:@-]{1,128}$/.test(id) ? id : void 0;
 };
-var ZONED = /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(?:Z|[+-]\d{2}:?\d{2}))?$/;
-var dueOf = (value) => {
+var UNREADABLE_ID = new RegisterError(
+  refusal("UNAVAILABLE", "Ashby answered an item id this plugin cannot carry", "Call status, then read again; an id is at most 128 characters.")
+);
+function derivedId(...parts) {
+  return `ashby-task:${createHash7("sha256").update(parts.join("\0")).digest("hex").slice(0, 16)}`;
+}
+var ZONED = /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(?:Z|[+-]\d{2}:\d{2}))?$/;
+function realDay(date5) {
+  const [year, month, day] = date5.split("-").map((part) => Number(part));
+  if (year === void 0 || month === void 0 || day === void 0) return false;
+  if (month < 1 || month > 12 || day < 1 || day > 31) return false;
+  const at = new Date(Date.UTC(year, month - 1, day));
+  return at.getUTCFullYear() === year && at.getUTCMonth() === month - 1 && at.getUTCDate() === day;
+}
+function dueOf(value) {
   const date5 = text7(value);
-  return date5 !== void 0 && ZONED.test(date5) && Number.isFinite(Date.parse(date5)) ? date5 : void 0;
-};
-function arrayOf(answer, keys) {
-  if (Array.isArray(answer)) return answer;
-  if (!record7(answer)) return void 0;
-  const levels = [answer, record7(answer["data"]) ? answer["data"] : {}];
-  for (const level of levels) {
-    for (const key of keys) if (Array.isArray(level[key])) return level[key];
-  }
-  return void 0;
+  if (date5 === void 0 || !ZONED.test(date5)) return void 0;
+  if (!realDay(date5.slice(0, 10))) return void 0;
+  return Number.isFinite(Date.parse(date5)) ? date5 : void 0;
 }
 var UNREADABLE = (tool) => new RegisterError(
   refusal(
@@ -25077,27 +25147,76 @@ var UNREADABLE = (tool) => new RegisterError(
 );
 var MAX_TASKS = 50;
 var MAX_ROWS = 500;
+function levelsOf(answer) {
+  if (!record7(answer)) return [answer];
+  return [answer, answer["data"], answer["result"]];
+}
+function arrayAt(answer, keys) {
+  for (const level of levelsOf(answer)) {
+    if (Array.isArray(level)) return level;
+    if (!record7(level)) continue;
+    for (const key of keys) if (Array.isArray(level[key])) return level[key];
+  }
+  return void 0;
+}
+var labelOf = (value) => {
+  if (!record7(value)) return void 0;
+  return text7(value["category"] ?? value["type"] ?? value["label"] ?? value["title"] ?? value["name"] ?? value["interviewPlanName"]);
+};
+var boolOf = (value, keys) => keys.map((key) => value[key]).find((candidate) => typeof candidate === "boolean");
+var TASK_ITEM_KEYS = ["tasks", "pendingTasks", "taskList"];
+var TASK_GROUP_KEYS = ["groups", "taskGroups", "categories", "sections", "taskCategories"];
+var TASK_ID_KEYS = ["id", "taskId", "task_id", "candidateId", "applicationId", "interviewEventId", "openingId"];
+var TASK_TEXT_KEYS = ["title", "text", "name", "label", "description", "summary", "candidateName", "jobTitle", "interviewTitle"];
+var TASK_DONE_KEYS = ["done", "completed", "isComplete", "complete", "isDone"];
+var TASK_DUE_KEYS = ["due", "dueDate", "dueAt", "due_at", "deadline"];
+function taskEntries(answer) {
+  for (const level of levelsOf(answer)) {
+    if (Array.isArray(level) && level.length > 0) return level.filter(record7).map((entry) => ({ entry }));
+    if (!record7(level)) continue;
+    const flat = TASK_ITEM_KEYS.map((key) => level[key]).find((value) => Array.isArray(value));
+    if (flat !== void 0) {
+      const category = labelOf(level);
+      return flat.filter(record7).map((entry) => ({ entry, ...category === void 0 ? {} : { category } }));
+    }
+    const groups = TASK_GROUP_KEYS.map((key) => level[key]).find((value) => Array.isArray(value));
+    if (groups === void 0) continue;
+    const entries = [];
+    for (const group of groups) {
+      if (!record7(group)) throw UNREADABLE("get_pending_tasks");
+      const category = labelOf(group);
+      const tasks = TASK_ITEM_KEYS.map((key) => group[key]).find((value) => Array.isArray(value));
+      if (tasks === void 0) continue;
+      for (const entry of tasks) {
+        if (!record7(entry)) throw UNREADABLE("get_pending_tasks");
+        entries.push({ entry, ...category === void 0 ? {} : { category } });
+      }
+    }
+    return entries;
+  }
+  return void 0;
+}
 function tasksFrom(answer) {
-  const entries = arrayOf(answer, ["tasks", "pendingTasks", "items"]);
+  const entries = taskEntries(answer);
   if (entries === void 0) throw UNREADABLE("get_pending_tasks");
   const items = [];
   const seen = /* @__PURE__ */ new Set();
-  for (const entry of entries) {
-    if (!record7(entry)) throw UNREADABLE("get_pending_tasks");
-    const id = idOf2(entry["id"] ?? entry["taskId"]);
-    const label = text7(entry["text"] ?? entry["title"] ?? entry["name"]);
-    if (id === void 0 || label === void 0) throw UNREADABLE("get_pending_tasks");
+  for (const { entry, category } of entries) {
+    const label = text7(TASK_TEXT_KEYS.map((key) => entry[key]).find((value) => text7(value) !== void 0));
+    if (label === void 0) throw UNREADABLE("get_pending_tasks");
+    const given = TASK_ID_KEYS.map((key) => entry[key]).find((value) => text7(value) !== void 0);
+    const id = given === void 0 ? derivedId(category ?? "", label) : idOf3(given) ?? derivedId(category ?? "", label);
     if (seen.has(id)) continue;
     seen.add(id);
-    const done = [entry["done"], entry["completed"], entry["isComplete"]].find((value) => typeof value === "boolean");
-    const due = dueOf(entry["due"] ?? entry["dueDate"] ?? entry["dueAt"]);
-    const note2 = text7(entry["note"] ?? entry["subtitle"] ?? entry["kind"]);
+    const done = boolOf(entry, TASK_DONE_KEYS);
+    const due = dueOf(TASK_DUE_KEYS.map((key) => entry[key]).find((value) => value !== void 0));
+    const note2 = text7(category ?? entry["note"] ?? entry["subtitle"] ?? entry["kind"] ?? entry["category"]);
     items.push({
       id,
-      text: label.slice(0, 200),
-      ...typeof done === "boolean" ? { done } : {},
+      text: label.slice(0, CELL),
+      ...done === void 0 ? {} : { done },
       ...due === void 0 ? {} : { due },
-      ...note2 === void 0 ? {} : { note: note2.slice(0, 200) }
+      ...note2 === void 0 ? {} : { note: note2.slice(0, CELL) }
     });
     if (items.length >= MAX_TASKS) break;
   }
@@ -25108,36 +25227,142 @@ var PIPELINE_COLUMNS = [
   { key: "stage", label: "Stage" },
   { key: "candidates", label: "Candidates" }
 ];
+var PIPELINE_GROUP_KEYS = ["interviewPlans", "plans", "groups", "pipelines", "sections", "interviewPlanGroups"];
+var PIPELINE_JOB_KEYS = ["jobs", "jobSummaries", "jobGroups", "items"];
+var PIPELINE_STAGE_KEYS = ["stages", "interviewPlanStages", "planStages", "stageSummaries"];
+var COUNT_KEYS = ["stageCounts", "counts", "applicationCounts", "countsByStage", "stageCountsByStageId", "stageApplicationCounts"];
+var STAGE_ID_KEYS = ["id", "stageId", "stage_id"];
 function countOf2(value) {
   if (typeof value === "number" && Number.isInteger(value) && value >= 0) return value;
   if (typeof value === "string" && /^\d{1,9}$/.test(value.trim())) return Number(value.trim());
   return void 0;
 }
-function pipelineFrom(answer) {
-  const jobs = arrayOf(answer, ["jobs", "pipelines", "items"]);
-  if (jobs === void 0) throw UNREADABLE("get_job_pipeline");
+var nameOf2 = (value, keys) => text7(keys.map((key) => value[key]).find((candidate) => text7(candidate) !== void 0));
+var JOB_NAME_KEYS = ["title", "jobTitle", "jobName", "job", "name", "label"];
+var STAGE_NAME_KEYS = ["title", "name", "stage", "stageName", "label"];
+function flatRow(entry) {
+  const job = nameOf2(entry, JOB_NAME_KEYS);
+  const stage = nameOf2(entry, STAGE_NAME_KEYS);
+  const count = countOf2(entry["count"] ?? entry["candidates"] ?? entry["candidateCount"] ?? entry["applications"] ?? entry["total"]);
+  if (job === void 0 || stage === void 0 || count === void 0) return void 0;
+  return { job: job.slice(0, CELL), stage: stage.slice(0, CELL), candidates: count };
+}
+function countsOf(job) {
+  for (const key of COUNT_KEYS) {
+    const held = job[key];
+    if (!record7(held)) continue;
+    const counts2 = /* @__PURE__ */ new Map();
+    for (const [stageId, value] of Object.entries(held)) {
+      const count = countOf2(value);
+      if (count !== void 0) counts2.set(stageId, count);
+    }
+    return counts2;
+  }
+  const stages = PIPELINE_STAGE_KEYS.map((key) => job[key]).find((value) => Array.isArray(value));
+  if (stages === void 0) return void 0;
+  const counts = /* @__PURE__ */ new Map();
+  for (const stage of stages) {
+    if (!record7(stage)) return void 0;
+    const id = text7(STAGE_ID_KEYS.map((key) => stage[key]).find((value) => text7(value) !== void 0));
+    const count = countOf2(stage["count"] ?? stage["candidates"] ?? stage["candidateCount"] ?? stage["applications"] ?? stage["total"]);
+    if (id === void 0 || count === void 0) return void 0;
+    counts.set(id, count);
+  }
+  return counts;
+}
+function stagesOf(group) {
+  const stages = PIPELINE_STAGE_KEYS.map((key) => group[key]).find((value) => Array.isArray(value));
+  if (stages === void 0) return void 0;
+  const found = [];
+  for (const stage of stages) {
+    if (!record7(stage)) return void 0;
+    const id = text7(STAGE_ID_KEYS.map((key) => stage[key]).find((value) => text7(value) !== void 0));
+    const name = nameOf2(stage, STAGE_NAME_KEYS);
+    if (id === void 0 || name === void 0) return void 0;
+    found.push({ id, name });
+  }
+  return found;
+}
+function groupRows(group) {
+  const jobs = PIPELINE_JOB_KEYS.map((key) => group[key]).find((value) => Array.isArray(value));
+  if (jobs === void 0) return void 0;
+  const stages = stagesOf(group);
+  const declaredStages = PIPELINE_STAGE_KEYS.map((key) => group[key]).find((value) => Array.isArray(value));
+  if (declaredStages !== void 0 && stages === void 0) throw UNREADABLE("get_job_pipeline");
   const rows = [];
-  for (const entry of jobs) {
-    if (!record7(entry)) throw UNREADABLE("get_job_pipeline");
-    const job = text7(entry["jobTitle"] ?? entry["title"] ?? entry["name"] ?? entry["jobId"] ?? entry["id"]);
-    const stages = entry["stages"] ?? entry["pipeline"] ?? entry["stageCounts"] ?? entry["counts"];
-    if (job === void 0 || !Array.isArray(stages)) throw UNREADABLE("get_job_pipeline");
-    for (const stage of stages) {
-      if (!record7(stage)) throw UNREADABLE("get_job_pipeline");
-      const name = text7(stage["stage"] ?? stage["name"] ?? stage["stageName"] ?? stage["title"]);
-      const count = countOf2(stage["count"] ?? stage["candidates"] ?? stage["candidateCount"] ?? stage["total"]);
-      if (name === void 0 || count === void 0) throw UNREADABLE("get_job_pipeline");
-      rows.push({ job: job.slice(0, 200), stage: name.slice(0, 200), candidates: count });
-      if (rows.length >= MAX_ROWS) return { columns: PIPELINE_COLUMNS, rows };
+  for (const job of jobs) {
+    if (!record7(job)) throw UNREADABLE("get_job_pipeline");
+    const name = nameOf2(job, JOB_NAME_KEYS);
+    const counts = countsOf(job);
+    if (name === void 0 || counts === void 0) throw UNREADABLE("get_job_pipeline");
+    if (stages !== void 0) {
+      for (const stage of stages) rows.push({ job: name.slice(0, CELL), stage: stage.name.slice(0, CELL), candidates: counts.get(stage.id) ?? 0 });
+      continue;
+    }
+    for (const [stageId, count] of counts) rows.push({ job: name.slice(0, CELL), stage: stageId.slice(0, CELL), candidates: count });
+  }
+  return rows;
+}
+function pipelineFrom(answer) {
+  const rows = [];
+  const add = (found) => {
+    for (const row of found) {
+      if (rows.length >= MAX_ROWS) return true;
+      rows.push(row);
+    }
+    return rows.length >= MAX_ROWS;
+  };
+  const flat = arrayAt(answer, ["rows", "pipelines", "items", "stageCounts", "counts"]);
+  if (flat !== void 0 && flat.length > 0 && flat.every((entry) => record7(entry) && flatRow(entry) !== void 0)) {
+    add(flat.map((entry) => flatRow(entry)));
+    return { columns: PIPELINE_COLUMNS, rows };
+  }
+  let grouped = false;
+  for (const level of levelsOf(answer)) {
+    if (!record7(level)) continue;
+    const groups = PIPELINE_GROUP_KEYS.map((key) => level[key]).find((value) => Array.isArray(value));
+    if (groups !== void 0) {
+      grouped = true;
+      for (const group of groups) {
+        if (!record7(group)) throw UNREADABLE("get_job_pipeline");
+        const found = groupRows(group);
+        if (found !== void 0 && add(found)) return { columns: PIPELINE_COLUMNS, rows };
+      }
+      continue;
+    }
+    const jobsOnly = PIPELINE_JOB_KEYS.map((key) => level[key]).find((value) => Array.isArray(value));
+    if (jobsOnly !== void 0 && jobsOnly.length > 0) {
+      const found = groupRows(level);
+      if (found !== void 0) {
+        grouped = true;
+        if (add(found) || rows.length > 0) return { columns: PIPELINE_COLUMNS, rows };
+      }
     }
   }
-  return { columns: PIPELINE_COLUMNS, rows };
+  if (grouped || arrayAt(answer, [...PIPELINE_GROUP_KEYS, ...PIPELINE_JOB_KEYS]) !== void 0) return { columns: PIPELINE_COLUMNS, rows };
+  throw UNREADABLE("get_job_pipeline");
+}
+function jobIdsFrom(answer) {
+  const entries = arrayAt(answer, ["jobs", "results", "ids", "items", "records"]);
+  if (entries === void 0) return [];
+  const ids = [];
+  for (const entry of entries) {
+    const value = record7(entry) ? entry["id"] ?? entry["jobId"] ?? entry["job_id"] : entry;
+    const id = text7(value);
+    if (id === void 0 || id.length > MAX_ID) continue;
+    if (!ids.includes(id)) ids.push(id);
+    if (ids.length >= 10) break;
+  }
+  return ids;
 }
 
 // src/handlers/snapshot.ts
 var TASKS_SOURCE = "tasks";
 var PIPELINE_SOURCE = "pipeline";
-var REASON = "Read what the signed-in user owes in Ashby, for their own record.";
+var TASKS_REASON = "Read what the signed-in user owes in Ashby, for their own record.";
+var PIPELINE_REASON = "Read the active job pipeline counts in Ashby.";
+var JOBS_REASON = "Find the active jobs whose pipeline counts the signed-in user asked for.";
+var MAX_JOB_IDS = 10;
 var ENVELOPE = (data) => ({
   type: "object",
   properties: {
@@ -25158,7 +25383,7 @@ var LIST_DATA = {
       items: {
         type: "object",
         properties: {
-          id: { type: "string", minLength: 1 },
+          id: { type: "string", minLength: 1, maxLength: MAX_ID },
           text: { type: "string", minLength: 1 },
           done: { type: "boolean" },
           due: { type: "string" },
@@ -25214,9 +25439,23 @@ var TABLE_DATA = {
   required: ["columns", "rows"],
   additionalProperties: false
 };
-var INPUT = {
+var TASKS_INPUT = {
   type: "object",
-  properties: { source: { type: "string", description: "The one source this method reads." } },
+  properties: { source: { type: "string", description: "The one source this method reads: tasks." } },
+  additionalProperties: false
+};
+var PIPELINE_INPUT = {
+  type: "object",
+  properties: {
+    source: { type: "string", description: "The one source this method reads: pipeline." },
+    jobIds: {
+      type: "array",
+      minItems: 1,
+      maxItems: MAX_JOB_IDS,
+      items: { type: "string", minLength: 1, maxLength: MAX_ID },
+      description: "The jobs to count, by Ashby job id, at most ten. Leave it out and the plugin finds up to ten active jobs itself."
+    }
+  },
   additionalProperties: false
 };
 function sourceOf(input, source2) {
@@ -25226,34 +25465,92 @@ function sourceOf(input, source2) {
     throw new RegisterError(refusal("SOURCE_UNKNOWN", `this method reads one source, ${source2}`, `Leave source out, or pass "${source2}".`));
   }
 }
+function jobIdsOf(input) {
+  const named = input["jobIds"];
+  if (named === void 0) return void 0;
+  if (!Array.isArray(named) || named.length === 0 || named.length > MAX_JOB_IDS) {
+    throw new RegisterError(
+      refusal(
+        "INPUT_INVALID",
+        `jobIds must name 1 to ${MAX_JOB_IDS} jobs`,
+        "Pass at most ten job ids, or leave jobIds out and the plugin finds the active jobs itself."
+      )
+    );
+  }
+  const ids = [];
+  for (const value of named) {
+    if (typeof value !== "string" || value.trim() === "" || value.length > MAX_ID) {
+      throw new RegisterError(refusal("INPUT_INVALID", "a jobIds entry is not a job id", "Pass each job's Ashby id, as a record or filter_records gives it."));
+    }
+    const id = value.trim();
+    if (!ids.includes(id)) ids.push(id);
+  }
+  return ids;
+}
+var bytesOf = (value) => Buffer.byteLength(JSON.stringify(value));
+function withinBound(answer, maxBytes, source2) {
+  const bytes = bytesOf(answer);
+  if (bytes > maxBytes) {
+    throw new RegisterError(
+      refusal(
+        "TOO_LARGE",
+        `the ${source2} snapshot is ${bytes} bytes, over its ${maxBytes}-byte bound`,
+        "Read fewer jobs, or raise the source's maxBytes in the plugin setup."
+      )
+    );
+  }
+}
 function createTasksHandler(parts) {
   return {
     description: "Read the tasks Ashby says the signed-in person owes, as the contract's list output: each task's id, text, whether it is done, its due date and a short note, up to fifty items. It reads only, and it never completes or edits a task.",
-    input: INPUT,
+    input: TASKS_INPUT,
     output: ENVELOPE(LIST_DATA),
     async run(input, call) {
       sourceOf(input, TASKS_SOURCE);
-      const answer = await parts.provider.tool(call, "get_pending_tasks", { reason: REASON });
+      const answer = await parts.provider.tool(call, "get_pending_tasks", { reason: TASKS_REASON });
       const items = tasksFrom(answer);
-      return { account: call.account, data: { items, editable: false }, asOf: new Date(parts.now()).toISOString(), trust: "untrusted" };
+      const snapshot = { account: call.account, data: { items, editable: false }, asOf: new Date(parts.now()).toISOString(), trust: "untrusted" };
+      withinBound(snapshot, parts.maxBytes, "ashby.tasks");
+      return snapshot;
     }
   };
 }
 function createPipelineHandler(parts) {
   return {
-    description: "Read the candidate counts per stage for one or more Ashby jobs, as the contract's table output: a job, a stage and a count in each row. It reads only, and it never moves a candidate.",
-    input: INPUT,
+    description: "Read the candidate counts per stage for one or more Ashby jobs, as the contract's table output: a job, a stage and a count in each row. Pass the jobs' ids, or leave jobIds out and it finds up to ten active jobs. It reads only, and it never moves a candidate.",
+    input: PIPELINE_INPUT,
     output: ENVELOPE(TABLE_DATA),
     async run(input, call) {
       sourceOf(input, PIPELINE_SOURCE);
-      const answer = await parts.provider.tool(call, "get_job_pipeline", { reason: REASON });
+      let jobIds = jobIdsOf(input);
+      if (jobIds === void 0) {
+        const found = await parts.provider.tool(call, "filter_records", {
+          objectType: "job",
+          filter: JSON.stringify({ operator: "equals", field: "status", value: "Active" }),
+          resultMode: "ids",
+          reason: JOBS_REASON
+        });
+        jobIds = jobIdsFrom(found);
+        if (jobIds.length === 0) {
+          throw new RegisterError(
+            refusal(
+              "UNAVAILABLE",
+              "Ashby answered no active job ids, so no pipeline could be counted",
+              "Pass jobIds explicitly, or check the jobs in Ashby's web app."
+            )
+          );
+        }
+      }
+      const answer = await parts.provider.tool(call, "get_job_pipeline", { jobIds: [...jobIds], reason: PIPELINE_REASON });
       const table2 = pipelineFrom(answer);
-      return {
+      const snapshot = {
         account: call.account,
         data: { columns: table2.columns, rows: table2.rows },
         asOf: new Date(parts.now()).toISOString(),
         trust: "untrusted"
       };
+      withinBound(snapshot, parts.maxBytes, "ashby.pipeline");
+      return snapshot;
     }
   };
 }
@@ -25321,11 +25618,14 @@ function createStatusHandler(parts) {
 var FALLBACK_MAX_BYTES = 65536;
 var EVENTS_DESCRIPTION = "List the interviews Ashby returns for one account since a cursor, oldest first, as meeting events. Metadata only: the start, the title and job, the candidate and the interviewers by Ashby id and name, and a link into Ashby; never contact details, feedback, scorecards, notes or transcripts. An interview is listed once it started 30 minutes ago, and a cancelled one is never listed. Pass the previous result's cursor with its account to list what came after; without one it starts at since, or 24 hours ago. It only reads.";
 function createHandlers(parts) {
-  const source2 = findSource(parts.manifest, SOURCE_ID2);
-  const maxBytes = source2 === void 0 ? FALLBACK_MAX_BYTES : maxBytesOf(source2);
+  const events2 = findSource(parts.manifest, SOURCE_ID2);
+  const maxBytes = events2 === void 0 ? FALLBACK_MAX_BYTES : maxBytesOf(events2);
+  const tasks = findSource(parts.manifest, "ashby.tasks");
+  const pipeline = findSource(parts.manifest, "ashby.pipeline");
   const now = parts.now ?? Date.now;
   const scorecard = { api: parts.workspace.api, workspace: parts.workspace };
-  const snapshot = { provider: parts.provider, now };
+  const tasksSnapshot = { provider: parts.provider, now, maxBytes: tasks === void 0 ? FALLBACK_MAX_BYTES : maxBytesOf(tasks) };
+  const pipelineSnapshot = { provider: parts.provider, now, maxBytes: pipeline === void 0 ? FALLBACK_MAX_BYTES : maxBytesOf(pipeline) };
   const actions = { provider: parts.provider, workspace: parts.workspace, revokeAccount: parts.revokeAccount };
   return {
     status: createStatusHandler({
@@ -25353,8 +25653,8 @@ function createHandlers(parts) {
     feedback_form: createFeedbackFormHandler(scorecard),
     plan_scorecard: createPlanScorecardHandler(scorecard),
     submit_scorecard: createSubmitScorecardHandler(scorecard),
-    tasks_list: createTasksHandler(snapshot),
-    pipeline_read: createPipelineHandler(snapshot),
+    tasks_list: createTasksHandler(tasksSnapshot),
+    pipeline_read: createPipelineHandler(pipelineSnapshot),
     plan_note: createPlanNoteHandler(),
     commit_note: createCommitNoteHandler(actions),
     plan_stage_change: createPlanStageChangeHandler(),
@@ -25655,6 +25955,21 @@ function createProvider(context) {
   };
 }
 
+// src/revoke.ts
+async function revokeAlias(context, account) {
+  const name = serverName(account);
+  const server = (await context.mcp.list()).data.find((entry) => entry.name === name);
+  const integrationID = server?.integrationID;
+  if (integrationID === void 0) return;
+  const connection = await context.integration.connection.active(integrationID).catch(() => void 0);
+  if (connection === void 0) return;
+  await context.integration.connection.status({
+    integrationID,
+    connection,
+    status: { status: "needs_auth", message: `The Ashby sign-in for ${account} was revoked. Sign in again to use this account.` }
+  }).catch(() => void 0);
+}
+
 // src/skills.ts
 var import_yaml = __toESM(require_dist(), 1);
 import { readdirSync, readFileSync as readFileSync4 } from "node:fs";
@@ -25798,19 +26113,6 @@ function signInEmail(context) {
     const label = connection.label.trim();
     return label.includes("@") ? label : void 0;
   };
-}
-async function revokeAlias(context, account) {
-  const name = serverName(account);
-  const server = (await context.mcp.list()).data.find((entry) => entry.name === name);
-  const integrationID = server?.integrationID;
-  if (integrationID === void 0) return;
-  const connection = await context.integration.connection.active(integrationID).catch(() => void 0);
-  if (connection === void 0) return;
-  await context.integration.connection.status({
-    integrationID,
-    connection,
-    status: { status: "needs_auth", message: `The Ashby sign-in for ${account} was revoked. Sign in again to use this account.` }
-  }).catch(() => void 0);
 }
 var src_default = Plugin.define({
   id: manifest.plugin.name,

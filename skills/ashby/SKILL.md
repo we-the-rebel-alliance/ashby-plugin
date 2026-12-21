@@ -26,9 +26,10 @@ the plugin's setup, not something the person types in chat. An Org Admin must tu
 
 `tools.ashby.status` lists every alias, its state and whether it can submit a scorecard, and needs no account.
 `tools.ashby.probe` names the signed-in credential of one alias. With more than one alias, pass `account` to
-`events_list`, `probe`, `feedback_form` and `plan_scorecard`; with one it may be left out. Never assume an alias
-exists. The pass-through tools take no `account`: the alias is the server, `ashby_<tool>` for the default account and
-`ashby-<alias>_<tool>` for another.
+`events_list`, `probe`, `feedback_form`, `plan_scorecard`, `tasks_list`, `pipeline_read` and every `plan_*` method; with
+one it may be left out. The commits take only `planId`, so the alias is the one their plan recorded. Never assume an
+alias exists. The pass-through tools take no `account`: the alias is the server, `ashby_<tool>` for the default account
+and `ashby-<alias>_<tool>` for another.
 
 ## Find the record first
 
@@ -82,8 +83,9 @@ calls Ashby for nothing; pass `source: "tasks"` or `source: "pipeline"` to name 
 - `tools.ashby.tasks_list` answers what Ashby says the person owes, as the contract's `list` output: each task's id,
   text, whether it is done, its due date and a short note, up to fifty items. It is a snapshot, not a count.
 - `tools.ashby.pipeline_read` answers the candidate count in every stage of a job, as the contract's `table` output: a
-  job, a stage and a count in each row. For a question about one job's stages, `ashby_get_job_pipeline` is the tool to
-  use; the snapshot is for a collector that reads it on a cadence.
+  job, a stage and a count in each row. Pass the jobs' `jobIds` (at most ten), or leave them out and it counts up to
+  ten active jobs itself. For a question about one job's stages, `ashby_get_job_pipeline` is the tool to use; the
+  snapshot is for a collector that reads it on a cadence.
 
 ## Answer
 

@@ -10,13 +10,16 @@
   ask of its own). Each commit takes only its `planId`, runs the one declared Ashby tool, and emits `changed`.
 - **`ashby.scorecard` action:** the existing `plan_scorecard` and `submit_scorecard` pair is now declared as the
   `ashby.scorecard` action, so the empty `actions` array is gone; every action input and output property carries a title.
-- **Two snapshots:** `ashby.tasks` reads `get_pending_tasks` as the `list` output, and `ashby.pipeline` reads
-  `get_job_pipeline` as the `table` output.
+- **Two snapshots:** `ashby.tasks` reads `get_pending_tasks` as the `list` output, grouped by category as Ashby records
+  it, and `ashby.pipeline` reads `get_job_pipeline` as the `table` output, grouped by the interview plan the jobs share.
+  `ashby.pipeline` takes a `jobIds` param of one to ten, and finds up to ten active jobs itself with `filter_records`
+  when it is given none, which is the read Ashby's own schema requires. Both refuse an answer over the source's
+  `maxBytes` as `TOO_LARGE`.
 - **`probe` names a source:** it accepts `source: "tasks"` or `source: "pipeline"` beside `ashby`, so each snapshot's
   probe names its own source.
 - **Fixtures and grants:** `fixtures/conformance.json` records the two snapshots, six action previews and commits, the
   host key and the five grant cases; `test/unit/grants.test.ts` proves each case, and `test/unit/actions.test.ts` proves
-  every typed write.
+  every typed write, including its `changes` lines and its cross-account refusal.
 
 ## 0.0.9 (2026-12-20)
 

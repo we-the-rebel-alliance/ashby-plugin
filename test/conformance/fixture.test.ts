@@ -75,38 +75,53 @@ const SUBMITTED = {
 }
 
 /**
- * The answers the fake `get_pending_tasks` and `get_job_pipeline` tools give, in the envelopes their readers accept.
- * Every id, title and count is invented.
+ * The answers the fake `get_pending_tasks` and `get_job_pipeline` tools give, in the envelopes Ashby's recorded live
+ * schema describes: tasks grouped by category, and jobs grouped by the interview plan they share. Every id, title and
+ * count is invented.
  */
 const TASKS_ANSWER = {
   data: {
-    tasks: [
-      { id: "task-1001", title: "Submit the systems design scorecard", done: false, dueDate: "2026-11-21T17:00:00.000Z", kind: "Scorecard" },
-      { id: "task-1002", title: "Review the platform engineer application", completed: false, kind: "Candidate review" },
-      { id: "task-1003", title: "Approve the offer for the data analyst", done: true, dueDate: "2026-11-19" },
+    groups: [
+      {
+        category: "Scorecards",
+        tasks: [
+          { taskId: "task-1001", title: "Submit the systems design scorecard", done: false, dueDate: "2026-11-21T17:00:00.000Z" },
+          { taskId: "task-1002", title: "Review the platform engineer application", completed: false },
+        ],
+      },
+      {
+        category: "Approvals",
+        tasks: [{ taskId: "task-1003", title: "Approve the offer for the data analyst", done: true, dueDate: "2026-11-19" }],
+      },
     ],
   },
 }
 
+/** The stages a plan shares, and each job's counts by stage id, as `get_job_pipeline` records them. */
 const PIPELINE_ANSWER = {
-  jobs: [
+  interviewPlans: [
     {
-      jobTitle: "Platform Engineer",
+      interviewPlanName: "Platform Engineer plan",
       stages: [
-        { stage: "Application Review", count: 12 },
-        { stage: "Hiring Manager Screen", count: 5 },
-        { stage: "Onsite", count: 2 },
+        { stageId: "stage-review", stageName: "Application Review" },
+        { stageId: "stage-screen", stageName: "Hiring Manager Screen" },
+        { stageId: "stage-onsite", stageName: "Onsite" },
       ],
+      jobs: [{ jobId: "job-platform", jobTitle: "Platform Engineer", stageCounts: { "stage-review": 12, "stage-screen": 5, "stage-onsite": 2 } }],
     },
     {
-      jobTitle: "Data Analyst",
+      interviewPlanName: "Data Analyst plan",
       stages: [
-        { stage: "Application Review", count: 8 },
-        { stage: "Offer", count: 1 },
+        { stageId: "stage-review", stageName: "Application Review" },
+        { stageId: "stage-offer", stageName: "Offer" },
       ],
+      jobs: [{ jobId: "job-data", jobTitle: "Data Analyst", stageCounts: { "stage-review": 8, "stage-offer": 1 } }],
     },
   ],
 }
+
+/** The active job ids `filter_records` answers, which the pipeline read discovers when it is given none. */
+const JOBS_ANSWER = { results: [{ id: "job-platform" }, { id: "job-data" }] }
 
 /** The plan inputs each action's preview is recorded from. */
 const ACTION_INPUTS = {
@@ -215,8 +230,8 @@ describe("the conformance recording", () => {
   test("records two aliases, their pages, probe, status and no bus event, and matches the committed fixture", async () => {
     const harness = await startHarness({
       accounts: {
-        work: { interviews: WORK, tools: { get_pending_tasks: TASKS_ANSWER, get_job_pipeline: PIPELINE_ANSWER } },
-        personal: { interviews: PERSONAL, tools: { get_pending_tasks: TASKS_ANSWER, get_job_pipeline: PIPELINE_ANSWER } },
+        work: { interviews: WORK, tools: { get_pending_tasks: TASKS_ANSWER, get_job_pipeline: PIPELINE_ANSWER, filter_records: JOBS_ANSWER } },
+        personal: { interviews: PERSONAL, tools: { get_pending_tasks: TASKS_ANSWER, get_job_pipeline: PIPELINE_ANSWER, filter_records: JOBS_ANSWER } },
       },
       emails: { work: "ana@example.test" },
       now: NOW,
@@ -318,9 +333,10 @@ describe("the conformance recording", () => {
       for (const secret of ["fixture-example-key-work", "fixture-example-key-personal"])
         expect({ secret, found: everything.includes(secret) }).toEqual({ secret, found: false })
 
-      // The two snapshots: what the person owes, and each job's stages with their counts.
+      // The two snapshots: what the person owes, and each job's stages with their counts. The pipeline is read with no
+      // jobIds, so the plugin discovers the active jobs through filter_records first.
       const tasks = page(await harness.callTool("tasks_list", { account: "work" }))
-      const tasksData = tasks["data"] as { items: { id: string; text: string; due?: string }[] }
+      const tasksData = tasks["data"] as { items: { id: string; text: string; due?: string; note?: string }[] }
       expect(tasksData.items.map((item) => item.id)).toEqual(["task-1001", "task-1002", "task-1003"])
       const pipeline = page(await harness.callTool("pipeline_read", { account: "work" }))
       const pipelineData = pipeline["data"] as { rows: { job: string; stage: string; candidates: number }[] }
@@ -331,6 +347,24 @@ describe("the conformance recording", () => {
         ["Data Analyst", "Application Review", 8],
         ["Data Analyst", "Offer", 1],
       ])
+      // The discovery ran first, and the jobs it found are the ones counted.
+      const pipelineCalls = harness.callsOf("work").filter((call) => call.tool === "filter_records" || call.tool === "get_job_pipeline")
+      expect(pipelineCalls.map((call) => call.tool)).toEqual(["filter_records", "get_job_pipeline"])
+      expect(pipelineCalls[1]?.input["jobIds"]).toEqual(["job-platform", "job-data"])
+      // A call that names its jobs skips the discovery and passes them straight through.
+      const named = page(await harness.callTool("pipeline_read", { account: "work", jobIds: ["job-platform"] }))
+      expect((named["data"] as { rows: unknown[] }).rows.length).toBeGreaterThan(0)
+      expect(
+        harness
+          .callsOf("work")
+          .filter((call) => call.tool === "get_job_pipeline")
+          .at(-1)?.input["jobIds"],
+      ).toEqual(["job-platform"])
+      // An empty jobIds, or more than ten, is refused before any read.
+      expect(refusal(await harness.callTool("pipeline_read", { account: "work", jobIds: [] })).code).toBe("INPUT_INVALID")
+      expect(refusal(await harness.callTool("pipeline_read", { account: "work", jobIds: Array.from({ length: 11 }, (_, index) => `job-${index}`) })).code).toBe(
+        "INPUT_INVALID",
+      )
 
       // Each action's preview, and every write's commit, in the shape §8 records.
       const actions: { id: string; preview: { answer: unknown }; commit: { answer: unknown } }[] = []
@@ -406,6 +440,9 @@ describe("the conformance recording", () => {
           },
           "ashby.pipeline": {
             snapshot: { input: { source: "pipeline", account: "work" }, answer: pipeline },
+            // The discovery read, recorded beside the snapshot: with no jobIds, the source finds the active jobs through
+            // filter_records first, which is the read the `get_job_pipeline` call depends on.
+            discovery: { input: { source: "pipeline", account: "work" }, answer: named },
             probe: { input: { source: "pipeline", account: "work" }, answer: pipelineProbe },
           },
         },

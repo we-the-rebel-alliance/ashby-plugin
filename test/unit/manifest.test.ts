@@ -6,7 +6,23 @@
 import { readFileSync } from "node:fs"
 import { checkManifest, manifestHash, TESTED_OPENCODE } from "@we-the-rebel-alliance/plugin-contract/manifest"
 import { describe, expect, test } from "vitest"
+import { COMMIT_OUTPUTS } from "../../src/handlers/actions.ts"
+import { SCORECARD_OUTPUT } from "../../src/handlers/scorecard.ts"
 import { manifest, packageName, version } from "../../src/manifest.ts"
+
+/** Every commit's answer schema, by commit method, as the handler holds it. */
+const COMMIT_ANSWERS: Readonly<Record<string, unknown>> = { ...COMMIT_OUTPUTS, submit_scorecard: SCORECARD_OUTPUT }
+
+/** A schema without the person-facing annotations a declaration adds, so the two can be compared as shapes. */
+function annotatedFree(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(annotatedFree)
+  if (typeof value !== "object" || value === null) return value
+  return Object.fromEntries(
+    Object.entries(value as Record<string, unknown>)
+      .filter(([key]) => key !== "title" && key !== "description")
+      .map(([key, entry]) => [key, annotatedFree(entry)]),
+  )
+}
 
 const pkg = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")) as Record<string, any>
 const recorded = JSON.parse(readFileSync(new URL("./ashby-tools.json", import.meta.url), "utf8")) as { tools: { name: string }[] }
@@ -203,7 +219,7 @@ describe("the capabilities manifest", () => {
     })
     // The two snapshots read one Ashby tool each.
     expect(manifest.methods["tasks_list"]).toEqual({ class: "read", accounts: "optional", operations: ["get_pending_tasks"] })
-    expect(manifest.methods["pipeline_read"]).toEqual({ class: "read", accounts: "optional", operations: ["get_job_pipeline"] })
+    expect(manifest.methods["pipeline_read"]).toEqual({ class: "read", accounts: "optional", operations: ["get_job_pipeline", "filter_records"] })
     // Each typed write is a plan and its commit; the commit names no account, because its plan records one.
     expect(manifest.methods["plan_note"]).toEqual({ class: "read", accounts: "optional", plans: true, operations: ["add_note_to_candidate"] })
     expect(manifest.methods["commit_note"]).toEqual({ class: "write", accounts: "none", commits: "plan_note", operations: ["add_note_to_candidate"] })
@@ -238,9 +254,10 @@ describe("the capabilities manifest", () => {
       commits: "plan_candidate_consider",
       operations: ["consider_candidate_for_job"],
     })
-    // Revoking is a local write, so it narrows the access setting to an ask of its own.
+    // Revoking is a local write, so it narrows the access setting to an ask of its own, and its commit takes only the
+    // planId its plan answered.
     expect(manifest.methods["plan_revoke"]).toEqual({ class: "read", accounts: "optional", plans: true })
-    expect(manifest.methods["revoke"]).toEqual({ class: "write", accounts: "optional", commits: "plan_revoke", effect: "ask" })
+    expect(manifest.methods["revoke"]).toEqual({ class: "write", accounts: "none", commits: "plan_revoke", effect: "ask" })
     for (const [method] of own) expect(pkg["capabilities"].methods[method]).not.toHaveProperty("agent")
   })
 
@@ -310,6 +327,13 @@ describe("the capabilities manifest", () => {
     expect(byId["ashby.revoke"]?.appliesTo).toBeUndefined()
     for (const id of ["ashby.stage-change", "ashby.candidate-create", "ashby.candidate-consider"])
       expect(byId[id]?.appliesTo).toEqual({ sources: ["ashby.pipeline"] })
+    // Every action's output is the one its commit's handler answers, so a preview and its commit describe the same
+    // thing and a trust field agrees with `trust: "untrusted"` on both. A declaration adds titles; the shape is the
+    // handler's own.
+    for (const action of manifest.actions) {
+      expect({ action: action.id, output: annotatedFree(action.output) }).toEqual({ action: action.id, output: annotatedFree(COMMIT_ANSWERS[action.commit]) })
+      expect(JSON.stringify(action.output)).toContain('"trust"')
+    }
   })
 
   test("declares its three sources: one events feed and two snapshots", () => {
@@ -348,7 +372,16 @@ describe("the capabilities manifest", () => {
         method: "pipeline_read",
         input: { source: "pipeline" },
         service: { id: "ashby.pipeline", label: "Pipeline" },
-        operations: ["get_job_pipeline"],
+        operations: ["get_job_pipeline", "filter_records"],
+        params: {
+          jobIds: {
+            type: "array",
+            minItems: 1,
+            maxItems: 10,
+            items: { type: "string", minLength: 1, maxLength: 128 },
+            describe: "The Ashby job ids to count, at most ten. Leave it out and the source finds up to ten active jobs itself.",
+          },
+        },
         private: true,
         cost: { class: "free" },
         maxBytes: 65536,
@@ -362,6 +395,13 @@ describe("the capabilities manifest", () => {
       const method = manifest.methods[source.method]
       for (const operation of source.operations ?? []) expect(method?.operations).toContain(operation)
     }
+    // A commit takes only its planId, so every commit names no account; the account is its plan's own.
+    for (const [method, item] of Object.entries(manifest.methods)) {
+      if (item.commits === undefined) continue
+      expect({ method, accounts: item.accounts }).toEqual({ method, accounts: "none" })
+    }
+    // The pipeline's own read declares the discovery it makes, so a grant to the source covers filter_records too.
+    expect(manifest.methods["pipeline_read"]?.operations).toEqual(["get_job_pipeline", "filter_records"])
   })
 
   test("declares one bus event: the scorecard commit changes the interviews source", () => {
