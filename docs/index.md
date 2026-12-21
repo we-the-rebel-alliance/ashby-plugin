@@ -21,11 +21,13 @@ Ashby MCP server, so two accounts never share an OAuth credential, a permission 
 
 ## What it declares
 
-The plugin has six methods of its own: `status`, `events_list` and `probe`, which read the host and Ashby's MCP
-server, and `feedback_form`, `plan_scorecard` and `submit_scorecard`, which reach Ashby's public API for a form and a
-scorecard. There are 22 pass-through `mcp:<tool>` rows, one events source (`ashby.interviews`), one bus event
-(`changed`, after a scorecard commit), and no actions. The complete declaration is in [Capabilities](capabilities.md);
-the error codes are in [Errors](reference/errors.md).
+The plugin has nineteen methods of its own: `status` and `accounts_list`, which read the host; `events_list` and
+`probe`, which read the host and Ashby's MCP server; `feedback_form`, `plan_scorecard` and `submit_scorecard`, which
+reach Ashby's public API for a form and a scorecard; two snapshots, `tasks_list` and `pipeline_read`; and five more
+preview-then-commit pairs, a note, a stage change, a new candidate, a candidate considered for a job and a revoke. There
+are 22 pass-through `mcp:<tool>` rows, three sources (`ashby.interviews`, `ashby.tasks` and `ashby.pipeline`), one bus
+event (`changed`, after each commit that writes to Ashby) and six actions. The complete declaration is in
+[Capabilities](capabilities.md); the error codes are in [Errors](reference/errors.md).
 
 ## How a read works
 

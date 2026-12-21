@@ -1,5 +1,5 @@
 {
-  "$comment": "Recorded by test/conformance/fixture.test.ts through the plugin's real handlers, provider and register, over a fake Ashby MCP transport and a fake Ashby public API. This is a synthetic recording: two mcp accounts (work and personal), one events source, its probe, status, one feedback form, a scorecard preview and its attributed commit, with every person, job, id, link, key and message invented.",
+  "$comment": "Recorded by test/conformance/fixture.test.ts through the plugin's real handlers, provider and register, over a fake Ashby MCP transport and a fake Ashby public API. This is a synthetic recording: two mcp accounts (work and personal), one events source and its probe, status, two snapshots, one feedback form, six actions' previews and commits, the host key and its five grant cases, with every person, job, id, link, key and message invented.",
   "plugin": "@we-the-rebel-alliance/ashby-plugin",
   "accounts": {
     "real": false,
@@ -385,8 +385,308 @@
           "trust": "untrusted"
         }
       }
+    },
+    "ashby.tasks": {
+      "snapshot": {
+        "input": {
+          "source": "tasks",
+          "account": "work"
+        },
+        "answer": {
+          "account": "work",
+          "data": {
+            "items": [
+              {
+                "id": "task-1001",
+                "text": "Submit the systems design scorecard",
+                "done": false,
+                "due": "2026-11-21T17:00:00.000Z",
+                "note": "Scorecard"
+              },
+              {
+                "id": "task-1002",
+                "text": "Review the platform engineer application",
+                "done": false,
+                "note": "Candidate review"
+              },
+              {
+                "id": "task-1003",
+                "text": "Approve the offer for the data analyst",
+                "done": true,
+                "due": "2026-11-19"
+              }
+            ],
+            "editable": false
+          },
+          "asOf": "2026-11-20T12:00:00.000Z",
+          "trust": "untrusted"
+        }
+      },
+      "probe": {
+        "input": {
+          "source": "tasks",
+          "account": "work"
+        },
+        "answer": {
+          "source": "tasks",
+          "account": "work",
+          "owner": {
+            "id": "ashby:credential:cred-work",
+            "label": "Ashby (work)",
+            "verified": false
+          },
+          "trust": "untrusted"
+        }
+      }
+    },
+    "ashby.pipeline": {
+      "snapshot": {
+        "input": {
+          "source": "pipeline",
+          "account": "work"
+        },
+        "answer": {
+          "account": "work",
+          "data": {
+            "columns": [
+              {
+                "key": "job",
+                "label": "Job"
+              },
+              {
+                "key": "stage",
+                "label": "Stage"
+              },
+              {
+                "key": "candidates",
+                "label": "Candidates"
+              }
+            ],
+            "rows": [
+              {
+                "job": "Platform Engineer",
+                "stage": "Application Review",
+                "candidates": 12
+              },
+              {
+                "job": "Platform Engineer",
+                "stage": "Hiring Manager Screen",
+                "candidates": 5
+              },
+              {
+                "job": "Platform Engineer",
+                "stage": "Onsite",
+                "candidates": 2
+              },
+              {
+                "job": "Data Analyst",
+                "stage": "Application Review",
+                "candidates": 8
+              },
+              {
+                "job": "Data Analyst",
+                "stage": "Offer",
+                "candidates": 1
+              }
+            ]
+          },
+          "asOf": "2026-11-20T12:00:00.000Z",
+          "trust": "untrusted"
+        }
+      },
+      "probe": {
+        "input": {
+          "source": "pipeline",
+          "account": "work"
+        },
+        "answer": {
+          "source": "pipeline",
+          "account": "work",
+          "owner": {
+            "id": "ashby:credential:cred-work",
+            "label": "Ashby (work)",
+            "verified": false
+          },
+          "trust": "untrusted"
+        }
+      }
     }
   },
+  "actions": [
+    {
+      "id": "ashby.scorecard",
+      "preview": {
+        "answer": {
+          "output": {
+            "account": "work",
+            "applicationId": "550e8400-e29b-41d4-a716-446655440000",
+            "formDefinitionId": "c56d8409-8846-44a7-b09e-8959154bcf17",
+            "ratingPath": "technical_score",
+            "textPath": "feedback",
+            "score": 4,
+            "text": "Strong systems design, clear trade-offs.",
+            "attributedTo": "<redacted:email>"
+          },
+          "changes": [
+            "Submit 4 of Technical Score and the scorecard's text on the form Interview Scorecard for application 550e8400-e29b-41d4-a716-446655440000, credited to <redacted:email>."
+          ],
+          "cost": "Submitting a scorecard is free; Ashby's own rate limits apply.",
+          "trust": "untrusted"
+        }
+      },
+      "commit": {
+        "answer": {
+          "account": "work",
+          "applicationId": "550e8400-e29b-41d4-a716-446655440000",
+          "formDefinitionId": "c56d8409-8846-44a7-b09e-8959154bcf17",
+          "submittedFormInstanceId": "0209ec12-0611-4c74-8b86-2cce35acfc46",
+          "score": 4,
+          "attributedTo": "<redacted:email>",
+          "trust": "untrusted"
+        }
+      }
+    },
+    {
+      "id": "ashby.note",
+      "preview": {
+        "answer": {
+          "output": {
+            "account": "work",
+            "candidateId": "0f2a7c1e-8d4b-4a6f-9c3e-5b1d7e9f2a40",
+            "note": "Strong systems background; keep for the platform role.",
+            "added": true,
+            "trust": "untrusted"
+          },
+          "changes": [
+            "Add the note \"Strong systems background; keep for the platform role.\" to candidate 0f2a7c1e-8d4b-4a6f-9c3e-5b1d7e9f2a40.",
+            "Everyone with access to the candidate profile sees the note, and people following the candidate may be notified. The candidate is not emailed."
+          ],
+          "cost": "Adding a note is free; Ashby's own rate limits apply.",
+          "trust": "untrusted"
+        }
+      },
+      "commit": {
+        "answer": {
+          "account": "work",
+          "candidateId": "0f2a7c1e-8d4b-4a6f-9c3e-5b1d7e9f2a40",
+          "note": "Strong systems background; keep for the platform role.",
+          "added": true,
+          "trust": "untrusted"
+        }
+      }
+    },
+    {
+      "id": "ashby.stage-change",
+      "preview": {
+        "answer": {
+          "output": {
+            "account": "work",
+            "applicationId": "550e8400-e29b-41d4-a716-446655440000",
+            "stageId": "stage-onsite-01",
+            "moved": true,
+            "trust": "untrusted"
+          },
+          "changes": [
+            "Move application 550e8400-e29b-41d4-a716-446655440000 to stage stage-onsite-01.",
+            "The hiring team sees the new stage, and the stage's automatic activities run, which may email the candidate."
+          ],
+          "cost": "Moving a stage is free; Ashby's own rate limits apply.",
+          "trust": "untrusted"
+        }
+      },
+      "commit": {
+        "answer": {
+          "account": "work",
+          "applicationId": "550e8400-e29b-41d4-a716-446655440000",
+          "stageId": "stage-onsite-01",
+          "moved": true,
+          "trust": "untrusted"
+        }
+      }
+    },
+    {
+      "id": "ashby.candidate-create",
+      "preview": {
+        "answer": {
+          "output": {
+            "account": "work",
+            "name": "<redacted:personal>",
+            "email": "<redacted:personal>",
+            "created": true,
+            "trust": "untrusted"
+          },
+          "changes": [
+            "Create a candidate named Robin Example with the email <redacted:email>.",
+            "Everyone with access to candidates sees the new record."
+          ],
+          "cost": "Creating a candidate is free; Ashby's own rate limits apply.",
+          "trust": "untrusted"
+        }
+      },
+      "commit": {
+        "answer": {
+          "account": "work",
+          "name": "<redacted:personal>",
+          "email": "<redacted:personal>",
+          "created": true,
+          "trust": "untrusted"
+        }
+      }
+    },
+    {
+      "id": "ashby.candidate-consider",
+      "preview": {
+        "answer": {
+          "output": {
+            "account": "work",
+            "candidateId": "0f2a7c1e-8d4b-4a6f-9c3e-5b1d7e9f2a40",
+            "jobId": "9c4b2e6d-1f3a-4b8c-9d2e-6a7f8b9c0d1e",
+            "applied": true,
+            "trust": "untrusted"
+          },
+          "changes": [
+            "Add candidate 0f2a7c1e-8d4b-4a6f-9c3e-5b1d7e9f2a40 to the first stage of job 9c4b2e6d-1f3a-4b8c-9d2e-6a7f8b9c0d1e.",
+            "The job's hiring team sees the new application, and that stage's automatic activities may email the candidate."
+          ],
+          "cost": "Adding a candidate to a job is free; Ashby's own rate limits apply.",
+          "trust": "untrusted"
+        }
+      },
+      "commit": {
+        "answer": {
+          "account": "work",
+          "candidateId": "0f2a7c1e-8d4b-4a6f-9c3e-5b1d7e9f2a40",
+          "jobId": "9c4b2e6d-1f3a-4b8c-9d2e-6a7f8b9c0d1e",
+          "applied": true,
+          "trust": "untrusted"
+        }
+      }
+    },
+    {
+      "id": "ashby.revoke",
+      "preview": {
+        "answer": {
+          "output": {
+            "account": "work",
+            "revoked": true,
+            "trust": "untrusted"
+          },
+          "changes": [
+            "Revoke the Ashby sign-in for account \"work\" only. Other aliases keep their sign-ins."
+          ],
+          "cost": "Revoking a sign-in is free.",
+          "trust": "untrusted"
+        }
+      },
+      "commit": {
+        "answer": {
+          "account": "work",
+          "revoked": true,
+          "trust": "untrusted"
+        }
+      }
+    }
+  ],
   "rpc": {
     "inputs": {
       "plan_scorecard": {
@@ -394,11 +694,35 @@
         "formDefinitionId": "c56d8409-8846-44a7-b09e-8959154bcf17",
         "score": 4,
         "text": "Strong systems design, clear trade-offs."
-      }
+      },
+      "plan_note": {
+        "candidateId": "0f2a7c1e-8d4b-4a6f-9c3e-5b1d7e9f2a40",
+        "note": "Strong systems background; keep for the platform role."
+      },
+      "plan_stage_change": {
+        "applicationId": "550e8400-e29b-41d4-a716-446655440000",
+        "stageId": "stage-onsite-01"
+      },
+      "plan_candidate_create": {
+        "name": "<redacted:personal>",
+        "email": "<redacted:personal>"
+      },
+      "plan_candidate_consider": {
+        "candidateId": "0f2a7c1e-8d4b-4a6f-9c3e-5b1d7e9f2a40",
+        "jobId": "9c4b2e6d-1f3a-4b8c-9d2e-6a7f8b9c0d1e"
+      },
+      "plan_revoke": {}
     },
     "calls": [
       {
         "method": "submit_scorecard",
+        "ask": "denied",
+        "expect": {
+          "code": "PERMISSION_DENIED"
+        }
+      },
+      {
+        "method": "revoke",
         "ask": "denied",
         "expect": {
           "code": "PERMISSION_DENIED"
@@ -435,5 +759,146 @@
       "nextStep": null
     }
   },
-  "namespace": "Your Ashby interviews, candidates, pipeline and feedback through Ashby's MCP server, and an interview scorecard submitted as you through Ashby's API; change a candidate, note or stage only when asked."
+  "namespace": "Your Ashby interviews, candidates, pipeline and feedback through Ashby's MCP server, and an interview scorecard submitted as you through Ashby's API; change a candidate, note or stage only when asked.",
+  "grants": {
+    "publicKey": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA6kpsY+KcUgq+9VB7Ey7F+ZVHdq6+vnuSQh7qaRRG0iw=\n-----END PUBLIC KEY-----",
+    "cases": [
+      {
+        "name": "valid",
+        "token": "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiaG9zdF8yMDI2XzEyIiwidHlwIjoicGx1Z2luLWNvbnRyYWN0LWFjdCtqd3QifQ.eyJhdWQiOiJAd2UtdGhlLXJlYmVsLWFsbGlhbmNlL2FzaGJ5LXBsdWdpbiIsImNvbnN1bWVyIjoiY29uc3VtZXI6YXNoYnktZml4dHVyZSIsImNhcGFiaWxpdHkiOiJhc2hieS5jb21taXRfbm90ZSIsImFjY291bnQiOiJ3b3JrIiwic2NvcGUiOnt9LCJhY3QiOiJhc2hieS5ub3RlIiwiZGlnZXN0Ijoic2hhMjU2OmI4NmRhNjU4MzIxNmZhMjM1NzZmOWMxNTMyNzIyNmRhM2M0YWExMTU1MDEyYjBmZjkyOTJlOTIxOTIwMzY1NWEiLCJtYW5pZmVzdCI6InNoYTI1NjphYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhIiwiaWF0IjoxNzk5OTk5OTk1LCJleHAiOjE4MDAwMDAwNTUsImp0aSI6ImFzaGJ5X25vdGVfdmFsaWRfMSIsImNmbSI6dHJ1ZX0.A5sg1IsA1EwaCNm75NpTMYDg72pZ2hWRgEGBk3XtItLccQ1MHjkPJvMVTZhVnyBFpJzKpdhKu68lkzQbeEVZBA",
+        "input": {
+          "planId": "plan_fixture_note_1"
+        },
+        "request": {
+          "act": "ashby.note",
+          "actions": {
+            "ashby.note": "required"
+          },
+          "audience": "@we-the-rebel-alliance/ashby-plugin",
+          "consumer": "consumer:ashby-fixture",
+          "capability": "ashby.commit_note",
+          "account": "work",
+          "scope": {},
+          "manifest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "now": 1800000000
+        },
+        "store": {
+          "used": []
+        },
+        "expect": {
+          "ok": true
+        }
+      },
+      {
+        "name": "wrong audience",
+        "token": "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiaG9zdF8yMDI2XzEyIiwidHlwIjoicGx1Z2luLWNvbnRyYWN0LWFjdCtqd3QifQ.eyJhdWQiOiJAd2UtdGhlLXJlYmVsLWFsbGlhbmNlL290aGVyLXBsdWdpbiIsImNvbnN1bWVyIjoiY29uc3VtZXI6YXNoYnktZml4dHVyZSIsImNhcGFiaWxpdHkiOiJhc2hieS5jb21taXRfbm90ZSIsImFjY291bnQiOiJ3b3JrIiwic2NvcGUiOnt9LCJhY3QiOiJhc2hieS5ub3RlIiwiZGlnZXN0Ijoic2hhMjU2OmI4NmRhNjU4MzIxNmZhMjM1NzZmOWMxNTMyNzIyNmRhM2M0YWExMTU1MDEyYjBmZjkyOTJlOTIxOTIwMzY1NWEiLCJtYW5pZmVzdCI6InNoYTI1NjphYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhIiwiaWF0IjoxNzk5OTk5OTk1LCJleHAiOjE4MDAwMDAwNTUsImp0aSI6ImFzaGJ5X25vdGVfd3JvbmdfYXVkXzEiLCJjZm0iOnRydWV9.kReLA-ciBtM8UDsqvKN9hRcQQGG8iPvddQ69C-58otws2JpAXgp4Tzhj-b9UEps-3kg4VVNoeqrNoHT7YjzCDA",
+        "input": {
+          "planId": "plan_fixture_note_1"
+        },
+        "request": {
+          "act": "ashby.note",
+          "actions": {
+            "ashby.note": "required"
+          },
+          "audience": "@we-the-rebel-alliance/ashby-plugin",
+          "consumer": "consumer:ashby-fixture",
+          "capability": "ashby.commit_note",
+          "account": "work",
+          "scope": {},
+          "manifest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "now": 1800000000
+        },
+        "store": {
+          "used": []
+        },
+        "expect": {
+          "ok": false,
+          "code": "GRANT_AUDIENCE_MISMATCH"
+        }
+      },
+      {
+        "name": "replayed",
+        "token": "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiaG9zdF8yMDI2XzEyIiwidHlwIjoicGx1Z2luLWNvbnRyYWN0LWFjdCtqd3QifQ.eyJhdWQiOiJAd2UtdGhlLXJlYmVsLWFsbGlhbmNlL2FzaGJ5LXBsdWdpbiIsImNvbnN1bWVyIjoiY29uc3VtZXI6YXNoYnktZml4dHVyZSIsImNhcGFiaWxpdHkiOiJhc2hieS5jb21taXRfbm90ZSIsImFjY291bnQiOiJ3b3JrIiwic2NvcGUiOnt9LCJhY3QiOiJhc2hieS5ub3RlIiwiZGlnZXN0Ijoic2hhMjU2OmI4NmRhNjU4MzIxNmZhMjM1NzZmOWMxNTMyNzIyNmRhM2M0YWExMTU1MDEyYjBmZjkyOTJlOTIxOTIwMzY1NWEiLCJtYW5pZmVzdCI6InNoYTI1NjphYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhIiwiaWF0IjoxNzk5OTk5OTk1LCJleHAiOjE4MDAwMDAwNTUsImp0aSI6ImFzaGJ5X25vdGVfdmFsaWRfMSIsImNmbSI6dHJ1ZX0.A5sg1IsA1EwaCNm75NpTMYDg72pZ2hWRgEGBk3XtItLccQ1MHjkPJvMVTZhVnyBFpJzKpdhKu68lkzQbeEVZBA",
+        "input": {
+          "planId": "plan_fixture_note_1"
+        },
+        "request": {
+          "act": "ashby.note",
+          "actions": {
+            "ashby.note": "required"
+          },
+          "audience": "@we-the-rebel-alliance/ashby-plugin",
+          "consumer": "consumer:ashby-fixture",
+          "capability": "ashby.commit_note",
+          "account": "work",
+          "scope": {},
+          "manifest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "now": 1800000000
+        },
+        "store": {
+          "used": [
+            "ashby_note_valid_1"
+          ]
+        },
+        "expect": {
+          "ok": false,
+          "code": "GRANT_REPLAYED"
+        }
+      },
+      {
+        "name": "expired",
+        "token": "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiaG9zdF8yMDI2XzEyIiwidHlwIjoicGx1Z2luLWNvbnRyYWN0LWFjdCtqd3QifQ.eyJhdWQiOiJAd2UtdGhlLXJlYmVsLWFsbGlhbmNlL2FzaGJ5LXBsdWdpbiIsImNvbnN1bWVyIjoiY29uc3VtZXI6YXNoYnktZml4dHVyZSIsImNhcGFiaWxpdHkiOiJhc2hieS5jb21taXRfbm90ZSIsImFjY291bnQiOiJ3b3JrIiwic2NvcGUiOnt9LCJhY3QiOiJhc2hieS5ub3RlIiwiZGlnZXN0Ijoic2hhMjU2OmI4NmRhNjU4MzIxNmZhMjM1NzZmOWMxNTMyNzIyNmRhM2M0YWExMTU1MDEyYjBmZjkyOTJlOTIxOTIwMzY1NWEiLCJtYW5pZmVzdCI6InNoYTI1NjphYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhIiwiaWF0IjoxNzk5OTk5MDAwLCJleHAiOjE3OTk5OTkwNjAsImp0aSI6ImFzaGJ5X25vdGVfZXhwaXJlZF8xIiwiY2ZtIjp0cnVlfQ.WuisT6P2Dzin-Vi_udZhsN0wCxgL83AaPmch51G4p42Zkdblpv5KgH3JU6Nvjtlq3eDzoK6juxaLK7PdEyaLCQ",
+        "input": {
+          "planId": "plan_fixture_note_1"
+        },
+        "request": {
+          "act": "ashby.note",
+          "actions": {
+            "ashby.note": "required"
+          },
+          "audience": "@we-the-rebel-alliance/ashby-plugin",
+          "consumer": "consumer:ashby-fixture",
+          "capability": "ashby.commit_note",
+          "account": "work",
+          "scope": {},
+          "manifest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "now": 1800000000
+        },
+        "store": {
+          "used": []
+        },
+        "expect": {
+          "ok": false,
+          "code": "GRANT_EXPIRED"
+        }
+      },
+      {
+        "name": "digest mismatch",
+        "token": "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiaG9zdF8yMDI2XzEyIiwidHlwIjoicGx1Z2luLWNvbnRyYWN0LWFjdCtqd3QifQ.eyJhdWQiOiJAd2UtdGhlLXJlYmVsLWFsbGlhbmNlL2FzaGJ5LXBsdWdpbiIsImNvbnN1bWVyIjoiY29uc3VtZXI6YXNoYnktZml4dHVyZSIsImNhcGFiaWxpdHkiOiJhc2hieS5jb21taXRfbm90ZSIsImFjY291bnQiOiJ3b3JrIiwic2NvcGUiOnt9LCJhY3QiOiJhc2hieS5ub3RlIiwiZGlnZXN0Ijoic2hhMjU2OjY3MmM4NTI0YzY0YjE4OWE2N2Y2OTkxZjg0N2ExYzM2ZDFmNWJiNDE2NzFiZTE2ZGFiM2JiNDJmYjNhMWVmMTYiLCJtYW5pZmVzdCI6InNoYTI1NjphYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhIiwiaWF0IjoxNzk5OTk5OTk1LCJleHAiOjE4MDAwMDAwNTUsImp0aSI6ImFzaGJ5X25vdGVfZGlnZXN0XzEiLCJjZm0iOnRydWV9.gZOSA6nRPT6Yr71rChC6FIA9D4g12cSawYfZUDF8CHVc6N8wtfI4mkUMq6oIUd2yUVtYfEhg7Vr_AoJFx8f2AQ",
+        "input": {
+          "planId": "plan_fixture_note_1"
+        },
+        "request": {
+          "act": "ashby.note",
+          "actions": {
+            "ashby.note": "required"
+          },
+          "audience": "@we-the-rebel-alliance/ashby-plugin",
+          "consumer": "consumer:ashby-fixture",
+          "capability": "ashby.commit_note",
+          "account": "work",
+          "scope": {},
+          "manifest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "now": 1800000000
+        },
+        "store": {
+          "used": []
+        },
+        "expect": {
+          "ok": false,
+          "code": "GRANT_DIGEST_MISMATCH"
+        }
+      }
+    ]
+  }
 }

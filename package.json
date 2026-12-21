@@ -46,6 +46,7 @@
     "bundle": "node scripts/build.mjs",
     "test": "node scripts/check-presentation.mjs && vitest run",
     "conformance": "plugin-kit check",
+    "fixtures": "UPDATE_FIXTURES=1 vitest run test/conformance/fixture.test.ts",
     "test:pack": "node test/pack/pack.mjs"
   },
   "devDependencies": {
@@ -238,6 +239,95 @@
           "applicationFeedback.submit"
         ]
       },
+      "tasks_list": {
+        "class": "read",
+        "accounts": "optional",
+        "operations": [
+          "get_pending_tasks"
+        ]
+      },
+      "pipeline_read": {
+        "class": "read",
+        "accounts": "optional",
+        "operations": [
+          "get_job_pipeline"
+        ]
+      },
+      "plan_note": {
+        "class": "read",
+        "accounts": "optional",
+        "plans": true,
+        "operations": [
+          "add_note_to_candidate"
+        ]
+      },
+      "commit_note": {
+        "class": "write",
+        "accounts": "none",
+        "commits": "plan_note",
+        "operations": [
+          "add_note_to_candidate"
+        ]
+      },
+      "plan_stage_change": {
+        "class": "read",
+        "accounts": "optional",
+        "plans": true,
+        "operations": [
+          "change_application_stage"
+        ]
+      },
+      "commit_stage_change": {
+        "class": "send",
+        "accounts": "none",
+        "commits": "plan_stage_change",
+        "operations": [
+          "change_application_stage"
+        ]
+      },
+      "plan_candidate_create": {
+        "class": "read",
+        "accounts": "optional",
+        "plans": true,
+        "operations": [
+          "create_candidate"
+        ]
+      },
+      "commit_candidate_create": {
+        "class": "write",
+        "accounts": "none",
+        "commits": "plan_candidate_create",
+        "operations": [
+          "create_candidate"
+        ]
+      },
+      "plan_candidate_consider": {
+        "class": "read",
+        "accounts": "optional",
+        "plans": true,
+        "operations": [
+          "consider_candidate_for_job"
+        ]
+      },
+      "commit_candidate_consider": {
+        "class": "send",
+        "accounts": "none",
+        "commits": "plan_candidate_consider",
+        "operations": [
+          "consider_candidate_for_job"
+        ]
+      },
+      "plan_revoke": {
+        "class": "read",
+        "accounts": "optional",
+        "plans": true
+      },
+      "revoke": {
+        "class": "write",
+        "accounts": "optional",
+        "commits": "plan_revoke",
+        "effect": "ask"
+      },
       "mcp:add_note_to_candidate": {
         "class": "write",
         "accounts": "none",
@@ -417,9 +507,566 @@
           "class": "free"
         },
         "maxBytes": 65536
+      },
+      {
+        "id": "ashby.tasks",
+        "kind": "snapshot",
+        "category": "work",
+        "output": "list",
+        "method": "tasks_list",
+        "input": {
+          "source": "tasks"
+        },
+        "service": {
+          "id": "ashby.tasks",
+          "label": "Tasks"
+        },
+        "operations": [
+          "get_pending_tasks"
+        ],
+        "private": true,
+        "cost": {
+          "class": "free"
+        },
+        "maxBytes": 65536
+      },
+      {
+        "id": "ashby.pipeline",
+        "kind": "snapshot",
+        "category": "work",
+        "output": "table",
+        "method": "pipeline_read",
+        "input": {
+          "source": "pipeline"
+        },
+        "service": {
+          "id": "ashby.pipeline",
+          "label": "Pipeline"
+        },
+        "operations": [
+          "get_job_pipeline"
+        ],
+        "private": true,
+        "cost": {
+          "class": "free"
+        },
+        "maxBytes": 65536
       }
     ],
-    "actions": [],
+    "actions": [
+      {
+        "id": "ashby.scorecard",
+        "title": "Submit an interview scorecard",
+        "description": "Submit a rating and text on one interview's feedback form, credited to the signed-in person in Ashby.",
+        "reversible": false,
+        "effect": "notify",
+        "preview": "plan_scorecard",
+        "commit": "submit_scorecard",
+        "appliesTo": {
+          "sources": [
+            "ashby.interviews"
+          ]
+        },
+        "input": {
+          "type": "object",
+          "title": "Interview scorecard",
+          "description": "One interview scorecard: the application, the feedback form, the interview event when it is known, the rating and the text.",
+          "properties": {
+            "applicationId": {
+              "type": "string",
+              "minLength": 36,
+              "maxLength": 36,
+              "title": "Application",
+              "description": "The application the scorecard is for, as an Ashby record gives it."
+            },
+            "formDefinitionId": {
+              "type": "string",
+              "minLength": 36,
+              "maxLength": 36,
+              "title": "Feedback form",
+              "description": "The feedback form to submit, as feedback_form answers it or the interview names it."
+            },
+            "interviewEventId": {
+              "type": "string",
+              "minLength": 36,
+              "maxLength": 36,
+              "title": "Interview event",
+              "description": "The interview event the scorecard belongs to, when the person names one. With it and the person's id, Ashby updates that interviewer's scorecard rather than adding a second."
+            },
+            "score": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 4,
+              "title": "Rating",
+              "description": "The rating, 1 to 4, written to the form's Score field."
+            },
+            "text": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 20000,
+              "title": "Scorecard text",
+              "description": "The scorecard text, written to the form's first RichText field or, when it has none, as the rating's comments."
+            }
+          },
+          "required": [
+            "applicationId",
+            "formDefinitionId",
+            "score",
+            "text"
+          ],
+          "additionalProperties": false
+        },
+        "output": {
+          "type": "object",
+          "title": "A submitted scorecard",
+          "properties": {
+            "account": {
+              "type": "string",
+              "minLength": 1,
+              "title": "Account"
+            },
+            "applicationId": {
+              "type": "string",
+              "minLength": 1,
+              "title": "Application"
+            },
+            "formDefinitionId": {
+              "type": "string",
+              "minLength": 1,
+              "title": "Feedback form"
+            },
+            "submittedFormInstanceId": {
+              "type": "string",
+              "minLength": 1,
+              "title": "Submitted form instance"
+            },
+            "score": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 4,
+              "title": "Rating"
+            },
+            "attributedTo": {
+              "type": "string",
+              "minLength": 1,
+              "title": "Attributed to"
+            },
+            "trust": {
+              "type": "string",
+              "enum": [
+                "untrusted"
+              ],
+              "title": "Trust"
+            }
+          },
+          "required": [
+            "account",
+            "applicationId",
+            "formDefinitionId",
+            "submittedFormInstanceId",
+            "score",
+            "attributedTo",
+            "trust"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "ashby.note",
+        "title": "Add a note to a candidate",
+        "description": "Draft a note on one candidate profile, then save it when the person confirms.",
+        "reversible": false,
+        "effect": "local",
+        "preview": "plan_note",
+        "commit": "commit_note",
+        "appliesTo": {
+          "sources": [
+            "ashby.interviews"
+          ]
+        },
+        "input": {
+          "type": "object",
+          "title": "Note on a candidate",
+          "description": "One candidate profile, the note text and, when it replies to an existing note, that note's id.",
+          "properties": {
+            "candidateId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "title": "Candidate",
+              "description": "The candidate the note belongs to, as an Ashby record gives the id."
+            },
+            "note": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 20000,
+              "title": "Note",
+              "description": "The note text, exactly as it will be shown on the profile."
+            },
+            "replyToNoteId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "title": "Note to reply to",
+              "description": "The id of an existing note this one replies to, or nothing for a new note."
+            }
+          },
+          "required": [
+            "candidateId",
+            "note"
+          ],
+          "additionalProperties": false
+        },
+        "output": {
+          "type": "object",
+          "title": "A note added to a candidate",
+          "properties": {
+            "account": {
+              "type": "string",
+              "minLength": 1,
+              "title": "Account"
+            },
+            "candidateId": {
+              "type": "string",
+              "minLength": 1,
+              "title": "Candidate"
+            },
+            "note": {
+              "type": "string",
+              "minLength": 1,
+              "title": "Note"
+            },
+            "replyToNoteId": {
+              "type": "string",
+              "minLength": 1,
+              "title": "Note to reply to"
+            },
+            "added": {
+              "type": "boolean",
+              "title": "Added"
+            },
+            "trust": {
+              "type": "string",
+              "enum": [
+                "untrusted"
+              ],
+              "title": "Trust"
+            }
+          },
+          "required": [
+            "account",
+            "candidateId",
+            "note",
+            "added",
+            "trust"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "ashby.stage-change",
+        "title": "Move an application to another stage",
+        "description": "Move one application to another stage, or archive it, with the archive reason Ashby records.",
+        "reversible": false,
+        "effect": "notify",
+        "preview": "plan_stage_change",
+        "commit": "commit_stage_change",
+        "appliesTo": {
+          "sources": [
+            "ashby.pipeline"
+          ]
+        },
+        "input": {
+          "type": "object",
+          "title": "Application stage change",
+          "description": "One application, the stage it moves to and, when it is archived, the reason Ashby records.",
+          "properties": {
+            "applicationId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "title": "Application",
+              "description": "The application to move, as an Ashby record gives the id."
+            },
+            "stageId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "title": "Stage",
+              "description": "The stage to move the application to, by id, including Archived."
+            },
+            "archiveReasonId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "title": "Archive reason",
+              "description": "The archive reason Ashby records when the stage is Archived, by id. Ashby requires one then."
+            }
+          },
+          "required": [
+            "applicationId",
+            "stageId"
+          ],
+          "additionalProperties": false
+        },
+        "output": {
+          "type": "object",
+          "title": "A moved application",
+          "properties": {
+            "account": {
+              "type": "string",
+              "minLength": 1,
+              "title": "Account"
+            },
+            "applicationId": {
+              "type": "string",
+              "minLength": 1,
+              "title": "Application"
+            },
+            "stageId": {
+              "type": "string",
+              "minLength": 1,
+              "title": "Stage"
+            },
+            "archiveReasonId": {
+              "type": "string",
+              "minLength": 1,
+              "title": "Archive reason"
+            },
+            "moved": {
+              "type": "boolean",
+              "title": "Moved"
+            },
+            "trust": {
+              "type": "string",
+              "enum": [
+                "untrusted"
+              ],
+              "title": "Trust"
+            }
+          },
+          "required": [
+            "account",
+            "applicationId",
+            "stageId",
+            "moved",
+            "trust"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "ashby.candidate-create",
+        "title": "Create a candidate",
+        "description": "Create one candidate record from the contact details the person gave.",
+        "reversible": false,
+        "effect": "local",
+        "preview": "plan_candidate_create",
+        "commit": "commit_candidate_create",
+        "appliesTo": {
+          "sources": [
+            "ashby.pipeline"
+          ]
+        },
+        "input": {
+          "type": "object",
+          "title": "A new candidate",
+          "description": "The contact details the person gave for one candidate.",
+          "properties": {
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "title": "Name",
+              "description": "The candidate name, as the person gave it."
+            },
+            "email": {
+              "type": "string",
+              "minLength": 3,
+              "maxLength": 320,
+              "title": "Email",
+              "description": "The candidate email, only when the person gave one."
+            },
+            "phone": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "title": "Phone",
+              "description": "The candidate phone number, only when the person gave one."
+            }
+          },
+          "required": [
+            "name"
+          ],
+          "additionalProperties": false
+        },
+        "output": {
+          "type": "object",
+          "title": "A created candidate",
+          "properties": {
+            "account": {
+              "type": "string",
+              "minLength": 1,
+              "title": "Account"
+            },
+            "candidateId": {
+              "type": "string",
+              "minLength": 1,
+              "title": "Candidate"
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "title": "Name"
+            },
+            "email": {
+              "type": "string",
+              "minLength": 3,
+              "title": "Email"
+            },
+            "phone": {
+              "type": "string",
+              "minLength": 1,
+              "title": "Phone"
+            },
+            "created": {
+              "type": "boolean",
+              "title": "Created"
+            },
+            "trust": {
+              "type": "string",
+              "enum": [
+                "untrusted"
+              ],
+              "title": "Trust"
+            }
+          },
+          "required": [
+            "account",
+            "name",
+            "created",
+            "trust"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "ashby.candidate-consider",
+        "title": "Add a candidate to a job",
+        "description": "Add one candidate to the first stage of one job's interview plan.",
+        "reversible": false,
+        "effect": "notify",
+        "preview": "plan_candidate_consider",
+        "commit": "commit_candidate_consider",
+        "appliesTo": {
+          "sources": [
+            "ashby.pipeline"
+          ]
+        },
+        "input": {
+          "type": "object",
+          "title": "A candidate for a job",
+          "description": "One candidate and the job whose first stage they are added to.",
+          "properties": {
+            "candidateId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "title": "Candidate",
+              "description": "The candidate to add, as an Ashby record gives the id."
+            },
+            "jobId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "title": "Job",
+              "description": "The job whose first stage the candidate is added to."
+            }
+          },
+          "required": [
+            "candidateId",
+            "jobId"
+          ],
+          "additionalProperties": false
+        },
+        "output": {
+          "type": "object",
+          "title": "A candidate added to a job",
+          "properties": {
+            "account": {
+              "type": "string",
+              "minLength": 1,
+              "title": "Account"
+            },
+            "candidateId": {
+              "type": "string",
+              "minLength": 1,
+              "title": "Candidate"
+            },
+            "jobId": {
+              "type": "string",
+              "minLength": 1,
+              "title": "Job"
+            },
+            "applied": {
+              "type": "boolean",
+              "title": "Applied"
+            },
+            "trust": {
+              "type": "string",
+              "enum": [
+                "untrusted"
+              ],
+              "title": "Trust"
+            }
+          },
+          "required": [
+            "account",
+            "candidateId",
+            "jobId",
+            "applied",
+            "trust"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "ashby.revoke",
+        "title": "Revoke an Ashby account",
+        "description": "Revoke one account alias's Ashby sign-in, leaving every other alias alone.",
+        "reversible": true,
+        "effect": "local",
+        "preview": "plan_revoke",
+        "commit": "revoke",
+        "input": {
+          "type": "object",
+          "title": "Revoke an Ashby account",
+          "description": "No input: the account is the alias the call names.",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "output": {
+          "type": "object",
+          "title": "A revoked Ashby account",
+          "properties": {
+            "account": {
+              "type": "string",
+              "minLength": 1,
+              "title": "Account"
+            },
+            "revoked": {
+              "type": "boolean",
+              "title": "Revoked"
+            }
+          },
+          "required": [
+            "account",
+            "revoked"
+          ],
+          "additionalProperties": false
+        }
+      }
+    ],
     "events": {
       "changed": {}
     }

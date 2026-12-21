@@ -58,6 +58,8 @@ export interface Provider {
   owner(account: string): Promise<Owner>
   /** One `list_interviews` answer, as Ashby sent it: the caller reads it, never trusts it as content. */
   listInterviews(call: ProviderCall, input: Readonly<Record<string, unknown>>): Promise<unknown>
+  /** One call of any of the alias's Ashby MCP tools, by the tool's own name. */
+  tool(call: ProviderCall, tool: string, input: Readonly<Record<string, unknown>>): Promise<unknown>
 }
 
 const SIGN_IN_NEXT = "Sign in to that account's Ashby server, then call probe."
@@ -158,6 +160,31 @@ const toolContext = (call: ProviderCall) =>
 
 /** The plugin's provider, over the host's MCP servers and tools. */
 export function createProvider(context: ProviderContext): Provider {
+  /**
+   * One tool of the alias's server, run with the call's context. A server this plugin cannot reach, a tool it does not
+   * list and an empty answer are each refused before or after the call, never answered as nothing.
+   */
+  async function readTool(call: ProviderCall, tool: string, input: Readonly<Record<string, unknown>>): Promise<unknown> {
+    const server = await connected(context, call.account)
+    const action = toolAction(server.name, tool)
+    const entry = (await context.tool.list()).find((candidate) => candidate.id === action)
+    if (entry === undefined) {
+      throw new RegisterError(
+        refusal("UNAVAILABLE", `the ${server.name} server lists no ${tool}`, "Update the plugin, or check that Ashby's MCP server offers this tool."),
+      )
+    }
+    call.signal.throwIfAborted()
+    let result: Awaited<ReturnType<typeof entry.execute>>
+    try {
+      result = await entry.execute(input as never, toolContext(call))
+    } catch (error) {
+      refusalFor(error, server.name, tool, call.signal)
+    }
+    const data = resultData(result)
+    if (data === undefined) throw new RegisterError(refusal("UNAVAILABLE", `Ashby's ${tool} answered nothing`, RETRY_NEXT))
+    return data
+  }
+
   return {
     async owner(account) {
       const record = await probeServer(context, account)
@@ -172,23 +199,12 @@ export function createProvider(context: ProviderContext): Provider {
       return { id: `ashby:credential:${encodeURIComponent(id)}`, label: label || "Ashby sign-in", verified: false }
     },
 
-    async listInterviews(call, input) {
-      const server = await connected(context, call.account)
-      const action = toolAction(server.name, LIST_TOOL)
-      const tool = (await context.tool.list()).find((entry) => entry.id === action)
-      if (tool === undefined) {
-        throw new RegisterError(refusal("UNAVAILABLE", `the ${server.name} server lists no ${LIST_TOOL}`, RETRY_NEXT))
-      }
-      call.signal.throwIfAborted()
-      let result: Awaited<ReturnType<typeof tool.execute>>
-      try {
-        result = await tool.execute(input as never, toolContext(call))
-      } catch (error) {
-        refusalFor(error, server.name, LIST_TOOL, call.signal)
-      }
-      const data = resultData(result)
-      if (data === undefined) throw new RegisterError(refusal("UNAVAILABLE", `Ashby's ${LIST_TOOL} answered nothing`, RETRY_NEXT))
-      return data
+    listInterviews(call, input) {
+      return readTool(call, LIST_TOOL, input)
+    },
+
+    tool(call, tool, input) {
+      return readTool(call, tool, input)
     },
   }
 }

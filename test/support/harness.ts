@@ -36,6 +36,32 @@ export interface InterviewRecord {
 /** How a fake account's `list_interviews` fails, when it does. */
 type Failure = "rate-limit" | "unavailable" | "permission" | "empty" | "text"
 
+/** The tools Ashby's MCP server lists to a signed-in account, as `test/unit/ashby-tools.json` records them. */
+const ASHBY_TOOLS: readonly string[] = [
+  "add_note_to_candidate",
+  "change_application_stage",
+  "consider_candidate_for_job",
+  "create_ai_interviewer",
+  "create_ai_interviewer_version",
+  "create_candidate",
+  "describe_object_fields",
+  "filter_records",
+  "get_ai_interviewer_details",
+  "get_ai_screening_interview_analytics",
+  "get_ai_screening_interview_results",
+  "get_candidate",
+  "get_interview_details",
+  "get_interview_plan",
+  "get_job_pipeline",
+  "get_pending_tasks",
+  "get_record_details",
+  "get_submitted_feedback",
+  "list_interviews",
+  "search_records_by_name",
+  "submit_mcp_feedback",
+  "update_ai_interviewer_outline",
+]
+
 /** One alias's fake server and its answer. */
 export interface HarnessAccount {
   /** The host's server state; `missing` means `registerAccounts` set it but the host does not list it. */
@@ -48,6 +74,10 @@ export interface HarnessAccount {
   readonly listTool?: boolean | undefined
   /** Replace `list_interviews`' answer for the found interviews. */
   readonly answer?: ((found: readonly InterviewRecord[], input: Readonly<Record<string, unknown>>) => unknown) | undefined
+  /** Extra MCP tools this alias's server lists, each with the answer it gives. */
+  readonly tools?: Readonly<Record<string, unknown>> | undefined
+  /** Tools this alias's server does not list, though the plugin may ask for them. */
+  readonly absentTools?: readonly string[] | undefined
   readonly fail?: Failure | undefined
   /** The message a `text` answer carries, or a failure's own line. */
   readonly message?: string | undefined
@@ -69,6 +99,8 @@ interface HarnessOptions {
   readonly emails?: Readonly<Record<string, string | undefined>> | undefined
   /** The environment the workspace reads a key from, instead of the process's own. */
   readonly env?: Readonly<Record<string, string | undefined>> | undefined
+  /** Answer an ask with an allow, as a person clicking yes does; the default declines. */
+  readonly answerAsks?: boolean | undefined
 }
 
 /** One recorded call the fake MCP server received. */
@@ -247,12 +279,19 @@ export async function startHarness(options: HarnessOptions = {}): Promise<Harnes
     return { output: envelope(listed, input, { truncated: found.length > listed.length }) }
   }
 
+  /** The tool list this server offers: Ashby's own 22 tools, less any the account says are absent. */
+  const toolNames = (account: HarnessAccount): string[] => {
+    const names = account.listTool === false ? [] : [...ASHBY_TOOLS]
+    for (const tool of Object.keys(account.tools ?? {})) if (!names.includes(tool)) names.push(tool)
+    return names.filter((name) => !(account.absentTools ?? []).includes(name))
+  }
+
   const allTools = () => {
     const list: { id: string; server: string; alias: string; tool: string }[] = []
     for (const server of servers) {
       if (server.state !== "connected") continue
       const account = accountOf(server.alias)
-      for (const tool of account.listTool === false ? [] : ["list_interviews"]) {
+      for (const tool of toolNames(account)) {
         list.push({ id: toolAction(server.name, tool), server: server.name, alias: server.alias, tool })
       }
     }
@@ -337,6 +376,8 @@ export async function startHarness(options: HarnessOptions = {}): Promise<Harnes
             const request = requestId(entry.tool)
             calls.push({ alias: entry.alias, tool: entry.tool, request, input: (input ?? {}) as Record<string, unknown> })
             if (entry.tool === "list_interviews") return answerFor(entry.alias, request, (input ?? {}) as Record<string, unknown>)
+            const scripted = accountOf(entry.alias).tools?.[entry.tool]
+            if (scripted !== undefined) return { output: scripted }
             return { output: { tool: entry.tool, request, input } }
           },
         }))
@@ -382,7 +423,8 @@ export async function startHarness(options: HarnessOptions = {}): Promise<Harnes
         const rules = [...(agents.find((entry) => entry.id === input.agent)?.permissions ?? []), ...(session?.permissions ?? [])]
         const effect = evaluate(rules, input.action, "*")
         if (effect === "deny") throw Object.assign(new Error(`Permission.BlockedError: ${input.action}`), { _tag: "Permission.BlockedError" })
-        if (effect === "ask") throw Object.assign(new Error(`Permission.DeclinedError: ${input.action}`), { _tag: "Permission.DeclinedError" })
+        if (effect === "ask" && options.answerAsks !== true)
+          throw Object.assign(new Error(`Permission.DeclinedError: ${input.action}`), { _tag: "Permission.DeclinedError" })
       },
       async hook() {
         return { async dispose() {} }

@@ -228,6 +228,8 @@ describe("repository style", () => {
     const changelog = text("CHANGELOG.md")
     expect(changelog).toMatch(new RegExp(`^## ${version.replaceAll(".", "\\.")} `, "m"))
     expect(changelog).not.toMatch(/^## 0\.0\.[12]\b/m)
+    // Work on an unreleased branch records itself above the released section, never instead of it.
+    expect(changelog).toMatch(/^## Unreleased$/m)
   })
 
   test("every page that names the contract pin names the tag and commit it is installed at", () => {

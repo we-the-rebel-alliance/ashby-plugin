@@ -1004,14 +1004,14 @@ var require_foldFlowLines = __commonJS({
     var FOLD_FLOW = "flow";
     var FOLD_BLOCK = "block";
     var FOLD_QUOTED = "quoted";
-    function foldFlowLines(text6, indent, mode = "flow", { indentAtStart, lineWidth = 80, minContentWidth = 20, onFold, onOverflow } = {}) {
+    function foldFlowLines(text8, indent, mode = "flow", { indentAtStart, lineWidth = 80, minContentWidth = 20, onFold, onOverflow } = {}) {
       if (!lineWidth || lineWidth < 0)
-        return text6;
+        return text8;
       if (lineWidth < minContentWidth)
         minContentWidth = 0;
       const endStep = Math.max(1 + minContentWidth, 1 + lineWidth - indent.length);
-      if (text6.length <= endStep)
-        return text6;
+      if (text8.length <= endStep)
+        return text8;
       const folds = [];
       const escapedFolds = {};
       let end = lineWidth - indent.length;
@@ -1028,14 +1028,14 @@ var require_foldFlowLines = __commonJS({
       let escStart = -1;
       let escEnd = -1;
       if (mode === FOLD_BLOCK) {
-        i = consumeMoreIndentedLines(text6, i, indent.length);
+        i = consumeMoreIndentedLines(text8, i, indent.length);
         if (i !== -1)
           end = i + endStep;
       }
-      for (let ch; ch = text6[i += 1]; ) {
+      for (let ch; ch = text8[i += 1]; ) {
         if (mode === FOLD_QUOTED && ch === "\\") {
           escStart = i;
-          switch (text6[i + 1]) {
+          switch (text8[i + 1]) {
             case "x":
               i += 3;
               break;
@@ -1052,12 +1052,12 @@ var require_foldFlowLines = __commonJS({
         }
         if (ch === "\n") {
           if (mode === FOLD_BLOCK)
-            i = consumeMoreIndentedLines(text6, i, indent.length);
+            i = consumeMoreIndentedLines(text8, i, indent.length);
           end = i + indent.length + endStep;
           split = void 0;
         } else {
           if (ch === " " && prev && prev !== " " && prev !== "\n" && prev !== "	") {
-            const next = text6[i + 1];
+            const next = text8[i + 1];
             if (next && next !== " " && next !== "\n" && next !== "	")
               split = i;
           }
@@ -1069,12 +1069,12 @@ var require_foldFlowLines = __commonJS({
             } else if (mode === FOLD_QUOTED) {
               while (prev === " " || prev === "	") {
                 prev = ch;
-                ch = text6[i += 1];
+                ch = text8[i += 1];
                 overflow = true;
               }
               const j = i > escEnd + 1 ? i - 2 : escStart - 1;
               if (escapedFolds[j])
-                return text6;
+                return text8;
               folds.push(j);
               escapedFolds[j] = true;
               end = j + endStep;
@@ -1089,39 +1089,39 @@ var require_foldFlowLines = __commonJS({
       if (overflow && onOverflow)
         onOverflow();
       if (folds.length === 0)
-        return text6;
+        return text8;
       if (onFold)
         onFold();
-      let res = text6.slice(0, folds[0]);
+      let res = text8.slice(0, folds[0]);
       for (let i2 = 0; i2 < folds.length; ++i2) {
         const fold = folds[i2];
-        const end2 = folds[i2 + 1] || text6.length;
+        const end2 = folds[i2 + 1] || text8.length;
         if (fold === 0)
           res = `
-${indent}${text6.slice(0, end2)}`;
+${indent}${text8.slice(0, end2)}`;
         else {
           if (mode === FOLD_QUOTED && escapedFolds[fold])
-            res += `${text6[fold]}\\`;
+            res += `${text8[fold]}\\`;
           res += `
-${indent}${text6.slice(fold + 1, end2)}`;
+${indent}${text8.slice(fold + 1, end2)}`;
         }
       }
       return res;
     }
-    function consumeMoreIndentedLines(text6, i, indent) {
+    function consumeMoreIndentedLines(text8, i, indent) {
       let end = i;
       let start = i + 1;
-      let ch = text6[start];
+      let ch = text8[start];
       while (ch === " " || ch === "	") {
         if (i < start + indent) {
-          ch = text6[++i];
+          ch = text8[++i];
         } else {
           do {
-            ch = text6[++i];
+            ch = text8[++i];
           } while (ch && ch !== "\n");
           end = i;
           start = i + 1;
-          ch = text6[start];
+          ch = text8[start];
         }
       }
       return end;
@@ -16910,8 +16910,8 @@ function credentialValue(value, quoted, key, query) {
   if (v.length < (loose ? 8 : 6)) return false;
   return /\d/.test(v) || /[^A-Za-z0-9]/.test(v) || /.[A-Z]/.test(v);
 }
-function secretFindings(text6) {
-  const value = String(text6 ?? "");
+function secretFindings(text8) {
+  const value = String(text8 ?? "");
   const findings = [];
   const add = (kind, index, assignment) => {
     findings.push(assignment === void 0 ? { kind, index } : { kind, index, assignment });
@@ -16949,8 +16949,8 @@ function secretFindings(text6) {
   }
   return findings;
 }
-function secretKinds(text6) {
-  return [...new Set(secretFindings(text6).map((finding) => finding.kind))];
+function secretKinds(text8) {
+  return [...new Set(secretFindings(text8).map((finding) => finding.kind))];
 }
 
 // node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-AFOVGCRD.js
@@ -18459,8 +18459,8 @@ function fail(code, what, next) {
   };
 }
 function safeDetail(raw) {
-  const text6 = typeof raw === "string" ? raw : raw instanceof Error ? raw.message : "";
-  const line = text6.replace(/[\u0000-\u001f\u007f]+/gu, " ").replace(/\s+/gu, " ").trim();
+  const text8 = typeof raw === "string" ? raw : raw instanceof Error ? raw.message : "";
+  const line = text8.replace(/[\u0000-\u001f\u007f]+/gu, " ").replace(/\s+/gu, " ").trim();
   if (line === "") return "";
   const secrets = secretKinds(line);
   if (secrets.length > 0) return `(redacted ${secrets.join(", ")})`;
@@ -18571,13 +18571,13 @@ async function resolveFromEndpoint(endpoint, audience, account, options, isExpli
       redirect: "error",
       signal
     });
-    const text6 = await response.text().catch(() => "");
+    const text8 = await response.text().catch(() => "");
     let body = void 0;
-    if (text6.trim() !== "") {
+    if (text8.trim() !== "") {
       try {
-        body = JSON.parse(text6);
+        body = JSON.parse(text8);
       } catch {
-        body = text6;
+        body = text8;
       }
     }
     if (response.status === 401) {
@@ -18941,13 +18941,13 @@ async function resolveConnectorFromEndpoint(endpoint, kind, account, options) {
       redirect: "error",
       signal
     });
-    const text6 = await response.text().catch(() => "");
+    const text8 = await response.text().catch(() => "");
     let body = void 0;
-    if (text6.trim() !== "") {
+    if (text8.trim() !== "") {
       try {
-        body = JSON.parse(text6);
+        body = JSON.parse(text8);
       } catch {
-        body = text6;
+        body = text8;
       }
     }
     if (response.status === 401) {
@@ -19295,15 +19295,15 @@ var IDENTITY_MAX = 320;
 var REASON_MAX = 160;
 function redactReason(reason) {
   if (typeof reason !== "string" || reason.length === 0) return "No reason was given.";
-  let text6 = reason.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim().replace(/([?&][^=\s&]+)=[^&\s]*/g, "$1=\u2026").replace(/\b(Bearer|Basic)\s+\S+/gi, "$1 \u2026").replace(/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*/g, "\u2026").replace(/\b(?:sk|pk|rk|ghp|gho|ghs|xox[abp])[-_][A-Za-z0-9_-]{12,}\b/g, "\u2026").replace(/\b[A-Za-z0-9_-]{40,}\b/g, "\u2026");
-  if (text6.length === 0) text6 = "No reason was given.";
-  if (text6.length > REASON_MAX) {
+  let text8 = reason.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim().replace(/([?&][^=\s&]+)=[^&\s]*/g, "$1=\u2026").replace(/\b(Bearer|Basic)\s+\S+/gi, "$1 \u2026").replace(/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*/g, "\u2026").replace(/\b(?:sk|pk|rk|ghp|gho|ghs|xox[abp])[-_][A-Za-z0-9_-]{12,}\b/g, "\u2026").replace(/\b[A-Za-z0-9_-]{40,}\b/g, "\u2026");
+  if (text8.length === 0) text8 = "No reason was given.";
+  if (text8.length > REASON_MAX) {
     let end = REASON_MAX - 1;
-    const code = text6.charCodeAt(end - 1);
+    const code = text8.charCodeAt(end - 1);
     if (end > 0 && code >= 55296 && code <= 56319) end--;
-    text6 = `${text6.slice(0, end)}\u2026`;
+    text8 = `${text8.slice(0, end)}\u2026`;
   }
-  return text6;
+  return text8;
 }
 function statusShortfall(shortfall) {
   return {
@@ -19427,9 +19427,9 @@ function defaultEventLogPath(name) {
 }
 var SAFE_TEXT_MAX = 128;
 function safeText(value, fallback) {
-  const text6 = value.trim() === "" ? fallback : value;
-  if (secretKinds(text6).length > 0) return "redacted";
-  const plain23 = text6.replace(/[\u0000-\u001f\u007f]+/g, " ").trim();
+  const text8 = value.trim() === "" ? fallback : value;
+  if (secretKinds(text8).length > 0) return "redacted";
+  const plain23 = text8.replace(/[\u0000-\u001f\u007f]+/g, " ").trim();
   if (plain23 === "") return fallback;
   return plain23.length > SAFE_TEXT_MAX ? plain23.slice(0, SAFE_TEXT_MAX) : plain23;
 }
@@ -19521,8 +19521,8 @@ function serialise(value) {
     return void 0;
   }
 }
-function holdsSecret(text6) {
-  return secretKinds(text6).length > 0;
+function holdsSecret(text8) {
+  return secretKinds(text8).length > 0;
 }
 var ACCOUNT = ALIAS_PATTERN;
 var ONE_LINE_RE = /^[^\r\n]+$/;
@@ -19596,11 +19596,11 @@ function isPlainObject2(value) {
   const prototype = Object.getPrototypeOf(value);
   return prototype === Object.prototype || prototype === null;
 }
-function surrogateProblem(text6) {
-  for (let index = 0; index < text6.length; index++) {
-    const unit = text6.charCodeAt(index);
+function surrogateProblem(text8) {
+  for (let index = 0; index < text8.length; index++) {
+    const unit = text8.charCodeAt(index);
     if (unit >= 55296 && unit <= 56319) {
-      const next = text6.charCodeAt(index + 1);
+      const next = text8.charCodeAt(index + 1);
       if (!(next >= 56320 && next <= 57343)) return "holds a lone surrogate";
       index++;
     } else if (unit >= 56320 && unit <= 57343) {
@@ -19619,18 +19619,18 @@ function textProblem(value, what, max = 200) {
   return void 0;
 }
 function accountProblem(value) {
-  const text6 = textProblem(value, "the account", 32);
-  if (text6 !== void 0) return text6;
+  const text8 = textProblem(value, "the account", 32);
+  if (text8 !== void 0) return text8;
   return ACCOUNT_ALIAS.test(value) ? void 0 : "the account is not an alias: lowercase letters, digits and underscores, starting with a letter";
 }
 function kidProblem(value) {
-  const text6 = textProblem(value, "the key id", 64);
-  if (text6 !== void 0) return text6;
+  const text8 = textProblem(value, "the key id", 64);
+  if (text8 !== void 0) return text8;
   return KID.test(value) ? void 0 : "the key id holds a character other than letters, digits, dot, underscore, colon or hyphen";
 }
 function jtiProblem(value) {
-  const text6 = textProblem(value, "the grant id", 128);
-  if (text6 !== void 0) return text6;
+  const text8 = textProblem(value, "the grant id", 128);
+  if (text8 !== void 0) return text8;
   return JTI.test(value) ? void 0 : "the grant id holds a character other than letters, digits, dot, underscore, colon or hyphen";
 }
 function hashProblem(value, what) {
@@ -19645,15 +19645,15 @@ var GrantInputError = class extends Error {
 var INDEX = /^(?:0|[1-9]\d*)$/;
 var MAX_SCOPE_TEXT = 200;
 var CONTROL2 = /[\u0000-\u001f\u007f-\u009f]/;
-function emit(sink, text6) {
-  sink.bytes += Buffer.byteLength(text6, "utf8");
+function emit(sink, text8) {
+  sink.bytes += Buffer.byteLength(text8, "utf8");
   if (sink.bytes > MAX_INPUT_BYTES) throw new GrantInputError(`the canonical JSON is over ${MAX_INPUT_BYTES} bytes`);
-  sink.parts.push(text6);
+  sink.parts.push(text8);
 }
-function emitString(sink, text6) {
-  const surrogate = surrogateProblem(text6);
+function emitString(sink, text8) {
+  const surrogate = surrogateProblem(text8);
   if (surrogate !== void 0) throw new GrantInputError(`a string ${surrogate}`);
-  emit(sink, JSON.stringify(text6));
+  emit(sink, JSON.stringify(text8));
 }
 function dataProperty(value, key, what) {
   const descriptor = Object.getOwnPropertyDescriptor(value, key);
@@ -19777,7 +19777,7 @@ var StrictJsonError = class extends Error {
   }
 };
 var NUMBER = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/;
-function strictJson(text6, what) {
+function strictJson(text8, what) {
   let index = 0;
   const fail2 = (detail2) => {
     throw new StrictJsonError(`${what} ${detail2}`);
@@ -19786,22 +19786,22 @@ function strictJson(text6, what) {
     throw new StrictJsonError(`${what} holds a duplicate key`);
   };
   const skip = () => {
-    while (index < text6.length) {
-      const character = text6[index];
+    while (index < text8.length) {
+      const character = text8[index];
       if (character === " " || character === "	" || character === "\n" || character === "\r") index++;
       else break;
     }
   };
   const parseString = () => {
-    if (text6[index] !== '"') fail2("is not JSON");
+    if (text8[index] !== '"') fail2("is not JSON");
     const start = index;
     index++;
-    while (index < text6.length) {
-      const code = text6.charCodeAt(index);
+    while (index < text8.length) {
+      const code = text8.charCodeAt(index);
       if (code === 34) {
         index++;
         try {
-          return JSON.parse(text6.slice(start, index));
+          return JSON.parse(text8.slice(start, index));
         } catch {
           return fail2("is not JSON");
         }
@@ -19816,13 +19816,13 @@ function strictJson(text6, what) {
     return fail2("is not JSON");
   };
   const parseNumber = () => {
-    const match = NUMBER.exec(text6.slice(index));
+    const match = NUMBER.exec(text8.slice(index));
     if (match === null) return fail2("is not JSON");
     index += match[0].length;
     return Number(match[0]);
   };
   const literal2 = (word, value) => {
-    if (!text6.startsWith(word, index)) fail2("is not JSON");
+    if (!text8.startsWith(word, index)) fail2("is not JSON");
     index += word.length;
     return value;
   };
@@ -19831,18 +19831,18 @@ function strictJson(text6, what) {
     index++;
     const out = [];
     skip();
-    if (text6[index] === "]") {
+    if (text8[index] === "]") {
       index++;
       return out;
     }
     while (true) {
       out.push(parseValue(depth + 1));
       skip();
-      if (text6[index] === ",") {
+      if (text8[index] === ",") {
         index++;
         continue;
       }
-      if (text6[index] === "]") {
+      if (text8[index] === "]") {
         index++;
         return out;
       }
@@ -19855,7 +19855,7 @@ function strictJson(text6, what) {
     const out = /* @__PURE__ */ Object.create(null);
     const keys = /* @__PURE__ */ new Set();
     skip();
-    if (text6[index] === "}") {
+    if (text8[index] === "}") {
       index++;
       return out;
     }
@@ -19865,15 +19865,15 @@ function strictJson(text6, what) {
       if (keys.has(key)) duplicate();
       keys.add(key);
       skip();
-      if (text6[index] !== ":") fail2("is not JSON");
+      if (text8[index] !== ":") fail2("is not JSON");
       index++;
       out[key] = parseValue(depth + 1);
       skip();
-      if (text6[index] === ",") {
+      if (text8[index] === ",") {
         index++;
         continue;
       }
-      if (text6[index] === "}") {
+      if (text8[index] === "}") {
         index++;
         return out;
       }
@@ -19882,7 +19882,7 @@ function strictJson(text6, what) {
   };
   const parseValue = (depth) => {
     skip();
-    const character = text6[index];
+    const character = text8[index];
     if (character === "{") return parseObject(depth + 1);
     if (character === "[") return parseArray(depth + 1);
     if (character === '"') return parseString();
@@ -19896,7 +19896,7 @@ function strictJson(text6, what) {
     skip();
     const value = parseValue(1);
     skip();
-    if (index !== text6.length) fail2("is not JSON");
+    if (index !== text8.length) fail2("is not JSON");
     return { ok: true, value };
   } catch (error2) {
     if (error2 instanceof StrictJsonError) return { ok: false, reason: error2.message };
@@ -20063,48 +20063,48 @@ function requestInvalid(reason) {
 }
 function normalizeRequest(request) {
   if (!isPlainObject2(request)) return requestInvalid("the request is not an object");
-  const record8 = request;
-  const actProblem = textProblem(record8["act"], "the requested action");
+  const record10 = request;
+  const actProblem = textProblem(record10["act"], "the requested action");
   if (actProblem !== void 0) return requestInvalid(actProblem);
-  const act = record8["act"];
-  const actions = record8["actions"];
+  const act = record10["act"];
+  const actions = record10["actions"];
   if (!isPlainObject2(actions)) return requestInvalid("the request has no actions map");
   if (!Object.hasOwn(actions, act)) return { ok: false, code: "GRANT_ACTION_DISALLOWED", reason: "the requested action is not one this verifier accepts" };
   const rule = actions[act];
   if (rule !== "required" && rule !== "optional") return requestInvalid("an action's confirmation rule is neither required nor optional");
-  const keysValue = record8["keys"];
+  const keysValue = record10["keys"];
   if (!isPlainObject2(keysValue)) return requestInvalid("the request has no trusted keys");
   if (!isPlainObject2(keysValue["keys"])) return requestInvalid("the trusted keys are not a map of key id to key");
   const revoked = keysValue["revoked"];
   if (revoked !== void 0 && (!Array.isArray(revoked) || revoked.some((kid) => typeof kid !== "string"))) {
     return requestInvalid("the revoked key ids are not a list of strings");
   }
-  const audience = textProblem(record8["audience"], "the expected audience");
+  const audience = textProblem(record10["audience"], "the expected audience");
   if (audience !== void 0) return requestInvalid(audience);
-  const consumer = textProblem(record8["consumer"], "the expected consumer");
+  const consumer = textProblem(record10["consumer"], "the expected consumer");
   if (consumer !== void 0) return requestInvalid(consumer);
-  const capability = textProblem(record8["capability"], "the expected capability");
+  const capability = textProblem(record10["capability"], "the expected capability");
   if (capability !== void 0) return requestInvalid(capability);
-  const account = accountProblem(record8["account"]);
+  const account = accountProblem(record10["account"]);
   if (account !== void 0) return requestInvalid(account);
-  const manifest2 = hashProblem(record8["manifest"], "the expected manifest hash");
+  const manifest2 = hashProblem(record10["manifest"], "the expected manifest hash");
   if (manifest2 !== void 0) return requestInvalid(manifest2);
   let scope2;
   try {
-    scope2 = canonicalScope(record8["scope"]);
+    scope2 = canonicalScope(record10["scope"]);
   } catch (error2) {
     return requestInvalid(error2 instanceof Error ? error2.message : "the expected scope cannot be read");
   }
-  const now = record8["now"];
+  const now = record10["now"];
   if (typeof now !== "number" || !Number.isFinite(now) || now < 0) return requestInvalid("the current time is not a number of seconds");
-  const store = record8["store"];
+  const store = record10["store"];
   if (typeof store !== "object" || store === null || typeof store.consume !== "function") return requestInvalid("the request has no store");
-  const skew = record8["clockSkewSec"];
+  const skew = record10["clockSkewSec"];
   const clockSkewSec = skew === void 0 ? DEFAULT_CLOCK_SKEW_SEC : skew;
   if (typeof clockSkewSec !== "number" || !Number.isFinite(clockSkewSec) || clockSkewSec < 0 || clockSkewSec > MAX_CLOCK_SKEW_SEC) {
     return requestInvalid(`the clock skew is not between 0 and ${MAX_CLOCK_SKEW_SEC} seconds`);
   }
-  const lifetime = record8["maxLifetimeSec"];
+  const lifetime = record10["maxLifetimeSec"];
   const maxLifetimeSec = lifetime === void 0 ? DEFAULT_MAX_LIFETIME_SEC : lifetime;
   if (typeof maxLifetimeSec !== "number" || !Number.isFinite(maxLifetimeSec) || maxLifetimeSec < 1 || maxLifetimeSec > MAX_LIFETIME_SEC) {
     return requestInvalid(`the maximum lifetime is not between 1 and ${MAX_LIFETIME_SEC} seconds`);
@@ -20112,17 +20112,17 @@ function normalizeRequest(request) {
   return {
     ok: true,
     value: {
-      grant: record8["grant"],
-      input: record8["input"],
+      grant: record10["grant"],
+      input: record10["input"],
       act,
       rule,
       keys: keysValue,
-      audience: record8["audience"],
-      consumer: record8["consumer"],
-      capability: record8["capability"],
-      account: record8["account"],
+      audience: record10["audience"],
+      consumer: record10["consumer"],
+      capability: record10["capability"],
+      account: record10["account"],
       scope: scope2,
-      manifest: record8["manifest"],
+      manifest: record10["manifest"],
       now,
       store,
       clockSkewSec,
@@ -22048,20 +22048,20 @@ var plain6 = (value) => typeof value === "object" && value !== null && !Array.is
 function refusalOf(error2) {
   if (error2 instanceof RegisterError) return error2.refusal;
   if (!plain6(error2) && !(error2 instanceof Error)) return void 0;
-  const record8 = error2;
-  const data = plain6(record8["data"]) ? record8["data"] : {};
-  const message3 = typeof record8["message"] === "string" ? record8["message"] : String(error2);
-  const raw = [record8["code"], data["code"], /^([A-Z][A-Z0-9_]*):/.exec(message3)?.[1]].find((code2) => typeof code2 === "string");
+  const record10 = error2;
+  const data = plain6(record10["data"]) ? record10["data"] : {};
+  const message3 = typeof record10["message"] === "string" ? record10["message"] : String(error2);
+  const raw = [record10["code"], data["code"], /^([A-Z][A-Z0-9_]*):/.exec(message3)?.[1]].find((code2) => typeof code2 === "string");
   if (raw === void 0) return void 0;
   const code = errorCodeOf(raw);
   if (code === void 0) return void 0;
-  const next = typeof record8["next"] === "string" ? record8["next"] : typeof data["next"] === "string" ? data["next"] : void 0;
+  const next = typeof record10["next"] === "string" ? record10["next"] : typeof data["next"] === "string" ? data["next"] : void 0;
   const fromMessage = /^[A-Z][A-Z0-9_]*:\s*([^]*?)(?:\.\s*Next step:\s*([^]*))?$/.exec(message3.split(/\r?\n/, 1)[0] ?? "");
-  const what = typeof record8["what"] === "string" ? record8["what"] : fromMessage?.[1] ?? message3.replace(/^[A-Z][A-Z0-9_]*:\s*/, "");
+  const what = typeof record10["what"] === "string" ? record10["what"] : fromMessage?.[1] ?? message3.replace(/^[A-Z][A-Z0-9_]*:\s*/, "");
   const step = next ?? fromMessage?.[2];
   if (step === void 0 || step.trim() === "") return void 0;
-  const account = typeof data["account"] === "string" ? data["account"] : typeof record8["account"] === "string" ? record8["account"] : void 0;
-  const shortfall = shortfallOf(data["shortfall"] ?? record8["shortfall"]);
+  const account = typeof data["account"] === "string" ? data["account"] : typeof record10["account"] === "string" ? record10["account"] : void 0;
+  const shortfall = shortfallOf(data["shortfall"] ?? record10["shortfall"]);
   return refusal(code, redactReason(what), redactReason(step), { ...account === void 0 ? {} : { account }, ...shortfall === void 0 ? {} : { shortfall } });
 }
 function permissionRefusal(error2, what) {
@@ -22177,15 +22177,15 @@ function planStore(options = {}) {
     record(answer, account, method) {
       prune();
       let stored;
-      let text6;
+      let text8;
       try {
         stored = structuredClone(answer);
-        text6 = JSON.stringify(stored);
+        text8 = JSON.stringify(stored);
       } catch {
         return { ok: false, code: "PLAN_INVALID", problems: ["the plan holds a value a copy cannot carry; a plan answer is plain JSON"] };
       }
-      if (text6 === void 0) return { ok: false, code: "PLAN_INVALID", problems: ["the plan is not JSON; a plan answer is a JSON object"] };
-      const bytes = Buffer.byteLength(text6);
+      if (text8 === void 0) return { ok: false, code: "PLAN_INVALID", problems: ["the plan is not JSON; a plan answer is a JSON object"] };
+      const bytes = Buffer.byteLength(text8);
       if (bytes > PLAN_MAX_BYTES) {
         return { ok: false, code: "PLAN_INVALID", problems: [`the plan is ${bytes} bytes of JSON, over the ${PLAN_MAX_BYTES}-byte limit`] };
       }
@@ -22822,9 +22822,9 @@ var INTENT_MAX = 200;
 var REQUEST_ID_RE = /^[A-Za-z0-9_-]{8,64}$/;
 var CURRENCY_RE = /^[a-z]{3}$/;
 function safeText2(value, fallback) {
-  const text6 = value.trim() === "" ? fallback : value;
-  if (secretKinds(text6).length > 0) return "redacted";
-  const plainText = text6.replace(/[\u0000-\u001f\u007f]+/g, " ").trim();
+  const text8 = value.trim() === "" ? fallback : value;
+  if (secretKinds(text8).length > 0) return "redacted";
+  const plainText = text8.replace(/[\u0000-\u001f\u007f]+/g, " ").trim();
   if (plainText === "") return fallback;
   return plainText.length > SAFE_TEXT_MAX2 ? plainText.slice(0, SAFE_TEXT_MAX2) : plainText;
 }
@@ -22841,8 +22841,8 @@ function nonEmpty2(value) {
   return trimmed === "" ? void 0 : trimmed;
 }
 function nonUnknown(value) {
-  const text6 = nonEmpty2(value);
-  return text6 === void 0 || text6 === "unknown" ? void 0 : text6;
+  const text8 = nonEmpty2(value);
+  return text8 === void 0 || text8 === "unknown" ? void 0 : text8;
 }
 function finiteNumber(value) {
   return typeof value === "number" && Number.isFinite(value) ? value : void 0;
@@ -23534,8 +23534,8 @@ function toolRegistrations(environment, context, bus) {
         recorded = true;
         recordCallOutcome(environment, callContext.sessionID, entry.name, void 0);
         environment.telemetry.record({ entry, door, trace, outcome: "ok", durationMs: performance.now() - started, value, replayed });
-        const text6 = textAnswerOf(value);
-        return text6 === void 0 ? { output: value, content: textOf(value) } : { output: value, content: text6.content, ...text6.metadata === void 0 ? {} : { metadata: text6.metadata } };
+        const text8 = textAnswerOf(value);
+        return text8 === void 0 ? { output: value, content: textOf(value) } : { output: value, content: text8.content, ...text8.metadata === void 0 ? {} : { metadata: text8.metadata } };
       } catch (error2) {
         if (prepared?.reservation !== void 0) environment.plans.release(prepared.reservation);
         const rawFailure = error2 instanceof RegisterError ? error2.refusal : permissionRefusal(error2, `${environment.name}.${entry.name}`);
@@ -23575,11 +23575,11 @@ function createBus(name, registration) {
       if (!BUS_EVENTS.includes(event)) {
         return { ok: false, reason: "invalid", problems: ["event: must be one of changed, status, account"] };
       }
-      const text6 = serialise(data);
-      if (text6 !== void 0 && holdsSecret(text6)) return { ok: false, reason: "secret" };
+      const text8 = serialise(data);
+      if (text8 !== void 0 && holdsSecret(text8)) return { ok: false, reason: "secret" };
       const checked2 = checkBusData(name, event, data);
       if (!checked2.ok) return { ok: false, reason: "invalid", problems: checked2.problems };
-      if (text6 === void 0) return { ok: false, reason: "invalid", problems: ["data: must be JSON"] };
+      if (text8 === void 0) return { ok: false, reason: "invalid", problems: ["data: must be JSON"] };
       try {
         await registration.events.emit(event, checked2.value);
       } catch {
@@ -23809,12 +23809,12 @@ var ACCOUNTS_SCHEMA = {
 };
 async function entryFor(parts, alias) {
   if (parts.accountDetails !== void 0) return parts.accountDetails(alias);
-  const record8 = await serverRecord(parts.context, alias).catch(() => ({ name: serverName(alias), state: "missing" }));
+  const record10 = await serverRecord(parts.context, alias).catch(() => ({ name: serverName(alias), state: "missing" }));
   return {
     account: alias,
-    server: record8.name,
-    ...record8.integrationID === void 0 ? {} : { integrationID: record8.integrationID },
-    active: record8.state === "connected"
+    server: record10.name,
+    ...record10.integrationID === void 0 ? {} : { integrationID: record10.integrationID },
+    active: record10.state === "connected"
   };
 }
 function createAccountsListHandler(parts) {
@@ -23834,6 +23834,438 @@ function createAccountsListHandler(parts) {
       const aliases = plan.ok ? plan.value.accounts.map((account) => account.alias) : [];
       const accounts = await Promise.all(aliases.map((alias) => entryFor(parts, alias)));
       return { accounts, trust: TRUST };
+    }
+  };
+}
+
+// src/handlers/actions.ts
+var INTERVIEWS = "ashby.interviews";
+var PIPELINE = "ashby.pipeline";
+var record3 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var text3 = (value) => typeof value === "string" && value.trim() !== "" ? value.trim() : void 0;
+function storedPlan(call, method) {
+  const plan = record3(call.plan) ? call.plan : {};
+  const output = record3(plan["output"]) ? plan["output"] : {};
+  if (plan["method"] !== method || text3(output["account"]) !== call.account) {
+    throw new RegisterError(
+      refusal("PLAN_INVALID", `the stored plan is not the ${method} plan its preview answered`, "Plan the change again, then commit the new planId.")
+    );
+  }
+  return output;
+}
+function idIn(answer, keys) {
+  if (!record3(answer)) return void 0;
+  const levels = [answer, record3(answer["data"]) ? answer["data"] : {}];
+  for (const level of levels) {
+    for (const key of keys) {
+      const found = text3(level[key]);
+      if (found !== void 0) return found;
+    }
+  }
+  return void 0;
+}
+var COMMIT_NOTE = {
+  type: "object",
+  properties: {
+    account: { type: "string", minLength: 1 },
+    candidateId: { type: "string", minLength: 1 },
+    note: { type: "string", minLength: 1 },
+    replyToNoteId: { type: "string", minLength: 1 },
+    added: { type: "boolean" },
+    trust: { type: "string", enum: ["untrusted"] }
+  },
+  required: ["account", "candidateId", "note", "added", "trust"],
+  additionalProperties: false
+};
+var COMMIT_STAGE = {
+  type: "object",
+  properties: {
+    account: { type: "string", minLength: 1 },
+    applicationId: { type: "string", minLength: 1 },
+    stageId: { type: "string", minLength: 1 },
+    archiveReasonId: { type: "string", minLength: 1 },
+    moved: { type: "boolean" },
+    trust: { type: "string", enum: ["untrusted"] }
+  },
+  required: ["account", "applicationId", "stageId", "moved", "trust"],
+  additionalProperties: false
+};
+var COMMIT_CREATE = {
+  type: "object",
+  properties: {
+    account: { type: "string", minLength: 1 },
+    candidateId: { type: "string", minLength: 1 },
+    name: { type: "string", minLength: 1 },
+    email: { type: "string", minLength: 3 },
+    phone: { type: "string", minLength: 1 },
+    created: { type: "boolean" },
+    trust: { type: "string", enum: ["untrusted"] }
+  },
+  required: ["account", "name", "created", "trust"],
+  additionalProperties: false
+};
+var COMMIT_CONSIDER = {
+  type: "object",
+  properties: {
+    account: { type: "string", minLength: 1 },
+    candidateId: { type: "string", minLength: 1 },
+    jobId: { type: "string", minLength: 1 },
+    applied: { type: "boolean" },
+    trust: { type: "string", enum: ["untrusted"] }
+  },
+  required: ["account", "candidateId", "jobId", "applied", "trust"],
+  additionalProperties: false
+};
+var COMMIT_REVOKE = {
+  type: "object",
+  properties: {
+    account: { type: "string", minLength: 1 },
+    revoked: { type: "boolean" },
+    trust: { type: "string", enum: ["untrusted"] }
+  },
+  required: ["account", "revoked", "trust"],
+  additionalProperties: false
+};
+var EMPTY_INPUT = { type: "object", properties: {}, additionalProperties: false };
+var NOTE_INPUT = {
+  type: "object",
+  properties: {
+    candidateId: {
+      type: "string",
+      minLength: 1,
+      maxLength: 200,
+      title: "Candidate",
+      description: "The candidate the note belongs to, as an Ashby record gives the id."
+    },
+    note: { type: "string", minLength: 1, maxLength: 2e4, title: "Note", description: "The note text, exactly as it will be shown on the profile." },
+    replyToNoteId: {
+      type: "string",
+      minLength: 1,
+      maxLength: 200,
+      title: "Note to reply to",
+      description: "The id of an existing note this one replies to, or nothing for a new note."
+    }
+  },
+  required: ["candidateId", "note"],
+  additionalProperties: false
+};
+var NOTE_REASON = "Add a note to a candidate profile for the signed-in user.";
+function createPlanNoteHandler() {
+  return {
+    description: "Preview adding a note to one candidate profile through Ashby: the candidate, the note text and whether it replies to an existing note, with nothing saved. It answers the planId commit_note commits.",
+    input: NOTE_INPUT,
+    output: COMMIT_NOTE,
+    async run(input, call) {
+      const candidateId = text3(input["candidateId"]);
+      const note2 = text3(input["note"]);
+      const replyTo = text3(input["replyToNoteId"]);
+      if (candidateId === void 0 || note2 === void 0) {
+        throw new RegisterError(
+          refusal("INPUT_INVALID", "the note names no candidate or no text", "Pass candidateId and note, as the action's schema describes.")
+        );
+      }
+      return {
+        method: "commit_note",
+        output: {
+          account: call.account,
+          candidateId,
+          note: note2,
+          ...replyTo === void 0 ? {} : { replyToNoteId: replyTo },
+          added: true,
+          trust: "untrusted"
+        },
+        changes: [
+          `Add the note "${note2.slice(0, 200)}" to candidate ${candidateId}${replyTo === void 0 ? "" : `, replying to note ${replyTo}`}.`,
+          "Everyone with access to the candidate profile sees the note, and people following the candidate may be notified. The candidate is not emailed."
+        ],
+        cost: "Adding a note is free; Ashby's own rate limits apply.",
+        trust: "untrusted"
+      };
+    }
+  };
+}
+function createCommitNoteHandler(parts) {
+  return {
+    description: "Commit a plan_note: add the note it previewed to the same candidate with add_note_to_candidate, as the account's own Ashby user. It takes only the planId plan_note answered.",
+    input: COMMIT_INPUT,
+    output: COMMIT_NOTE,
+    async run(_input, call) {
+      const output = storedPlan(call, "commit_note");
+      const candidateId = text3(output["candidateId"]);
+      const note2 = text3(output["note"]);
+      const replyTo = text3(output["replyToNoteId"]);
+      if (candidateId === void 0 || note2 === void 0) {
+        throw new RegisterError(
+          refusal("PLAN_INVALID", "the stored plan carries no candidate or no note text", "Plan the note again, then commit the new planId.")
+        );
+      }
+      const answer = await parts.provider.tool(call, "add_note_to_candidate", {
+        candidateId,
+        noteText: note2,
+        ...replyTo === void 0 ? {} : { replyToNoteId: replyTo },
+        reason: NOTE_REASON
+      });
+      await call.bus.emit("changed", { capability: INTERVIEWS, account: call.account, reason: "note" });
+      return {
+        account: call.account,
+        candidateId: idIn(answer, ["candidateId"]) ?? candidateId,
+        note: note2,
+        ...replyTo === void 0 ? {} : { replyToNoteId: replyTo },
+        added: true,
+        trust: "untrusted"
+      };
+    }
+  };
+}
+var STAGE_INPUT = {
+  type: "object",
+  properties: {
+    applicationId: {
+      type: "string",
+      minLength: 1,
+      maxLength: 200,
+      title: "Application",
+      description: "The application to move, as an Ashby record gives the id."
+    },
+    stageId: { type: "string", minLength: 1, maxLength: 200, title: "Stage", description: "The stage to move the application to, by id, including Archived." },
+    archiveReasonId: {
+      type: "string",
+      minLength: 1,
+      maxLength: 200,
+      title: "Archive reason",
+      description: "The archive reason Ashby records when the stage is Archived, by id. Ashby requires one then."
+    }
+  },
+  required: ["applicationId", "stageId"],
+  additionalProperties: false
+};
+var STAGE_REASON = "Move an application to another stage because the signed-in user asked for it.";
+function createPlanStageChangeHandler() {
+  return {
+    description: "Preview moving one application to another Ashby stage, including Archived, and the archive reason it records; nothing is moved. It answers the planId commit_stage_change commits.",
+    input: STAGE_INPUT,
+    output: COMMIT_STAGE,
+    async run(input, call) {
+      const applicationId = text3(input["applicationId"]);
+      const stageId = text3(input["stageId"]);
+      const archiveReasonId = text3(input["archiveReasonId"]);
+      if (applicationId === void 0 || stageId === void 0) {
+        throw new RegisterError(
+          refusal("INPUT_INVALID", "the stage change names no application or no stage", "Pass applicationId and stageId, as the action's schema describes.")
+        );
+      }
+      return {
+        method: "commit_stage_change",
+        output: {
+          account: call.account,
+          applicationId,
+          stageId,
+          ...archiveReasonId === void 0 ? {} : { archiveReasonId },
+          moved: true,
+          trust: "untrusted"
+        },
+        changes: [
+          `Move application ${applicationId} to stage ${stageId}${archiveReasonId === void 0 ? "" : `, archived for reason ${archiveReasonId}`}.`,
+          "The hiring team sees the new stage, and the stage's automatic activities run, which may email the candidate."
+        ],
+        cost: "Moving a stage is free; Ashby's own rate limits apply.",
+        trust: "untrusted"
+      };
+    }
+  };
+}
+function createCommitStageChangeHandler(parts) {
+  return {
+    description: "Commit a plan_stage_change: move the application it previewed to the same stage with change_application_stage, as the account's own Ashby user. It takes only the planId plan_stage_change answered.",
+    input: COMMIT_INPUT,
+    output: COMMIT_STAGE,
+    async run(_input, call) {
+      const output = storedPlan(call, "commit_stage_change");
+      const applicationId = text3(output["applicationId"]);
+      const stageId = text3(output["stageId"]);
+      const archiveReasonId = text3(output["archiveReasonId"]);
+      if (applicationId === void 0 || stageId === void 0) {
+        throw new RegisterError(
+          refusal("PLAN_INVALID", "the stored plan carries no application or no stage", "Plan the move again, then commit the new planId.")
+        );
+      }
+      await parts.provider.tool(call, "change_application_stage", {
+        applicationId,
+        stageId,
+        ...archiveReasonId === void 0 ? {} : { archiveReasonId },
+        reason: STAGE_REASON
+      });
+      await call.bus.emit("changed", { capability: PIPELINE, account: call.account, reason: "stage" });
+      return {
+        account: call.account,
+        applicationId,
+        stageId,
+        ...archiveReasonId === void 0 ? {} : { archiveReasonId },
+        moved: true,
+        trust: "untrusted"
+      };
+    }
+  };
+}
+var CREATE_INPUT = {
+  type: "object",
+  properties: {
+    name: { type: "string", minLength: 1, maxLength: 200, title: "Name", description: "The candidate name, as the person gave it." },
+    email: { type: "string", minLength: 3, maxLength: 320, title: "Email", description: "The candidate email, only when the person gave one." },
+    phone: { type: "string", minLength: 1, maxLength: 64, title: "Phone", description: "The candidate phone number, only when the person gave one." }
+  },
+  required: ["name"],
+  additionalProperties: false
+};
+var CREATE_REASON = "Create a candidate record from the details the signed-in user gave.";
+function createPlanCandidateCreateHandler() {
+  return {
+    description: "Preview creating one candidate in Ashby from the details the person gave: the name and, when given, the email and phone; nothing is created. It answers the planId commit_candidate_create commits.",
+    input: CREATE_INPUT,
+    output: COMMIT_CREATE,
+    async run(input, call) {
+      const name = text3(input["name"]);
+      const email3 = text3(input["email"]);
+      const phone = text3(input["phone"]);
+      if (name === void 0) {
+        throw new RegisterError(refusal("INPUT_INVALID", "the candidate has no name", "Pass name, as the action's schema describes."));
+      }
+      return {
+        method: "commit_candidate_create",
+        output: {
+          account: call.account,
+          name,
+          ...email3 === void 0 ? {} : { email: email3 },
+          ...phone === void 0 ? {} : { phone },
+          created: true,
+          trust: "untrusted"
+        },
+        changes: [
+          `Create a candidate named ${name}${email3 === void 0 ? "" : ` with the email ${email3}`}${phone === void 0 ? "" : ` and the phone ${phone}`}.`,
+          "Everyone with access to candidates sees the new record."
+        ],
+        cost: "Creating a candidate is free; Ashby's own rate limits apply.",
+        trust: "untrusted"
+      };
+    }
+  };
+}
+function createCommitCandidateCreateHandler(parts) {
+  return {
+    description: "Commit a plan_candidate_create: create the candidate it previewed with create_candidate, as the account's own Ashby user. It takes only the planId plan_candidate_create answered.",
+    input: COMMIT_INPUT,
+    output: COMMIT_CREATE,
+    async run(_input, call) {
+      const output = storedPlan(call, "commit_candidate_create");
+      const name = text3(output["name"]);
+      const email3 = text3(output["email"]);
+      const phone = text3(output["phone"]);
+      if (name === void 0) {
+        throw new RegisterError(refusal("PLAN_INVALID", "the stored plan carries no candidate name", "Plan the candidate again, then commit the new planId."));
+      }
+      const answer = await parts.provider.tool(call, "create_candidate", {
+        name,
+        ...email3 === void 0 ? {} : { email: email3 },
+        ...phone === void 0 ? {} : { phoneNumber: phone },
+        reason: CREATE_REASON
+      });
+      const candidateId = idIn(answer, ["candidateId", "id"]);
+      await call.bus.emit("changed", { capability: PIPELINE, account: call.account, reason: "candidate" });
+      return {
+        account: call.account,
+        ...candidateId === void 0 ? {} : { candidateId },
+        name,
+        ...email3 === void 0 ? {} : { email: email3 },
+        ...phone === void 0 ? {} : { phone },
+        created: true,
+        trust: "untrusted"
+      };
+    }
+  };
+}
+var CONSIDER_INPUT = {
+  type: "object",
+  properties: {
+    candidateId: { type: "string", minLength: 1, maxLength: 200, title: "Candidate", description: "The candidate to add, as an Ashby record gives the id." },
+    jobId: { type: "string", minLength: 1, maxLength: 200, title: "Job", description: "The job whose first stage the candidate is added to." }
+  },
+  required: ["candidateId", "jobId"],
+  additionalProperties: false
+};
+var CONSIDER_REASON = "Add a candidate to a job's first stage because the signed-in user asked for it.";
+function createPlanCandidateConsiderHandler() {
+  return {
+    description: "Preview adding one candidate to the first stage of one job's Ashby interview plan; nothing is added. It answers the planId commit_candidate_consider commits.",
+    input: CONSIDER_INPUT,
+    output: COMMIT_CONSIDER,
+    async run(input, call) {
+      const candidateId = text3(input["candidateId"]);
+      const jobId = text3(input["jobId"]);
+      if (candidateId === void 0 || jobId === void 0) {
+        throw new RegisterError(
+          refusal("INPUT_INVALID", "the move names no candidate or no job", "Pass candidateId and jobId, as the action's schema describes.")
+        );
+      }
+      return {
+        method: "commit_candidate_consider",
+        output: { account: call.account, candidateId, jobId, applied: true, trust: "untrusted" },
+        changes: [
+          `Add candidate ${candidateId} to the first stage of job ${jobId}.`,
+          "The job's hiring team sees the new application, and that stage's automatic activities may email the candidate."
+        ],
+        cost: "Adding a candidate to a job is free; Ashby's own rate limits apply.",
+        trust: "untrusted"
+      };
+    }
+  };
+}
+function createCommitCandidateConsiderHandler(parts) {
+  return {
+    description: "Commit a plan_candidate_consider: add the candidate it previewed to the same job with consider_candidate_for_job, as the account's own Ashby user. It takes only the planId plan_candidate_consider answered.",
+    input: COMMIT_INPUT,
+    output: COMMIT_CONSIDER,
+    async run(_input, call) {
+      const output = storedPlan(call, "commit_candidate_consider");
+      const candidateId = text3(output["candidateId"]);
+      const jobId = text3(output["jobId"]);
+      if (candidateId === void 0 || jobId === void 0) {
+        throw new RegisterError(refusal("PLAN_INVALID", "the stored plan carries no candidate or no job", "Plan the move again, then commit the new planId."));
+      }
+      await parts.provider.tool(call, "consider_candidate_for_job", { candidateId, jobId, reason: CONSIDER_REASON });
+      await call.bus.emit("changed", { capability: PIPELINE, account: call.account, reason: "candidate" });
+      return { account: call.account, candidateId, jobId, applied: true, trust: "untrusted" };
+    }
+  };
+}
+function createPlanRevokeHandler() {
+  return {
+    description: "Preview revoking one Ashby account alias's sign-in, leaving every other alias alone; nothing is revoked. It answers the planId revoke commits.",
+    input: EMPTY_INPUT,
+    output: COMMIT_REVOKE,
+    async run(_input, call) {
+      return {
+        method: "revoke",
+        output: { account: call.account, revoked: true, trust: "untrusted" },
+        changes: [`Revoke the Ashby sign-in for account "${call.account}" only. Other aliases keep their sign-ins.`],
+        cost: "Revoking a sign-in is free.",
+        trust: "untrusted"
+      };
+    }
+  };
+}
+function createRevokeHandler(parts) {
+  return {
+    description: "Commit a plan_revoke: revoke the sign-in of the one account alias it previewed, and leave every other alias signed in. It takes only the planId plan_revoke answered.",
+    input: COMMIT_INPUT,
+    output: COMMIT_REVOKE,
+    async run(_input, call) {
+      const output = storedPlan(call, "revoke");
+      if (output["revoked"] !== true) {
+        throw new RegisterError(refusal("PLAN_INVALID", "the stored plan does not answer a revoke", "Plan the revoke again, then commit the new planId."));
+      }
+      parts.workspace.revoke(call.account);
+      await parts.revokeAccount?.(call.account, call.signal);
+      return { account: call.account, revoked: true, trust: "untrusted" };
     }
   };
 }
@@ -23862,24 +24294,24 @@ var MAX_CALLS = 26;
 var LOOKBACK_CALLS = 8;
 var MIN_WINDOW_MS = 36e5;
 var MAX_INTERVIEWERS = 19;
-var record3 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
-var text3 = (value) => typeof value === "string" && value.trim() !== "" ? value.trim() : typeof value === "number" && Number.isFinite(value) ? String(value) : void 0;
+var record4 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var text4 = (value) => typeof value === "string" && value.trim() !== "" ? value.trim() : typeof value === "number" && Number.isFinite(value) ? String(value) : void 0;
 var first = (values) => values.find((value) => value !== void 0);
 var ISO_WITH_ZONE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(?:Z|[+-]\d{2}:?\d{2})$/;
 var EMAIL = /[^\s@]+@[^\s@]+\.[^\s@]+/;
 var TIME_KEYS = ["startTime", "start_time", "startsAt", "startAt", "start", "startDateTime", "scheduledStartTime"];
 function timeOf(value) {
-  const at = typeof value === "string" ? value.trim() : record3(value) ? text3(value["dateTime"] ?? value["date_time"]) : void 0;
+  const at = typeof value === "string" ? value.trim() : record4(value) ? text4(value["dateTime"] ?? value["date_time"]) : void 0;
   if (!at || !ISO_WITH_ZONE.test(at)) return void 0;
   const time3 = Date.parse(at);
   return Number.isFinite(time3) ? time3 : void 0;
 }
 var nameOf = (value) => {
-  const name = text3(value)?.replace(/\s+/g, " ");
+  const name = text4(value)?.replace(/\s+/g, " ");
   return name && !EMAIL.test(name) ? name : void 0;
 };
 var idOf = (value) => {
-  const id = text3(value);
+  const id = text4(value);
   return id && /^[\w.:-]{1,200}$/.test(id) ? id : void 0;
 };
 function person(value, idKeys) {
@@ -23887,15 +24319,15 @@ function person(value, idKeys) {
     const name2 = nameOf(value);
     return name2 ? { name: name2 } : void 0;
   }
-  if (!record3(value)) return void 0;
+  if (!record4(value)) return void 0;
   const id = first(idKeys.map((key) => idOf(value[key])));
-  const joined = [text3(value["firstName"]), text3(value["lastName"])].filter(Boolean).join(" ");
+  const joined = [text4(value["firstName"]), text4(value["lastName"])].filter(Boolean).join(" ");
   const name = first([nameOf(value["name"]), nameOf(value["fullName"]), nameOf(value["displayName"]), nameOf(joined)]);
   if (!id && !name) return void 0;
   return { ...id ? { id } : {}, ...name ? { name } : {} };
 }
 function ashbyUrl(value) {
-  const raw = text3(value);
+  const raw = text4(value);
   if (!raw) return void 0;
   try {
     const url2 = new URL(raw);
@@ -23912,30 +24344,30 @@ function maskContacts(value) {
   return value.replace(EMAIL, "[email]").replace(PHONE, (match) => DATE.test(match) ? match : "[phone]");
 }
 function interviewFromObject(item2) {
-  const event = record3(item2["interviewEvent"]) ? item2["interviewEvent"] : {};
-  const interview = record3(item2["interview"]) ? item2["interview"] : {};
-  const job = record3(item2["job"]) ? item2["job"] : {};
+  const event = record4(item2["interviewEvent"]) ? item2["interviewEvent"] : {};
+  const interview = record4(item2["interview"]) ? item2["interview"] : {};
+  const job = record4(item2["job"]) ? item2["job"] : {};
   const id = first([idOf(item2["interviewEventId"]), idOf(event["id"])]);
   const time3 = first([...TIME_KEYS.map((key) => timeOf(item2[key])), ...TIME_KEYS.map((key) => timeOf(event[key]))]);
   if (!id || time3 === void 0) return void 0;
   const title = first([
-    text3(item2["interviewTitle"]),
-    text3(item2["interviewName"]),
-    text3(item2["title"]),
-    text3(item2["name"]),
-    text3(interview["title"]),
-    text3(interview["name"])
+    text4(item2["interviewTitle"]),
+    text4(item2["interviewName"]),
+    text4(item2["title"]),
+    text4(item2["name"]),
+    text4(interview["title"]),
+    text4(interview["name"])
   ]);
   const jobTitle = first([
-    text3(item2["jobTitle"]),
-    text3(item2["jobName"]),
-    text3(job["title"]),
-    text3(job["name"]),
-    typeof item2["job"] === "string" ? text3(item2["job"]) : void 0
+    text4(item2["jobTitle"]),
+    text4(item2["jobName"]),
+    text4(job["title"]),
+    text4(job["name"]),
+    typeof item2["job"] === "string" ? text4(item2["job"]) : void 0
   ]);
   const candidate = person(item2["candidate"], ["id", "candidateId"]) ?? person({ id: item2["candidateId"], name: item2["candidateName"] }, ["id"]);
   const panel = first(["interviewers", "interviewerUsers", "panel"].map((key) => Array.isArray(item2[key]) ? item2[key] : void 0)) ?? [];
-  const status = `${text3(item2["status"]) ?? ""} ${text3(event["status"]) ?? ""}`;
+  const status = `${text4(item2["status"]) ?? ""} ${text4(event["status"]) ?? ""}`;
   const url2 = first(["url", "link", "ashbyUrl", "interviewUrl", "candidateUrl", "applicationUrl", "profileUrl"].map((key) => ashbyUrl(item2[key])));
   return {
     id,
@@ -23964,10 +24396,10 @@ function readInterviews(data, window) {
     truncated
   });
   const fromList = (list2, truncated = false) => {
-    const interviews = list2.flatMap((item2) => record3(item2) ? interviewFromObject(item2) ?? [] : []);
+    const interviews = list2.flatMap((item2) => record4(item2) ? interviewFromObject(item2) ?? [] : []);
     return answer(interviews, list2.length - interviews.length, truncated);
   };
-  if (record3(data) && record3(data["data"])) {
+  if (record4(data) && record4(data["data"])) {
     const inner = data["data"];
     const list2 = inner["interviews"];
     if (!Array.isArray(list2)) {
@@ -23982,7 +24414,7 @@ function readInterviews(data, window) {
     return answer(read.interviews, read.unreadable, inner["truncated"] === true || narrower);
   }
   if (Array.isArray(data)) return fromList(data);
-  if (record3(data) && Array.isArray(data["interviews"])) return fromList(data["interviews"], data["truncated"] === true);
+  if (record4(data) && Array.isArray(data["interviews"])) return fromList(data["interviews"], data["truncated"] === true);
   const body = typeof data === "string" ? data.trim() : "";
   if (body === "") return answer([], 1);
   return NONE2.test(body) ? answer([], 0) : answer([], 1);
@@ -24189,35 +24621,35 @@ async function listEvents(options, call, input) {
 }
 
 // src/provider/scorecard.ts
-var record4 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
-var text4 = (value) => typeof value === "string" && value.trim() !== "" ? value.trim() : void 0;
+var record5 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var text5 = (value) => typeof value === "string" && value.trim() !== "" ? value.trim() : void 0;
 var bool = (value) => value === true;
 function optionsOf(value) {
   if (!Array.isArray(value)) return void 0;
   const options = value.flatMap((entry) => {
-    if (!record4(entry)) return [];
-    const optionValue2 = text4(entry["value"]);
+    if (!record5(entry)) return [];
+    const optionValue2 = text5(entry["value"]);
     if (optionValue2 === void 0) return [];
-    return [{ label: text4(entry["label"]) ?? optionValue2, value: optionValue2 }];
+    return [{ label: text5(entry["label"]) ?? optionValue2, value: optionValue2 }];
   });
   return options.length > 0 ? options : void 0;
 }
 function fieldOf(entry) {
-  if (!record4(entry)) return void 0;
-  const field = record4(entry["field"]) ? entry["field"] : entry;
-  const path = text4(field["path"]);
+  if (!record5(entry)) return void 0;
+  const field = record5(entry["field"]) ? entry["field"] : entry;
+  const path = text5(field["path"]);
   if (path === void 0) return void 0;
-  const type = text4(field["type"]) ?? "String";
-  const title = text4(field["title"]) ?? text4(field["humanReadablePath"]) ?? path;
+  const type = text5(field["type"]) ?? "String";
+  const title = text5(field["title"]) ?? text5(field["humanReadablePath"]) ?? path;
   const options = optionsOf(field["selectableValues"]);
   return { path, type, title, required: bool(entry["isRequired"]), ...options === void 0 ? {} : { options } };
 }
 function fieldsOf2(formDefinition) {
-  if (!record4(formDefinition)) return [];
+  if (!record5(formDefinition)) return [];
   const sections = Array.isArray(formDefinition["sections"]) ? formDefinition["sections"] : [];
   const fields = [];
   for (const section of sections) {
-    if (!record4(section) || !Array.isArray(section["fields"])) continue;
+    if (!record5(section) || !Array.isArray(section["fields"])) continue;
     for (const entry of section["fields"]) {
       const field = fieldOf(entry);
       if (field !== void 0) fields.push(field);
@@ -24226,9 +24658,9 @@ function fieldsOf2(formDefinition) {
   return fields;
 }
 function formFrom(data) {
-  if (!record4(data)) throw unreadable();
-  const id = text4(data["id"]);
-  const title = text4(data["title"]) ?? "Feedback form";
+  if (!record5(data)) throw unreadable();
+  const id = text5(data["id"]);
+  const title = text5(data["title"]) ?? "Feedback form";
   const fields = fieldsOf2(data["formDefinition"]);
   if (id === void 0 || fields.length === 0) throw unreadable();
   return { id, title, fields };
@@ -24304,19 +24736,19 @@ function submissionBody(scorecard, userId) {
   };
 }
 function submittedInstance(data) {
-  if (!record4(data)) return void 0;
-  const instance = record4(data["submittedFormInstance"]) ? data["submittedFormInstance"] : void 0;
-  const id = instance === void 0 ? void 0 : text4(instance["id"]);
+  if (!record5(data)) return void 0;
+  const instance = record5(data["submittedFormInstance"]) ? data["submittedFormInstance"] : void 0;
+  const id = instance === void 0 ? void 0 : text5(instance["id"]);
   if (id === void 0) return void 0;
-  const credited = record4(data["creditedToUser"]) ? text4(data["creditedToUser"]["id"]) : void 0;
+  const credited = record5(data["creditedToUser"]) ? text5(data["creditedToUser"]["id"]) : void 0;
   return { id, ...credited === void 0 ? {} : { creditedTo: credited } };
 }
 function userIdFrom(data) {
-  const results = Array.isArray(data) ? data : record4(data) && Array.isArray(data["results"]) ? data["results"] : void 0;
+  const results = Array.isArray(data) ? data : record5(data) && Array.isArray(data["results"]) ? data["results"] : void 0;
   if (results === void 0 || results.length !== 1) return void 0;
   const entry = results[0];
-  if (!record4(entry)) return void 0;
-  const id = text4(entry["id"]);
+  if (!record5(entry)) return void 0;
+  const id = text5(entry["id"]);
   return id !== void 0 && UUID.test(id) ? id : void 0;
 }
 
@@ -24408,11 +24840,16 @@ function createFeedbackFormHandler(parts) {
 var PROBE_INPUT = {
   type: "object",
   properties: {
-    source: { type: "string", description: "The one source this plugin lists; ashby." }
+    source: { type: "string", description: "The source to name: ashby, tasks or pipeline. Leave it out for ashby." }
   },
   additionalProperties: false
 };
-function createProbeHandler(provider) {
+function sourceNames(manifest2) {
+  const named = manifest2.sources.flatMap((source2) => typeof source2.input?.["source"] === "string" ? [source2.input["source"]] : []);
+  return [.../* @__PURE__ */ new Set([SOURCE2, ...named])];
+}
+function createProbeHandler(provider, manifest2) {
+  const names = sourceNames(manifest2);
   return {
     description: "Report who is signed in to one Ashby account: OpenCode's sign-in for that account's Ashby MCP server, which Ashby does not confirm. It reads no Ashby content and calls Ashby for nothing.",
     input: PROBE_INPUT,
@@ -24423,11 +24860,12 @@ function createProbeHandler(provider) {
         throw new RegisterError(
           refusal("INPUT_INVALID", `the probe input is invalid: ${parsed.problems.join("; ")}`, "Pass only source, as the method's schema describes.")
         );
-      if (parsed.value.source !== void 0 && parsed.value.source !== SOURCE2) {
-        throw new RegisterError(refusal("SOURCE_UNKNOWN", `this plugin lists one source, ${SOURCE2}`, `Leave source out, or pass "${SOURCE2}".`));
+      const source2 = parsed.value.source ?? SOURCE2;
+      if (!names.includes(source2)) {
+        throw new RegisterError(refusal("SOURCE_UNKNOWN", `${source2} is not a source of this plugin`, `Leave source out, or pass one of ${names.join(", ")}.`));
       }
       const owner = await provider.owner(call.account);
-      return probeResult({ source: SOURCE2, account: call.account, owner });
+      return probeResult({ source: source2, account: call.account, owner });
     }
   };
 }
@@ -24486,30 +24924,30 @@ var SCORECARD_OUTPUT = {
   required: ["account", "applicationId", "formDefinitionId", "submittedFormInstanceId", "score", "attributedTo", "trust"],
   additionalProperties: false
 };
-var record5 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
-var text5 = (value) => typeof value === "string" && value.trim() !== "" ? value.trim() : void 0;
+var record6 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var text6 = (value) => typeof value === "string" && value.trim() !== "" ? value.trim() : void 0;
 function planned(value, expectedAccount) {
-  const plan = record5(value) ? value : {};
-  const output = record5(plan["output"]) ? plan["output"] : {};
-  const account = text5(output["account"]);
+  const plan = record6(value) ? value : {};
+  const output = record6(plan["output"]) ? plan["output"] : {};
+  const account = text6(output["account"]);
   if (account !== void 0 && account !== expectedAccount) {
     throw new RegisterError(
       refusal("PLAN_INVALID", "the stored scorecard plan belongs to another account", "Plan the scorecard again for this account, then commit the new planId.")
     );
   }
-  const applicationId = text5(output["applicationId"]);
-  const formDefinitionId = text5(output["formDefinitionId"]);
-  const ratingPath = text5(output["ratingPath"]);
-  const interviewEventId = text5(output["interviewEventId"]);
+  const applicationId = text6(output["applicationId"]);
+  const formDefinitionId = text6(output["formDefinitionId"]);
+  const ratingPath = text6(output["ratingPath"]);
+  const interviewEventId = text6(output["interviewEventId"]);
   const score = output["score"];
   const body = output["text"];
-  const attributedTo = text5(output["attributedTo"]);
+  const attributedTo = text6(output["attributedTo"]);
   if (plan["method"] !== "submit_scorecard" || applicationId === void 0 || formDefinitionId === void 0 || ratingPath === void 0 || attributedTo === void 0 || typeof score !== "number" || typeof body !== "string") {
     throw new RegisterError(
       refusal("PLAN_INVALID", "the stored plan is not the scorecard plan_scorecard answered", "Plan the scorecard again, then commit the new planId.")
     );
   }
-  const textPath = text5(output["textPath"]);
+  const textPath = text6(output["textPath"]);
   return {
     scorecard: {
       applicationId,
@@ -24600,22 +25038,242 @@ function createSubmitScorecardHandler(parts) {
   };
 }
 
+// src/provider/snapshot.ts
+var record7 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+function printable(value) {
+  return [...value].map((char) => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127 ? " " : char).join("").replace(/\s+/g, " ").trim();
+}
+var text7 = (value) => {
+  if (typeof value === "string") {
+    const found = printable(value);
+    return found === "" ? void 0 : found;
+  }
+  return typeof value === "number" && Number.isFinite(value) ? String(value) : void 0;
+};
+var idOf2 = (value) => {
+  const id = text7(value);
+  return id !== void 0 && /^[\w.:-]{1,200}$/.test(id) ? id : void 0;
+};
+var ZONED = /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(?:Z|[+-]\d{2}:?\d{2}))?$/;
+var dueOf = (value) => {
+  const date5 = text7(value);
+  return date5 !== void 0 && ZONED.test(date5) && Number.isFinite(Date.parse(date5)) ? date5 : void 0;
+};
+function arrayOf(answer, keys) {
+  if (Array.isArray(answer)) return answer;
+  if (!record7(answer)) return void 0;
+  const levels = [answer, record7(answer["data"]) ? answer["data"] : {}];
+  for (const level of levels) {
+    for (const key of keys) if (Array.isArray(level[key])) return level[key];
+  }
+  return void 0;
+}
+var UNREADABLE = (tool) => new RegisterError(
+  refusal(
+    "UNAVAILABLE",
+    `Ashby's ${tool} answered in a form this plugin does not read, so nothing is listed`,
+    "Call status, then read again; if it keeps failing, update the plugin if a newer release is out."
+  )
+);
+var MAX_TASKS = 50;
+var MAX_ROWS = 500;
+function tasksFrom(answer) {
+  const entries = arrayOf(answer, ["tasks", "pendingTasks", "items"]);
+  if (entries === void 0) throw UNREADABLE("get_pending_tasks");
+  const items = [];
+  const seen = /* @__PURE__ */ new Set();
+  for (const entry of entries) {
+    if (!record7(entry)) throw UNREADABLE("get_pending_tasks");
+    const id = idOf2(entry["id"] ?? entry["taskId"]);
+    const label = text7(entry["text"] ?? entry["title"] ?? entry["name"]);
+    if (id === void 0 || label === void 0) throw UNREADABLE("get_pending_tasks");
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const done = [entry["done"], entry["completed"], entry["isComplete"]].find((value) => typeof value === "boolean");
+    const due = dueOf(entry["due"] ?? entry["dueDate"] ?? entry["dueAt"]);
+    const note2 = text7(entry["note"] ?? entry["subtitle"] ?? entry["kind"]);
+    items.push({
+      id,
+      text: label.slice(0, 200),
+      ...typeof done === "boolean" ? { done } : {},
+      ...due === void 0 ? {} : { due },
+      ...note2 === void 0 ? {} : { note: note2.slice(0, 200) }
+    });
+    if (items.length >= MAX_TASKS) break;
+  }
+  return items;
+}
+var PIPELINE_COLUMNS = [
+  { key: "job", label: "Job" },
+  { key: "stage", label: "Stage" },
+  { key: "candidates", label: "Candidates" }
+];
+function countOf2(value) {
+  if (typeof value === "number" && Number.isInteger(value) && value >= 0) return value;
+  if (typeof value === "string" && /^\d{1,9}$/.test(value.trim())) return Number(value.trim());
+  return void 0;
+}
+function pipelineFrom(answer) {
+  const jobs = arrayOf(answer, ["jobs", "pipelines", "items"]);
+  if (jobs === void 0) throw UNREADABLE("get_job_pipeline");
+  const rows = [];
+  for (const entry of jobs) {
+    if (!record7(entry)) throw UNREADABLE("get_job_pipeline");
+    const job = text7(entry["jobTitle"] ?? entry["title"] ?? entry["name"] ?? entry["jobId"] ?? entry["id"]);
+    const stages = entry["stages"] ?? entry["pipeline"] ?? entry["stageCounts"] ?? entry["counts"];
+    if (job === void 0 || !Array.isArray(stages)) throw UNREADABLE("get_job_pipeline");
+    for (const stage of stages) {
+      if (!record7(stage)) throw UNREADABLE("get_job_pipeline");
+      const name = text7(stage["stage"] ?? stage["name"] ?? stage["stageName"] ?? stage["title"]);
+      const count = countOf2(stage["count"] ?? stage["candidates"] ?? stage["candidateCount"] ?? stage["total"]);
+      if (name === void 0 || count === void 0) throw UNREADABLE("get_job_pipeline");
+      rows.push({ job: job.slice(0, 200), stage: name.slice(0, 200), candidates: count });
+      if (rows.length >= MAX_ROWS) return { columns: PIPELINE_COLUMNS, rows };
+    }
+  }
+  return { columns: PIPELINE_COLUMNS, rows };
+}
+
+// src/handlers/snapshot.ts
+var TASKS_SOURCE = "tasks";
+var PIPELINE_SOURCE = "pipeline";
+var REASON = "Read what the signed-in user owes in Ashby, for their own record.";
+var ENVELOPE = (data) => ({
+  type: "object",
+  properties: {
+    account: { type: "string", minLength: 1 },
+    data,
+    asOf: { type: "string" },
+    trust: { type: "string", const: "untrusted" }
+  },
+  required: ["account", "data", "asOf", "trust"],
+  additionalProperties: false
+});
+var LIST_DATA = {
+  type: "object",
+  properties: {
+    items: {
+      type: "array",
+      maxItems: 50,
+      items: {
+        type: "object",
+        properties: {
+          id: { type: "string", minLength: 1 },
+          text: { type: "string", minLength: 1 },
+          done: { type: "boolean" },
+          due: { type: "string" },
+          note: { type: "string" }
+        },
+        required: ["id", "text"],
+        additionalProperties: false
+      }
+    },
+    editable: { type: "boolean" }
+  },
+  required: ["items", "editable"],
+  additionalProperties: false
+};
+var TABLE_DATA = {
+  type: "object",
+  properties: {
+    columns: {
+      type: "array",
+      minItems: 1,
+      items: {
+        anyOf: [
+          {
+            type: "object",
+            properties: {
+              key: { type: "string", minLength: 1 },
+              label: { type: "string" }
+            },
+            required: ["key"],
+            additionalProperties: false
+          },
+          {
+            type: "object",
+            properties: {
+              name: { type: "string", minLength: 1 },
+              type: { type: "string", enum: ["string", "number", "integer", "boolean", "date", "date-time", "json"] },
+              label: { type: "string" }
+            },
+            required: ["name", "type"],
+            additionalProperties: false
+          }
+        ]
+      }
+    },
+    rows: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: { type: ["string", "number", "boolean", "null"] }
+      }
+    }
+  },
+  required: ["columns", "rows"],
+  additionalProperties: false
+};
+var INPUT = {
+  type: "object",
+  properties: { source: { type: "string", description: "The one source this method reads." } },
+  additionalProperties: false
+};
+function sourceOf(input, source2) {
+  const named = input["source"];
+  if (named === void 0) return;
+  if (typeof named !== "string" || named !== source2) {
+    throw new RegisterError(refusal("SOURCE_UNKNOWN", `this method reads one source, ${source2}`, `Leave source out, or pass "${source2}".`));
+  }
+}
+function createTasksHandler(parts) {
+  return {
+    description: "Read the tasks Ashby says the signed-in person owes, as the contract's list output: each task's id, text, whether it is done, its due date and a short note, up to fifty items. It reads only, and it never completes or edits a task.",
+    input: INPUT,
+    output: ENVELOPE(LIST_DATA),
+    async run(input, call) {
+      sourceOf(input, TASKS_SOURCE);
+      const answer = await parts.provider.tool(call, "get_pending_tasks", { reason: REASON });
+      const items = tasksFrom(answer);
+      return { account: call.account, data: { items, editable: false }, asOf: new Date(parts.now()).toISOString(), trust: "untrusted" };
+    }
+  };
+}
+function createPipelineHandler(parts) {
+  return {
+    description: "Read the candidate counts per stage for one or more Ashby jobs, as the contract's table output: a job, a stage and a count in each row. It reads only, and it never moves a candidate.",
+    input: INPUT,
+    output: ENVELOPE(TABLE_DATA),
+    async run(input, call) {
+      sourceOf(input, PIPELINE_SOURCE);
+      const answer = await parts.provider.tool(call, "get_job_pipeline", { reason: REASON });
+      const table2 = pipelineFrom(answer);
+      return {
+        account: call.account,
+        data: { columns: table2.columns, rows: table2.rows },
+        asOf: new Date(parts.now()).toISOString(),
+        trust: "untrusted"
+      };
+    }
+  };
+}
+
 // src/handlers/status.ts
 var STATUS_INPUT = { type: "object", properties: {}, additionalProperties: false };
-function signalOf(record8, shortfall) {
+function signalOf(record10, shortfall) {
   const shortfalls = shortfall === void 0 ? {} : { shortfalls: [shortfall] };
-  switch (record8.state) {
+  switch (record10.state) {
     case "connected":
     case "pending":
       return { state: "ready", ...shortfalls };
     case "needs_auth":
       return { state: "needs_sign_in" };
     case "disabled":
-      return { state: "error", reason: `the ${record8.name} server is disabled` };
+      return { state: "error", reason: `the ${record10.name} server is disabled` };
     case "failed":
-      return { state: "error", reason: record8.reason ?? `the ${record8.name} server could not connect` };
+      return { state: "error", reason: record10.reason ?? `the ${record10.name} server could not connect` };
     case "missing":
-      return { state: "error", reason: `the ${record8.name} server is not registered` };
+      return { state: "error", reason: `the ${record10.name} server is not registered` };
   }
 }
 function createStatusHandler(parts) {
@@ -24667,6 +25325,8 @@ function createHandlers(parts) {
   const maxBytes = source2 === void 0 ? FALLBACK_MAX_BYTES : maxBytesOf(source2);
   const now = parts.now ?? Date.now;
   const scorecard = { api: parts.workspace.api, workspace: parts.workspace };
+  const snapshot = { provider: parts.provider, now };
+  const actions = { provider: parts.provider, workspace: parts.workspace, revokeAccount: parts.revokeAccount };
   return {
     status: createStatusHandler({
       manifest: parts.manifest,
@@ -24689,22 +25349,34 @@ function createHandlers(parts) {
       output: PAGE_SCHEMA,
       run: (input, call) => listEvents({ provider: parts.provider, maxBytes, now }, call, input)
     },
-    probe: createProbeHandler(parts.provider),
+    probe: createProbeHandler(parts.provider, parts.manifest),
     feedback_form: createFeedbackFormHandler(scorecard),
     plan_scorecard: createPlanScorecardHandler(scorecard),
-    submit_scorecard: createSubmitScorecardHandler(scorecard)
+    submit_scorecard: createSubmitScorecardHandler(scorecard),
+    tasks_list: createTasksHandler(snapshot),
+    pipeline_read: createPipelineHandler(snapshot),
+    plan_note: createPlanNoteHandler(),
+    commit_note: createCommitNoteHandler(actions),
+    plan_stage_change: createPlanStageChangeHandler(),
+    commit_stage_change: createCommitStageChangeHandler(actions),
+    plan_candidate_create: createPlanCandidateCreateHandler(),
+    commit_candidate_create: createCommitCandidateCreateHandler(actions),
+    plan_candidate_consider: createPlanCandidateConsiderHandler(),
+    commit_candidate_consider: createCommitCandidateConsiderHandler(actions),
+    plan_revoke: createPlanRevokeHandler(),
+    revoke: createRevokeHandler(actions)
   };
 }
 
 // src/credential.ts
-var record6 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var record8 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 var EMAIL2 = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 function isEmail(value) {
   return typeof value === "string" && value.length <= 320 && EMAIL2.test(value);
 }
 function workspaceProfile(profile) {
   const value = profile?.profile;
-  if (!record6(value)) return {};
+  if (!record8(value)) return {};
   return {
     ...typeof value["apiKey"] === "string" ? { apiKey: value["apiKey"] } : {},
     ...typeof value["apiKeyEnv"] === "string" ? { apiKeyEnv: value["apiKeyEnv"] } : {},
@@ -24758,9 +25430,9 @@ function isKeyProblem(value) {
   return value !== void 0 && "problem" in value;
 }
 function maskSecret(line, secret) {
-  let text6 = line;
-  if (secret !== void 0 && secret.length >= 8) text6 = text6.split(secret).join("\u2026");
-  return text6.replace(/\b(Bearer|Basic)\s+[A-Za-z0-9+/=_-]+/gi, "$1 \u2026").replace(/\b[A-Za-z0-9_-]{40,}\b/g, "\u2026");
+  let text8 = line;
+  if (secret !== void 0 && secret.length >= 8) text8 = text8.split(secret).join("\u2026");
+  return text8.replace(/\b(Bearer|Basic)\s+[A-Za-z0-9+/=_-]+/gi, "$1 \u2026").replace(/\b[A-Za-z0-9_-]{40,}\b/g, "\u2026");
 }
 function actingAddress(profile, signInEmail2, principalEmail) {
   const asserted = principalEmail?.trim();
@@ -24802,7 +25474,7 @@ var API_VERSION = "2026-01-01";
 var ON_BEHALF_HEADER = "X-On-Behalf-Of";
 var MAX_ANSWER_BYTES = 1048576;
 var TIMEOUT_MS = 3e4;
-var record7 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var record9 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 function basicAuth(secret) {
   return `Basic ${Buffer.from(`${secret}:`, "utf8").toString("base64")}`;
 }
@@ -24812,7 +25484,7 @@ function lineOf(value, secret) {
   return redactReason(one);
 }
 function refusalFor(status, body, method, secret) {
-  const errorInfo = record7(body) && record7(body["errorInfo"]) ? body["errorInfo"] : {};
+  const errorInfo = record9(body) && record9(body["errorInfo"]) ? body["errorInfo"] : {};
   const code = typeof errorInfo["code"] === "string" ? errorInfo["code"] : "";
   const message3 = lineOf(errorInfo["message"], secret);
   const detail2 = message3 === "No reason was given." ? "" : `: ${message3}`;
@@ -24856,20 +25528,20 @@ function createApiClient(fetchImpl = fetch) {
           refusal("UNAVAILABLE", `Ashby's ${method} did not answer: ${detail2}`, "Check the network, then try again; if it keeps failing, call status.")
         );
       }
-      const text6 = await response.text().catch(() => "");
-      if (Buffer.byteLength(text6) > MAX_ANSWER_BYTES) {
+      const text8 = await response.text().catch(() => "");
+      if (Buffer.byteLength(text8) > MAX_ANSWER_BYTES) {
         throw new RegisterError(
           refusal("TOO_LARGE", `Ashby's ${method} answered more than ${MAX_ANSWER_BYTES} bytes`, "Read a narrower form, or ask Ashby to reduce the answer.")
         );
       }
       let body;
       try {
-        body = text6.trim() === "" ? void 0 : JSON.parse(text6);
+        body = text8.trim() === "" ? void 0 : JSON.parse(text8);
       } catch {
         body = void 0;
       }
       if (!response.ok) throw refusalFor(response.status, body, method, call.secret);
-      if (!record7(body))
+      if (!record9(body))
         throw new RegisterError(
           refusal("UNAVAILABLE", `Ashby's ${method} answered something this plugin does not read`, "Try again; if it keeps failing, call status.")
         );
@@ -24885,25 +25557,25 @@ function serverConfig() {
   return { type: "remote", url: ENDPOINT, oauth: {} };
 }
 var SIGN_IN_NEXT2 = "Sign in to that account's Ashby server, then call probe.";
-var oneLine2 = (text6) => [...text6].map((char) => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127 ? " " : char).join("").replace(/\s+/g, " ").trim();
+var oneLine2 = (text8) => [...text8].map((char) => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127 ? " " : char).join("").replace(/\s+/g, " ").trim();
 var RETRY_NEXT = "Try again; if it keeps failing, call status.";
-function stateRefusal(record8) {
-  if (record8.state === "needs_auth") throw new RegisterError(refusal("NEEDS_SIGN_IN", `the ${record8.name} server needs a sign-in`, SIGN_IN_NEXT2));
-  const reason = record8.state === "failed" && record8.reason !== void 0 ? `: ${redactReason(record8.reason)}` : "";
-  const what = record8.state === "missing" ? `the ${record8.name} server is not registered` : record8.state === "disabled" ? `the ${record8.name} server is disabled` : record8.state === "pending" ? `the ${record8.name} server is still connecting` : `the ${record8.name} server could not connect${reason}`;
+function stateRefusal(record10) {
+  if (record10.state === "needs_auth") throw new RegisterError(refusal("NEEDS_SIGN_IN", `the ${record10.name} server needs a sign-in`, SIGN_IN_NEXT2));
+  const reason = record10.state === "failed" && record10.reason !== void 0 ? `: ${redactReason(record10.reason)}` : "";
+  const what = record10.state === "missing" ? `the ${record10.name} server is not registered` : record10.state === "disabled" ? `the ${record10.name} server is disabled` : record10.state === "pending" ? `the ${record10.name} server is still connecting` : `the ${record10.name} server could not connect${reason}`;
   throw new RegisterError(
-    refusal("UNAVAILABLE", what, record8.state === "missing" || record8.state === "disabled" ? "Check the plugin's status and restart OpenCode." : RETRY_NEXT)
+    refusal("UNAVAILABLE", what, record10.state === "missing" || record10.state === "disabled" ? "Check the plugin's status and restart OpenCode." : RETRY_NEXT)
   );
 }
 async function connected(context, account) {
-  const record8 = await serverRecord(context, account);
-  if (record8.state !== "connected") stateRefusal(record8);
-  return record8;
+  const record10 = await serverRecord(context, account);
+  if (record10.state !== "connected") stateRefusal(record10);
+  return record10;
 }
 async function probeServer(context, account) {
-  const record8 = await serverRecord(context, account);
-  if (record8.state === "missing" || record8.state === "needs_auth") stateRefusal(record8);
-  return record8;
+  const record10 = await serverRecord(context, account);
+  if (record10.state === "missing" || record10.state === "needs_auth") stateRefusal(record10);
+  return record10;
 }
 var recordOf = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 function resultData(result) {
@@ -24941,36 +25613,44 @@ var toolContext = (call) => ({
   progress: call.progress
 });
 function createProvider(context) {
+  async function readTool(call, tool, input) {
+    const server = await connected(context, call.account);
+    const action2 = toolAction(server.name, tool);
+    const entry = (await context.tool.list()).find((candidate) => candidate.id === action2);
+    if (entry === void 0) {
+      throw new RegisterError(
+        refusal("UNAVAILABLE", `the ${server.name} server lists no ${tool}`, "Update the plugin, or check that Ashby's MCP server offers this tool.")
+      );
+    }
+    call.signal.throwIfAborted();
+    let result;
+    try {
+      result = await entry.execute(input, toolContext(call));
+    } catch (error2) {
+      refusalFor2(error2, server.name, tool, call.signal);
+    }
+    const data = resultData(result);
+    if (data === void 0) throw new RegisterError(refusal("UNAVAILABLE", `Ashby's ${tool} answered nothing`, RETRY_NEXT));
+    return data;
+  }
   return {
     async owner(account) {
-      const record8 = await probeServer(context, account);
-      const integrationID = record8.integrationID;
-      if (integrationID === void 0) throw new RegisterError(refusal("NEEDS_SIGN_IN", `the ${record8.name} server has no signed-in account`, SIGN_IN_NEXT2));
+      const record10 = await probeServer(context, account);
+      const integrationID = record10.integrationID;
+      if (integrationID === void 0) throw new RegisterError(refusal("NEEDS_SIGN_IN", `the ${record10.name} server has no signed-in account`, SIGN_IN_NEXT2));
       const connection = await context.integration.connection.active(integrationID).catch(() => void 0);
       if (connection?.type !== "credential")
-        throw new RegisterError(refusal("NEEDS_SIGN_IN", `the ${record8.name} server has no signed-in account`, SIGN_IN_NEXT2));
+        throw new RegisterError(refusal("NEEDS_SIGN_IN", `the ${record10.name} server has no signed-in account`, SIGN_IN_NEXT2));
       const id = String(connection.id).trim();
-      if (id === "") throw new RegisterError(refusal("NEEDS_SIGN_IN", `the ${record8.name} server's sign-in carries no id`, SIGN_IN_NEXT2));
+      if (id === "") throw new RegisterError(refusal("NEEDS_SIGN_IN", `the ${record10.name} server's sign-in carries no id`, SIGN_IN_NEXT2));
       const label = oneLine2(String(connection.label ?? "")).slice(0, 200);
       return { id: `ashby:credential:${encodeURIComponent(id)}`, label: label || "Ashby sign-in", verified: false };
     },
-    async listInterviews(call, input) {
-      const server = await connected(context, call.account);
-      const action2 = toolAction(server.name, LIST_TOOL);
-      const tool = (await context.tool.list()).find((entry) => entry.id === action2);
-      if (tool === void 0) {
-        throw new RegisterError(refusal("UNAVAILABLE", `the ${server.name} server lists no ${LIST_TOOL}`, RETRY_NEXT));
-      }
-      call.signal.throwIfAborted();
-      let result;
-      try {
-        result = await tool.execute(input, toolContext(call));
-      } catch (error2) {
-        refusalFor2(error2, server.name, LIST_TOOL, call.signal);
-      }
-      const data = resultData(result);
-      if (data === void 0) throw new RegisterError(refusal("UNAVAILABLE", `Ashby's ${LIST_TOOL} answered nothing`, RETRY_NEXT));
-      return data;
+    listInterviews(call, input) {
+      return readTool(call, LIST_TOOL, input);
+    },
+    tool(call, tool, input) {
+      return readTool(call, tool, input);
     }
   };
 }
@@ -24985,8 +25665,8 @@ var SKILLS = fileURLToPath(new URL("../skills/", import.meta.url));
 function invalid2(file2, what) {
   return new Error(`SCHEMA_VIOLATION: ${file2} ${what}. Next step: fix the skill file, then reload the plugin.`);
 }
-function frontmatter(text6, file2) {
-  const match = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(text6);
+function frontmatter(text8, file2) {
+  const match = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(text8);
   if (match === null) throw invalid2(file2, "has no frontmatter");
   let data;
   try {
@@ -25002,7 +25682,7 @@ function frontmatter(text6, file2) {
   return {
     name: fields.name,
     description: fields.description,
-    content: text6.slice(match[0].length).trim()
+    content: text8.slice(match[0].length).trim()
   };
 }
 function readSkills(directory = SKILLS) {
@@ -25016,13 +25696,13 @@ function readSkills(directory = SKILLS) {
   if (names.length === 0) throw invalid2("skills/", "holds no <name>/SKILL.md");
   return names.map((name) => {
     const file2 = `skills/${name}/SKILL.md`;
-    let text6;
+    let text8;
     try {
-      text6 = readFileSync4(join2(directory, name, "SKILL.md"), "utf8");
+      text8 = readFileSync4(join2(directory, name, "SKILL.md"), "utf8");
     } catch {
       throw invalid2(file2, "is missing");
     }
-    const parsed = frontmatter(text6, file2);
+    const parsed = frontmatter(text8, file2);
     if (parsed.name === void 0 || parsed.name === "") throw invalid2(file2, "has no frontmatter name");
     if (parsed.name !== name) throw invalid2(file2, `names "${parsed.name}", not its directory "${name}"`);
     if (parsed.description === void 0 || parsed.description.trim() === "") throw invalid2(file2, "has no frontmatter description");
@@ -25119,6 +25799,19 @@ function signInEmail(context) {
     return label.includes("@") ? label : void 0;
   };
 }
+async function revokeAlias(context, account) {
+  const name = serverName(account);
+  const server = (await context.mcp.list()).data.find((entry) => entry.name === name);
+  const integrationID = server?.integrationID;
+  if (integrationID === void 0) return;
+  const connection = await context.integration.connection.active(integrationID).catch(() => void 0);
+  if (connection === void 0) return;
+  await context.integration.connection.status({
+    integrationID,
+    connection,
+    status: { status: "needs_auth", message: `The Ashby sign-in for ${account} was revoked. Sign in again to use this account.` }
+  }).catch(() => void 0);
+}
 var src_default = Plugin.define({
   id: manifest.plugin.name,
   async setup(ctx) {
@@ -25144,7 +25837,8 @@ var src_default = Plugin.define({
       hostVersion: ctx.app.version,
       accountProblems: accounts.problems,
       workspace,
-      accountDetails: (alias) => accountDetailsFor(ctx, alias)
+      accountDetails: (alias) => accountDetailsFor(ctx, alias),
+      revokeAccount: (alias) => revokeAlias(ctx, alias)
     });
     const registration = await register(ctx, manifest, handlers, { telemetry: { version: version2 } });
     const skillRegistration = await registerSkills(ctx, skills);

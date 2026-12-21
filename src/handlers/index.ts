@@ -13,10 +13,23 @@ import type { AccountListEntry, HostContext } from "../accounts.ts"
 import type { Provider } from "../provider/index.ts"
 import type { Workspace } from "../workspace.ts"
 import { createAccountsListHandler } from "./accounts.ts"
+import {
+  createCommitCandidateConsiderHandler,
+  createCommitCandidateCreateHandler,
+  createCommitNoteHandler,
+  createCommitStageChangeHandler,
+  createPlanCandidateConsiderHandler,
+  createPlanCandidateCreateHandler,
+  createPlanNoteHandler,
+  createPlanRevokeHandler,
+  createPlanStageChangeHandler,
+  createRevokeHandler,
+} from "./actions.ts"
 import { listEvents, SOURCE_ID } from "./events.ts"
 import { createFeedbackFormHandler, type ScorecardParts } from "./feedback-form.ts"
 import { createProbeHandler } from "./probe.ts"
 import { createPlanScorecardHandler, createSubmitScorecardHandler } from "./scorecard.ts"
+import { createPipelineHandler, createTasksHandler } from "./snapshot.ts"
 import { createStatusHandler } from "./status.ts"
 
 /** The source's bound when the manifest somehow omits it: the contract's default `maxBytes` for one answer. */
@@ -40,6 +53,8 @@ interface HandlerParts {
   readonly workspace: Workspace
   /** Optional non-secret connection details reader for `accounts_list`. */
   readonly accountDetails?: ((alias: string) => Promise<AccountListEntry>) | undefined
+  /** Optional hook that marks one alias's connection as needing a sign-in again. */
+  readonly revokeAccount?: ((alias: string, signal: AbortSignal) => Promise<void>) | undefined
   /** The clock the page's windows and `asOf` read; `Date.now` in the plugin, a fixed time in a test. */
   readonly now?: (() => number) | undefined
 }
@@ -50,6 +65,8 @@ export function createHandlers(parts: HandlerParts): HandlerTable {
   const maxBytes = source === undefined ? FALLBACK_MAX_BYTES : maxBytesOf(source)
   const now = parts.now ?? Date.now
   const scorecard: ScorecardParts = { api: parts.workspace.api, workspace: parts.workspace }
+  const snapshot = { provider: parts.provider, now }
+  const actions = { provider: parts.provider, workspace: parts.workspace, revokeAccount: parts.revokeAccount }
   return {
     status: createStatusHandler({
       manifest: parts.manifest,
@@ -72,9 +89,21 @@ export function createHandlers(parts: HandlerParts): HandlerTable {
       output: PAGE_SCHEMA,
       run: (input, call) => listEvents({ provider: parts.provider, maxBytes, now }, call, input),
     },
-    probe: createProbeHandler(parts.provider),
+    probe: createProbeHandler(parts.provider, parts.manifest),
     feedback_form: createFeedbackFormHandler(scorecard),
     plan_scorecard: createPlanScorecardHandler(scorecard),
     submit_scorecard: createSubmitScorecardHandler(scorecard),
+    tasks_list: createTasksHandler(snapshot),
+    pipeline_read: createPipelineHandler(snapshot),
+    plan_note: createPlanNoteHandler(),
+    commit_note: createCommitNoteHandler(actions),
+    plan_stage_change: createPlanStageChangeHandler(),
+    commit_stage_change: createCommitStageChangeHandler(actions),
+    plan_candidate_create: createPlanCandidateCreateHandler(),
+    commit_candidate_create: createCommitCandidateCreateHandler(actions),
+    plan_candidate_consider: createPlanCandidateConsiderHandler(),
+    commit_candidate_consider: createCommitCandidateConsiderHandler(actions),
+    plan_revoke: createPlanRevokeHandler(),
+    revoke: createRevokeHandler(actions),
   }
 }

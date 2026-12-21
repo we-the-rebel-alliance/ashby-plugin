@@ -22,6 +22,16 @@ and need the alias's workspace API key, which the organisation sets in the plugi
 
 Each bullet ends with the sentence to write before the call; name the real candidate, job and stage in it.
 
+Two ways to make the same change exist for five of these, and both are safe: a typed action, `plan_*` then its commit,
+which previews the exact call and takes only the `planId` on the second call; and the pass-through tool itself. Prefer
+the typed pair when the tool list shows it, because its preview names whom the change reaches. Never do both for one
+request.
+
+- The typed pairs are `tools.ashby.plan_note`/`commit_note`, `plan_stage_change`/`commit_stage_change`,
+  `plan_candidate_create`/`commit_candidate_create`, `plan_candidate_consider`/`commit_candidate_consider` and
+  `plan_scorecard`/`submit_scorecard`. Each commit takes only `planId`. `plan_revoke`/`revoke` revokes one alias's
+  sign-in and touches no Ashby record.
+
 - `ashby_create_candidate`: a new person record everyone with access to candidates sees. First run
   `ashby_search_records_by_name` on the name, and on the email if the person gave one; with a match, say so and do not
   create a duplicate. Use only the contact details the person gave. "This adds [name] as a candidate, which everyone
