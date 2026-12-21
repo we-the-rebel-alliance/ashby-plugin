@@ -18,7 +18,7 @@
  * answer takes.
  */
 import { COMMIT_INPUT, type MethodHandler, RegisterError, refusal } from "@we-the-rebel-alliance/plugin-contract/register"
-import { isScore, type Scorecard, scorecardRequest, submissionBody, submittedInstance } from "../provider/scorecard.ts"
+import { isScore, type Scorecard, scorecardRequest, submissionBody, submittedInstance, TEXT_MAX } from "../provider/scorecard.ts"
 import { changeLine } from "./actions.ts"
 import { readForm, type ScorecardParts } from "./feedback-form.ts"
 import { PLAN_SCORECARD_INPUT } from "./schemas.ts"
@@ -30,8 +30,10 @@ export const SCORECARD_OUTPUT = {
     account: { type: "string", minLength: 1 },
     applicationId: { type: "string", minLength: 1 },
     formDefinitionId: { type: "string", minLength: 1 },
+    interviewEventId: { type: "string", minLength: 1 },
     submittedFormInstanceId: { type: "string", minLength: 1 },
     score: { type: "integer", minimum: 1, maximum: 4 },
+    text: { type: "string", minLength: 1 },
     attributedTo: { type: "string", minLength: 1 },
     trust: { type: "string", enum: ["untrusted"] },
   },
@@ -65,12 +67,16 @@ function planned(value: unknown, expectedAccount: string): { readonly scorecard:
   if (
     plan["method"] !== "submit_scorecard" ||
     applicationId === undefined ||
+    applicationId.length !== 36 ||
     formDefinitionId === undefined ||
+    formDefinitionId.length !== 36 ||
+    (interviewEventId !== undefined && interviewEventId.length !== 36) ||
     ratingPath === undefined ||
     attributedTo === undefined ||
     !isScore(score) ||
     typeof body !== "string" ||
-    body.trim() === ""
+    body.trim() === "" ||
+    body.length > TEXT_MAX
   ) {
     throw new RegisterError(
       refusal("PLAN_INVALID", "the stored plan is not the scorecard plan_scorecard answered", "Plan the scorecard again, then commit the new planId."),

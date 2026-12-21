@@ -650,6 +650,11 @@
               "minLength": 1,
               "title": "Feedback form"
             },
+            "interviewEventId": {
+              "type": "string",
+              "minLength": 1,
+              "title": "Interview event"
+            },
             "submittedFormInstanceId": {
               "type": "string",
               "minLength": 1,
@@ -660,6 +665,11 @@
               "minimum": 1,
               "maximum": 4,
               "title": "Rating"
+            },
+            "text": {
+              "type": "string",
+              "minLength": 1,
+              "title": "Notes"
             },
             "attributedTo": {
               "type": "string",

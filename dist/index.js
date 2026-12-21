@@ -23883,7 +23883,7 @@ function requiredText(value, field, max) {
   return found;
 }
 function optionalText(input, field, max) {
-  if (!Object.hasOwn(input, field)) return void 0;
+  if (input[field] === void 0) return void 0;
   return requiredText(input[field], field, max);
 }
 function storedPlan(call, method) {
@@ -24032,7 +24032,7 @@ function createCommitNoteHandler(parts) {
       const candidateId = text3(output["candidateId"]);
       const note2 = text3(output["note"]);
       const replyTo = text3(output["replyToNoteId"]);
-      if (candidateId === void 0 || candidateId.length > ID_MAX || note2 === void 0 || note2.length > NOTE_MAX) {
+      if (candidateId === void 0 || candidateId.length > ID_MAX || note2 === void 0 || note2.length > NOTE_MAX || replyTo !== void 0 && replyTo.length > ID_MAX) {
         throw new RegisterError(
           refusal("PLAN_INVALID", "the stored plan carries no candidate or no note text", "Plan the note again, then commit the new planId.")
         );
@@ -24146,19 +24146,21 @@ function createCommitStageChangeHandler(parts) {
     }
   };
 }
+var EMAIL_MAX = 320;
+var PHONE_MAX = 64;
 var CREATE_INPUT = {
   type: "object",
   properties: {
     name: { type: "string", minLength: 1, maxLength: ID_MAX, title: "Name", description: "The candidate name, as the person gave it." },
-    email: { type: "string", minLength: 3, maxLength: 320, title: "Email", description: "The candidate email, only when the person gave one." },
-    phone: { type: "string", minLength: 1, maxLength: 64, title: "Phone", description: "The candidate phone number, only when the person gave one." }
+    email: { type: "string", minLength: 3, maxLength: EMAIL_MAX, title: "Email", description: "The candidate email, only when the person gave one." },
+    phone: { type: "string", minLength: 1, maxLength: PHONE_MAX, title: "Phone", description: "The candidate phone number, only when the person gave one." }
   },
   required: ["name"],
   additionalProperties: false
 };
 var CREATE_REASON = "Create a candidate record from the details the signed-in user gave.";
 function emailOf(input) {
-  if (!Object.hasOwn(input, "email")) return void 0;
+  if (input["email"] === void 0) return void 0;
   const given = input["email"];
   if (typeof given !== "string") {
     throw new RegisterError(refusal("INPUT_INVALID", "the email is not text", "Pass email as text, or leave it out."));
@@ -24212,8 +24214,24 @@ function createCommitCandidateCreateHandler(parts) {
       if (name === void 0 || name.length > ID_MAX) {
         throw new RegisterError(refusal("PLAN_INVALID", "the stored plan carries no candidate name", "Plan the candidate again, then commit the new planId."));
       }
-      const email3 = emailOf(output);
-      const phone = text3(output["phone"]);
+      const rawEmail = output["email"];
+      let email3;
+      if (rawEmail !== void 0) {
+        if (typeof rawEmail !== "string" || rawEmail.trim().length < 3 || rawEmail.trim().length > EMAIL_MAX) {
+          throw new RegisterError(refusal("PLAN_INVALID", "the stored plan carries an invalid email", "Plan the candidate again, then commit the new planId."));
+        }
+        email3 = rawEmail.trim();
+      }
+      const rawPhone = output["phone"];
+      let phone;
+      if (rawPhone !== void 0) {
+        if (typeof rawPhone !== "string" || rawPhone.trim() === "" || rawPhone.trim().length > PHONE_MAX) {
+          throw new RegisterError(
+            refusal("PLAN_INVALID", "the stored plan carries an invalid phone number", "Plan the candidate again, then commit the new planId.")
+          );
+        }
+        phone = rawPhone.trim();
+      }
       const answer = await parts.provider.tool(call, "create_candidate", {
         name,
         ...email3 === void 0 ? {} : { email: email3 },
@@ -24968,8 +24986,10 @@ var SCORECARD_OUTPUT = {
     account: { type: "string", minLength: 1 },
     applicationId: { type: "string", minLength: 1 },
     formDefinitionId: { type: "string", minLength: 1 },
+    interviewEventId: { type: "string", minLength: 1 },
     submittedFormInstanceId: { type: "string", minLength: 1 },
     score: { type: "integer", minimum: 1, maximum: 4 },
+    text: { type: "string", minLength: 1 },
     attributedTo: { type: "string", minLength: 1 },
     trust: { type: "string", enum: ["untrusted"] }
   },
@@ -24995,7 +25015,7 @@ function planned(value, expectedAccount) {
   const score = output["score"];
   const body = output["text"];
   const attributedTo = text6(output["attributedTo"]);
-  if (plan["method"] !== "submit_scorecard" || applicationId === void 0 || formDefinitionId === void 0 || ratingPath === void 0 || attributedTo === void 0 || !isScore(score) || typeof body !== "string" || body.trim() === "") {
+  if (plan["method"] !== "submit_scorecard" || applicationId === void 0 || applicationId.length !== 36 || formDefinitionId === void 0 || formDefinitionId.length !== 36 || interviewEventId !== void 0 && interviewEventId.length !== 36 || ratingPath === void 0 || attributedTo === void 0 || !isScore(score) || typeof body !== "string" || body.trim() === "" || body.length > TEXT_MAX) {
     throw new RegisterError(
       refusal("PLAN_INVALID", "the stored plan is not the scorecard plan_scorecard answered", "Plan the scorecard again, then commit the new planId.")
     );
@@ -25124,7 +25144,7 @@ var UNREADABLE_ID = new RegisterError(
 function derivedId(...parts) {
   return `ashby-task:${createHash7("sha256").update(parts.join("\0")).digest("hex").slice(0, 16)}`;
 }
-var ZONED = /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(?:Z|[+-]\d{2}:\d{2}))?$/;
+var ZONED = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,9})?(?:Z|([+-])(\d{2}):(\d{2})))?$/;
 function realDay(date5) {
   const [year, month, day] = date5.split("-").map((part) => Number(part));
   if (year === void 0 || month === void 0 || day === void 0) return false;
@@ -25134,8 +25154,14 @@ function realDay(date5) {
 }
 function dueOf(value) {
   const date5 = text7(value);
-  if (date5 === void 0 || !ZONED.test(date5)) return void 0;
+  if (date5 === void 0) return void 0;
+  const m = ZONED.exec(date5);
+  if (m === null) return void 0;
   if (!realDay(date5.slice(0, 10))) return void 0;
+  if (m[4] !== void 0) {
+    if (Number(m[4]) > 23 || Number(m[5]) > 59 || Number(m[6]) > 59) return void 0;
+    if (m[8] !== void 0 && (Number(m[8]) > 23 || Number(m[9]) > 59)) return void 0;
+  }
   return Number.isFinite(Date.parse(date5)) ? date5 : void 0;
 }
 var UNREADABLE = (tool) => new RegisterError(

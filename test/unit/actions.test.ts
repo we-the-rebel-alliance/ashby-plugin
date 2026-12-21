@@ -419,11 +419,17 @@ describe("the typed writes", () => {
     }
   })
 
-  test("a commit refuses a plan another method answered, and a planId nobody issued", async () => {
-    const run = await harness()
+  test("a commit refuses a plan another method answered, a plan from another account, and a planId nobody issued", async () => {
+    const run = await startHarness({
+      accounts: { work: { interviews: [], tools: TOOLS }, personal: { interviews: [], tools: TOOLS } },
+      options: { access: "all", accounts: { work: {}, personal: {} } },
+      now: NOW,
+      answerAsks: true,
+    })
     try {
       const note = page(await run.callTool("plan_note", { account: "work", candidateId: CANDIDATE, note: "A note." }))
       expect(refusal(await run.callTool("commit_stage_change", { planId: note["planId"] })).code).toBe("PLAN_INVALID")
+      expect(refusal(await run.callTool("commit_note", { account: "personal", planId: note["planId"] })).code).toBe("PLAN_INVALID")
       const unknown = refusal(await run.callTool("commit_note", { planId: "plan_never_issued" }))
       expect(unknown.code).toBe("PLAN_INVALID")
       expect(unknown.message).toContain("Next step: ")
@@ -533,9 +539,12 @@ describe("the changes lines and the plan answer", () => {
   test("a cut line ends in an ellipsis, so a reader sees the value was shortened", async () => {
     const run = await harness()
     try {
-      const planned = page(await run.callTool("plan_candidate_create", { account: "work", name: filler(200), email: `${"a".repeat(300)}@example.test` }))
+      const planned = page(
+        await run.callTool("plan_candidate_create", { account: "work", name: filler(200), email: `${"a".repeat(300)}@example.test`, phone: "1".repeat(64) }),
+      )
       const first = (planned["changes"] as string[])[0] ?? ""
       expect(first.length).toBeLessThanOrEqual(CHANGE_MAX)
+      expect(first.endsWith("...")).toBe(true)
     } finally {
       await run.dispose()
     }

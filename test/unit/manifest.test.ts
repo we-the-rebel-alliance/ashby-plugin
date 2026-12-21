@@ -5,6 +5,7 @@
  */
 import { readFileSync } from "node:fs"
 import { checkManifest, manifestHash, TESTED_OPENCODE } from "@we-the-rebel-alliance/plugin-contract/manifest"
+import { inlineOutputSchema } from "@we-the-rebel-alliance/plugin-contract/outputs"
 import { describe, expect, test } from "vitest"
 import { COMMIT_OUTPUTS } from "../../src/handlers/actions.ts"
 import { SCORECARD_OUTPUT } from "../../src/handlers/scorecard.ts"
@@ -333,6 +334,17 @@ describe("the capabilities manifest", () => {
     for (const action of manifest.actions) {
       expect({ action: action.id, output: annotatedFree(action.output) }).toEqual({ action: action.id, output: annotatedFree(COMMIT_ANSWERS[action.commit]) })
       expect(JSON.stringify(action.output)).toContain('"trust"')
+    }
+    const fixture = JSON.parse(readFileSync(new URL("../../fixtures/conformance.json", import.meta.url), "utf8")) as {
+      actions: { id: string; preview: { answer: { output: unknown } }; commit: { answer: unknown } }[]
+    }
+    for (const recorded of fixture.actions) {
+      const action = byId[recorded.id]
+      expect(action, recorded.id).toBeDefined()
+      const compiled = inlineOutputSchema(action!.output)
+      expect(compiled.problem, recorded.id).toBeUndefined()
+      expect(compiled.check?.(recorded.preview.answer.output)?.ok, `${recorded.id} preview output`).toBe(true)
+      expect(compiled.check?.(recorded.commit.answer)?.ok, `${recorded.id} commit output`).toBe(true)
     }
   })
 

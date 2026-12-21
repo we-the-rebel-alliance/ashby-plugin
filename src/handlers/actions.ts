@@ -89,7 +89,7 @@ function requiredText(value: unknown, field: string, max: number): string {
  * rather than dropped, because dropping it would silently make a different call from the one the person confirmed.
  */
 function optionalText(input: Readonly<Record<string, unknown>>, field: string, max: number): string | undefined {
-  if (!Object.hasOwn(input, field)) return undefined
+  if (input[field] === undefined) return undefined
   return requiredText(input[field], field, max)
 }
 
@@ -281,7 +281,13 @@ export function createCommitNoteHandler(parts: ActionParts): MethodHandler {
       const candidateId = text(output["candidateId"])
       const note = text(output["note"])
       const replyTo = text(output["replyToNoteId"])
-      if (candidateId === undefined || candidateId.length > ID_MAX || note === undefined || note.length > NOTE_MAX) {
+      if (
+        candidateId === undefined ||
+        candidateId.length > ID_MAX ||
+        note === undefined ||
+        note.length > NOTE_MAX ||
+        (replyTo !== undefined && replyTo.length > ID_MAX)
+      ) {
         throw new RegisterError(
           refusal("PLAN_INVALID", "the stored plan carries no candidate or no note text", "Plan the note again, then commit the new planId."),
         )
@@ -419,12 +425,15 @@ export function createCommitStageChangeHandler(parts: ActionParts): MethodHandle
 // A new candidate
 // ---------------------------------------------------------------------------------------------------------------
 
+const EMAIL_MAX = 320
+const PHONE_MAX = 64
+
 const CREATE_INPUT = {
   type: "object",
   properties: {
     name: { type: "string", minLength: 1, maxLength: ID_MAX, title: "Name", description: "The candidate name, as the person gave it." },
-    email: { type: "string", minLength: 3, maxLength: 320, title: "Email", description: "The candidate email, only when the person gave one." },
-    phone: { type: "string", minLength: 1, maxLength: 64, title: "Phone", description: "The candidate phone number, only when the person gave one." },
+    email: { type: "string", minLength: 3, maxLength: EMAIL_MAX, title: "Email", description: "The candidate email, only when the person gave one." },
+    phone: { type: "string", minLength: 1, maxLength: PHONE_MAX, title: "Phone", description: "The candidate phone number, only when the person gave one." },
   },
   required: ["name"],
   additionalProperties: false,
@@ -438,7 +447,7 @@ const CREATE_REASON = "Create a candidate record from the details the signed-in 
  * value of whitespace alone is refused rather than dropped.
  */
 function emailOf(input: Readonly<Record<string, unknown>>): string | undefined {
-  if (!Object.hasOwn(input, "email")) return undefined
+  if (input["email"] === undefined) return undefined
   const given = input["email"]
   if (typeof given !== "string") {
     throw new RegisterError(refusal("INPUT_INVALID", "the email is not text", "Pass email as text, or leave it out."))
@@ -499,10 +508,26 @@ export function createCommitCandidateCreateHandler(parts: ActionParts): MethodHa
       if (name === undefined || name.length > ID_MAX) {
         throw new RegisterError(refusal("PLAN_INVALID", "the stored plan carries no candidate name", "Plan the candidate again, then commit the new planId."))
       }
-      // The plan's own output schema bounds the email at three characters, so the check is repeated here before any
-      // write: a plan whose email is shorter is refused, never sent and then refused after the candidate exists.
-      const email = emailOf(output)
-      const phone = text(output["phone"])
+      // The plan's own output schema bounds the email and phone, so the checks are repeated here before any
+      // write: a plan whose fields drifted is refused as PLAN_INVALID, never sent and then refused after the candidate exists.
+      const rawEmail = output["email"]
+      let email: string | undefined
+      if (rawEmail !== undefined) {
+        if (typeof rawEmail !== "string" || rawEmail.trim().length < 3 || rawEmail.trim().length > EMAIL_MAX) {
+          throw new RegisterError(refusal("PLAN_INVALID", "the stored plan carries an invalid email", "Plan the candidate again, then commit the new planId."))
+        }
+        email = rawEmail.trim()
+      }
+      const rawPhone = output["phone"]
+      let phone: string | undefined
+      if (rawPhone !== undefined) {
+        if (typeof rawPhone !== "string" || rawPhone.trim() === "" || rawPhone.trim().length > PHONE_MAX) {
+          throw new RegisterError(
+            refusal("PLAN_INVALID", "the stored plan carries an invalid phone number", "Plan the candidate again, then commit the new planId."),
+          )
+        }
+        phone = rawPhone.trim()
+      }
       const answer = await parts.provider.tool(call, "create_candidate", {
         name,
         ...(email === undefined ? {} : { email }),

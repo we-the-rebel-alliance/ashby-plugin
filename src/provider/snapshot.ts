@@ -87,7 +87,7 @@ function derivedId(...parts: readonly string[]): string {
  * An ISO date-time with a zone, or a plain date, as the `list` output's `due` takes. An offset carries a colon
  * (`+02:00`), and a calendar date is real: `2026-02-30` is refused, not carried into March.
  */
-const ZONED = /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(?:Z|[+-]\d{2}:\d{2}))?$/
+const ZONED = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,9})?(?:Z|([+-])(\d{2}):(\d{2})))?$/
 
 /** True when `YYYY-MM-DD` names a day that exists. */
 function realDay(date: string): boolean {
@@ -101,8 +101,14 @@ function realDay(date: string): boolean {
 /** A due value when it is a real ISO date or zoned date-time; anything else is not shown at all. */
 export function dueOf(value: unknown): string | undefined {
   const date = text(value)
-  if (date === undefined || !ZONED.test(date)) return undefined
+  if (date === undefined) return undefined
+  const m = ZONED.exec(date)
+  if (m === null) return undefined
   if (!realDay(date.slice(0, 10))) return undefined
+  if (m[4] !== undefined) {
+    if (Number(m[4]) > 23 || Number(m[5]) > 59 || Number(m[6]) > 59) return undefined
+    if (m[8] !== undefined && (Number(m[8]) > 23 || Number(m[9]) > 59)) return undefined
+  }
   return Number.isFinite(Date.parse(date)) ? date : undefined
 }
 
