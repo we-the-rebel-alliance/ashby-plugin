@@ -1,16 +1,30 @@
 /**
- * Accounts (`contract §5`): the plugin's one name, the per-alias vendor MCP server, the host state of that server, and
- * per-alias disconnect/revoke cleanup.
+ * Accounts (`contract §5`): the plugin's one name, the per-alias vendor MCP server, dynamic accounts (Way B),
+ * `options.oauth` validation, the host state of that server, and per-alias disconnect/revoke cleanup.
  *
  * The credentials live in Ashby's MCP server: one server per alias, named `<name>` for `default` and
  * `<name>-<alias>` otherwise. `accountName` in the contract's `accounts` module is the one derivation of that name;
  * this module never builds it by hand. Sign-in is OpenCode's own OAuth per server, so the plugin holds nothing.
+ * Dynamic accounts persist under `"accounts.dynamic.v1"` in `ctx.storage` without restarting the plugin.
  *
  * `serverRecord` reads the host's record only. It never calls Ashby, so `status` can report every alias without a
  * provider read, and setup's status stays cheap.
  */
 import type { Plugin } from "@opencode/plugin"
-import { type AccountsRegistration, accountName, accountsOf, registerAccounts } from "@we-the-rebel-alliance/plugin-contract/accounts"
+import {
+  type AccountProfile,
+  type AccountStorage,
+  type AccountsRegistration,
+  accountName,
+  createDynamicAccountsManager,
+  type DynamicAccountAddInput,
+  type DynamicAccountAddOutput,
+  type DynamicAccountRemoveInput,
+  type DynamicAccountRemoveOutput,
+  type DynamicAccountResult,
+  oauthClientOptions,
+  openCodeOAuthConfig,
+} from "@we-the-rebel-alliance/plugin-contract/accounts"
 import type { Manifest } from "@we-the-rebel-alliance/plugin-contract/manifest"
 
 /** The plugin's name: its tool namespace, RPC id, permission prefix and the root of every server name. */
@@ -56,16 +70,19 @@ export async function serverRecord(context: HostContext, alias: string): Promise
   }
 }
 
-/** The context slice account registration and disconnect cleanup need. */
+/** The context slice account registration, dynamic account persistence, and disconnect cleanup need. */
 export interface AccountsContext {
+  readonly storage: AccountStorage
   readonly integration: {
     readonly transform: (callback: (editor: unknown) => void) => Promise<unknown>
+    readonly reload?: (() => Promise<unknown>) | undefined
     readonly connection?: {
       readonly active: (integrationID: string) => Promise<{ readonly type: string; readonly id?: string; readonly label?: string } | undefined>
     }
   }
   readonly mcp: {
     readonly transform: (callback: (editor: unknown) => void) => Promise<unknown>
+    readonly reload?: (() => Promise<unknown>) | undefined
     readonly list?: () => Promise<{
       readonly data: readonly { readonly name: string; readonly status: { readonly status: string }; readonly integrationID?: string }[]
     }>
@@ -90,14 +107,18 @@ export interface AccountListEntry {
   readonly active: boolean
 }
 
-/** Account registration result with per-alias revoke cleanup and watcher disposal. */
+/** Account registration result with dynamic accounts, per-alias revoke cleanup and watcher disposal. */
 interface AshbyAccountsRegistration extends AccountsRegistration {
+  profiles(): readonly AccountProfile[]
+  add(input?: DynamicAccountAddInput): Promise<DynamicAccountResult<DynamicAccountAddOutput>>
+  remove(input: DynamicAccountRemoveInput): Promise<DynamicAccountResult<DynamicAccountRemoveOutput>>
   revoke(alias: string): Promise<void>
   dispose(): Promise<void>
 }
 
 interface RegisterHooks {
   readonly onRevoke?: (alias: string) => void | Promise<void>
+  readonly onStatusChange?: () => void | Promise<void>
 }
 
 const WATCHED_EVENTS = ["integration.updated", "mcp.status.changed", "credential.updated", "credential.switched"] as const
@@ -132,27 +153,35 @@ export async function accountDetailsFor(context: AccountsContext, alias: string)
   }
 }
 
-/** Register one Ashby MCP server per alias, wire per-alias revoke cleanup, and return what was registered. */
+/** Register one Ashby MCP server per alias, wire dynamic accounts and per-alias revoke cleanup, and return what was registered. */
 export async function registerAshbyAccounts(
   context: AccountsContext,
   manifest: Manifest,
   options: Readonly<Record<string, unknown>> | undefined,
-  serverConfig: () => Record<string, unknown>,
+  serverConfig: (oauth?: Readonly<Record<string, unknown>>) => Record<string, unknown>,
   hooks: RegisterHooks = {},
 ): Promise<AshbyAccountsRegistration> {
-  const registration = await registerAccounts(context, {
+  const oauthChecked = oauthClientOptions(options ?? {})
+  if (!oauthChecked.ok) {
+    throw new Error(`OPTIONS_INVALID: ${oauthChecked.problems.join("; ")}. Next step: fix options.oauth.`)
+  }
+  // Ashby registers a client by itself (DCR), and OpenCode 2.6.7 always sends a configured client_id even when a
+  // service does not recognise it; forward only redirectUri and ignore clientId if supplied.
+  const oauth = oauthChecked.value === undefined ? {} : openCodeOAuthConfig({ redirectUri: oauthChecked.value.redirectUri })
+
+  const manager = createDynamicAccountsManager(context, {
     manifest,
     options,
-    server: () => serverConfig(),
+    server: (_account, _name) => serverConfig(oauth),
   })
+  const registration = await manager.sync()
 
-  const plan = accountsOf(manifest, options ?? {})
-  const aliases = plan.ok ? plan.value.accounts.map((account) => account.alias) : []
   const lastState = new Map<string, { readonly connected: boolean; readonly credentialID?: string }>()
-  const serverToAlias = new Map<string, string>(aliases.map((alias) => [serverName(alias), alias]))
+  const currentAliases = () => manager.profiles().map((account) => account.alias)
+  const serverToAlias = (name: string): string | undefined => currentAliases().find((alias) => serverName(alias) === name)
 
   const revoke = async (alias: string): Promise<void> => {
-    if (!aliases.includes(alias)) return
+    if (!currentAliases().includes(alias)) return
     lastState.delete(alias)
     await hooks.onRevoke?.(alias)
   }
@@ -179,15 +208,18 @@ export async function registerAshbyAccounts(
     if (disconnected || credentialDropped || credentialReplaced) {
       await hooks.onRevoke?.(alias)
     }
+    if (previous.connected !== connected) {
+      await hooks.onStatusChange?.()
+    }
   }
 
   const stopped = new AbortController()
   let watchTask: Promise<void> | undefined
   const subscribe = context.event?.subscribe
-  if (subscribe !== undefined && context.mcp.list !== undefined && aliases.length > 0) {
+  if (subscribe !== undefined && context.mcp.list !== undefined) {
     watchTask = (async () => {
       try {
-        for (const alias of aliases) {
+        for (const alias of currentAliases()) {
           if (stopped.signal.aborted) break
           await checkAlias(alias).catch(() => undefined)
         }
@@ -195,11 +227,11 @@ export async function registerAshbyAccounts(
           if (stopped.signal.aborted) break
           const fired = event as { readonly type?: string; readonly data?: { readonly server?: string } }
           if (fired.type === "mcp.status.changed" && fired.data?.server !== undefined) {
-            const alias = serverToAlias.get(fired.data.server)
+            const alias = serverToAlias(fired.data.server)
             if (alias !== undefined) await checkAlias(alias).catch(() => undefined)
             continue
           }
-          for (const alias of aliases) {
+          for (const alias of currentAliases()) {
             if (stopped.signal.aborted) break
             await checkAlias(alias).catch(() => undefined)
           }
@@ -212,6 +244,23 @@ export async function registerAshbyAccounts(
 
   return {
     ...registration,
+    profiles: () => manager.profiles(),
+    async add(input) {
+      const result = await manager.add(input)
+      if (result.ok) {
+        await hooks.onStatusChange?.()
+      }
+      return result
+    },
+    async remove(input) {
+      const result = await manager.remove(input)
+      if (result.ok) {
+        lastState.delete(result.value.alias)
+        await hooks.onRevoke?.(result.value.alias)
+        await hooks.onStatusChange?.()
+      }
+      return result
+    },
     revoke,
     async dispose() {
       stopped.abort()

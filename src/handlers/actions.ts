@@ -16,6 +16,7 @@
  * alias can never be committed under another. `revoke` is the one local action: it clears the alias's cached person and
  * marks its connection as needing a sign-in again, and it reaches no Ashby record.
  */
+import { createHash } from "node:crypto"
 import { COMMIT_INPUT, type MethodCall, type MethodHandler, RegisterError, refusal } from "@we-the-rebel-alliance/plugin-contract/register"
 import type { Provider } from "../provider/index.ts"
 import type { Workspace } from "../workspace.ts"
@@ -91,6 +92,31 @@ function requiredText(value: unknown, field: string, max: number): string {
 function optionalText(input: Readonly<Record<string, unknown>>, field: string, max: number): string | undefined {
   if (input[field] === undefined) return undefined
   return requiredText(input[field], field, max)
+}
+
+/** Full SHA-256 hex digest of an account owner's id, stored in `plan.private` and re-verified before committing. */
+function ownerDigestOf(owner: { readonly id: string }): string {
+  return createHash("sha256").update(owner.id).digest("hex")
+}
+
+/** Refuse a plan without an owner digest, or whose current signed-in owner no longer matches the preview. */
+async function verifyOwner(call: MethodCall, provider: Provider): Promise<void> {
+  const plan = record(call.plan) ? call.plan : {}
+  const privateFields = record(plan["private"]) ? plan["private"] : {}
+  const expected = text(privateFields["ownerDigest"])
+  if (expected === undefined || !/^[0-9a-f]{64}$/.test(expected)) {
+    throw new RegisterError(refusal("PLAN_INVALID", "the stored plan carries no owner binding", "Plan the change again, then commit the new planId."))
+  }
+  const actual = ownerDigestOf(await provider.owner(call.account))
+  if (actual !== expected) {
+    throw new RegisterError(
+      refusal(
+        "ACCOUNT_MISMATCH",
+        "the account's signed-in owner changed since this plan was created",
+        "Call probe to see who is signed in, then plan the change again.",
+      ),
+    )
+  }
 }
 
 /** Refuse a plan this plugin did not make, or one whose account is not the commit's. */
@@ -238,7 +264,7 @@ const NOTE_INPUT = {
 const NOTE_REASON = "Add a note to a candidate profile for the signed-in user."
 
 /** `plan_note`: preview a note on one candidate. */
-export function createPlanNoteHandler(): MethodHandler {
+export function createPlanNoteHandler(provider: Provider): MethodHandler {
   return {
     description:
       "Preview adding a note to one Ashby candidate profile without saving; it calls neither Ashby nor its MCP server. Inputs: account, candidateId, note, optional replyToNoteId. Returns the planId commit_note commits through add_note_to_candidate.",
@@ -248,6 +274,7 @@ export function createPlanNoteHandler(): MethodHandler {
       const candidateId = idOf(input["candidateId"], "candidateId")
       const note = requiredText(input["note"], "note", NOTE_MAX)
       const replyTo = optionalText(input, "replyToNoteId", ID_MAX)
+      const ownerDigest = ownerDigestOf(await provider.owner(call.account))
       return {
         method: "commit_note",
         output: {
@@ -258,6 +285,7 @@ export function createPlanNoteHandler(): MethodHandler {
           added: true,
           trust: "untrusted" as const,
         },
+        private: { ownerDigest },
         changes: changesOf(
           `Add the note "${note.slice(0, CHANGE_VALUE_MAX)}" to candidate ${candidateId}${replyTo === undefined ? "" : `, replying to note ${replyTo}`}.`,
           "Everyone with access to the candidate profile sees the note, and people following the candidate may be notified. The candidate is not emailed.",
@@ -292,6 +320,7 @@ export function createCommitNoteHandler(parts: ActionParts): MethodHandler {
           refusal("PLAN_INVALID", "the stored plan carries no candidate or no note text", "Plan the note again, then commit the new planId."),
         )
       }
+      await verifyOwner(call, parts.provider)
       const answer = await parts.provider.tool(call, "add_note_to_candidate", {
         candidateId,
         noteText: note,
@@ -459,7 +488,7 @@ function validateStageExtra(
 }
 
 /** `plan_stage_change`: preview moving one application. */
-export function createPlanStageChangeHandler(provider?: Provider): MethodHandler {
+export function createPlanStageChangeHandler(provider: Provider): MethodHandler {
   return {
     description:
       "Preview moving one Ashby application to another stage, including Archived with its archiveReasonId, without moving it. Inputs: account, applicationId, stageId, optional archiveReasonId and extra vendor fields. Returns the planId commit_stage_change commits.",
@@ -470,7 +499,7 @@ export function createPlanStageChangeHandler(provider?: Provider): MethodHandler
       const stageId = idOf(input["stageId"], "stageId")
       const archiveReasonId = optionalText(input, "archiveReasonId", ID_MAX)
       const schema =
-        input["extra"] === undefined || provider?.toolSchema === undefined ? undefined : await provider.toolSchema(call.account, "change_application_stage")
+        input["extra"] === undefined || provider.toolSchema === undefined ? undefined : await provider.toolSchema(call.account, "change_application_stage")
       if (input["extra"] !== undefined && !record(schema?.["properties"])) {
         throw new RegisterError(
           refusal(
@@ -481,6 +510,7 @@ export function createPlanStageChangeHandler(provider?: Provider): MethodHandler
         )
       }
       const extra = validateStageExtra(input["extra"], schema, "INPUT_INVALID")
+      const ownerDigest = ownerDigestOf(await provider.owner(call.account))
       const extraLines = extra === undefined ? [] : Object.entries(extra).map(([key, value]) => `Extra ${key}: ${JSON.stringify(value)}`)
       const changes =
         archiveReasonId !== undefined
@@ -506,6 +536,7 @@ export function createPlanStageChangeHandler(provider?: Provider): MethodHandler
           moved: true,
           trust: "untrusted" as const,
         },
+        private: { ownerDigest },
         changes,
         cost: "Moving a stage is free; Ashby's own rate limits apply.",
         trust: "untrusted" as const,
@@ -538,6 +569,7 @@ export function createCommitStageChangeHandler(parts: ActionParts): MethodHandle
         )
       }
       const extra = validateStageExtra(output["extra"], undefined, "PLAN_INVALID")
+      await verifyOwner(call, parts.provider)
       await parts.provider.tool(call, "change_application_stage", {
         ...(extra ?? {}),
         applicationId,
@@ -601,7 +633,7 @@ function emailOf(input: Readonly<Record<string, unknown>>): string | undefined {
 }
 
 /** `plan_candidate_create`: preview one new candidate. */
-export function createPlanCandidateCreateHandler(): MethodHandler {
+export function createPlanCandidateCreateHandler(provider: Provider): MethodHandler {
   return {
     description:
       "Preview creating one Ashby candidate from the person's contact details without writing. Inputs: account, name, optional email and phone. Returns the planId commit_candidate_create commits; use ashby_create_candidate only for a direct call.",
@@ -611,6 +643,7 @@ export function createPlanCandidateCreateHandler(): MethodHandler {
       const name = idOf(input["name"], "name")
       const email = emailOf(input)
       const phone = optionalText(input, "phone", 64)
+      const ownerDigest = ownerDigestOf(await provider.owner(call.account))
       return {
         method: "commit_candidate_create",
         output: {
@@ -621,6 +654,7 @@ export function createPlanCandidateCreateHandler(): MethodHandler {
           created: true,
           trust: "untrusted" as const,
         },
+        private: { ownerDigest },
         changes: changesOf(
           `Create a candidate named ${name}${email === undefined ? "" : ` with the email ${email}`}${phone === undefined ? "" : ` and the phone ${phone}`}.`,
           "Everyone with access to candidates sees the new record.",
@@ -665,6 +699,7 @@ export function createCommitCandidateCreateHandler(parts: ActionParts): MethodHa
         }
         phone = rawPhone.trim()
       }
+      await verifyOwner(call, parts.provider)
       const answer = await parts.provider.tool(call, "create_candidate", {
         name,
         ...(email === undefined ? {} : { email }),
@@ -703,7 +738,7 @@ const CONSIDER_INPUT = {
 const CONSIDER_REASON = "Add a candidate to a job's first stage because the signed-in user asked for it."
 
 /** `plan_candidate_consider`: preview adding one candidate to one job. */
-export function createPlanCandidateConsiderHandler(): MethodHandler {
+export function createPlanCandidateConsiderHandler(provider: Provider): MethodHandler {
   return {
     description:
       "Preview adding one Ashby candidate to the first stage of one job's interview plan without adding them. Inputs: account, candidateId, jobId. Returns the planId commit_candidate_consider commits; use ashby_consider_candidate_for_job only for a direct call.",
@@ -712,9 +747,11 @@ export function createPlanCandidateConsiderHandler(): MethodHandler {
     async run(input, call) {
       const candidateId = idOf(input["candidateId"], "candidateId")
       const jobId = idOf(input["jobId"], "jobId")
+      const ownerDigest = ownerDigestOf(await provider.owner(call.account))
       return {
         method: "commit_candidate_consider",
         output: { account: call.account, candidateId, jobId, applied: true, trust: "untrusted" as const },
+        private: { ownerDigest },
         changes: changesOf(
           `May email the candidate. Add candidate ${candidateId} to the first stage of job ${jobId}.`,
           "The job's hiring team sees the new application, and that stage's automatic activities run.",
@@ -740,6 +777,7 @@ export function createCommitCandidateConsiderHandler(parts: ActionParts): Method
       if (candidateId === undefined || candidateId.length > ID_MAX || jobId === undefined || jobId.length > ID_MAX) {
         throw new RegisterError(refusal("PLAN_INVALID", "the stored plan carries no candidate or no job", "Plan the move again, then commit the new planId."))
       }
+      await verifyOwner(call, parts.provider)
       await parts.provider.tool(call, "consider_candidate_for_job", { candidateId, jobId, reason: CONSIDER_REASON })
       await call.bus.emit("changed", { capability: PIPELINE, account: call.account, reason: "candidate" })
       return { account: call.account, candidateId, jobId, applied: true, trust: "untrusted" as const }

@@ -8,7 +8,7 @@
  */
 import type { AccountProfile } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import { RegisterError, refusal } from "@we-the-rebel-alliance/plugin-contract/register"
-import { actingAddress, isKeyProblem, type Person, personCache, readWorkspaceKey, type WorkspaceKey } from "./credential.ts"
+import { actingAddress, isKeyProblem, keyDigest, type Person, personCache, readWorkspaceKey, type WorkspaceKey } from "./credential.ts"
 import type { ApiCall, ApiClient } from "./provider/api.ts"
 import { userIdFrom } from "./provider/scorecard.ts"
 
@@ -18,6 +18,7 @@ export type SignInEmail = (account: string) => Promise<string | undefined>
 /** What the workspace is built from: the profiles, the client, and the host's sign-in lookup. */
 interface WorkspaceParts {
   readonly profiles: readonly AccountProfile[]
+  readonly getProfiles?: (() => readonly AccountProfile[]) | undefined
   readonly api: ApiClient
   readonly signInEmail: SignInEmail
   readonly env?: Readonly<Record<string, string | undefined>> | undefined
@@ -43,9 +44,8 @@ const message = (problem: string, next: string): RegisterError => new RegisterEr
 
 /** The workspace over the plugin's accounts, keys and people. */
 export function createWorkspace(parts: WorkspaceParts): Workspace {
-  const profiles = new Map(parts.profiles.map((profile) => [profile.alias, profile]))
   const people = personCache()
-  const profileOf = (account: string) => profiles.get(account)
+  const profileOf = (account: string) => (parts.getProfiles?.() ?? parts.profiles).find((profile) => profile.alias === account)
 
   const key = (account: string): WorkspaceKey => {
     const found = readWorkspaceKey(account, profileOf(account), parts.env ?? process.env)
@@ -74,9 +74,10 @@ export function createWorkspace(parts: WorkspaceParts): Workspace {
           `Sign in to the ${account} account's Ashby server so OpenCode holds your email, or set accounts.${account}.userEmail.`,
         )
       }
-      const known = people.get(account, address)
-      if (known !== undefined) return known
       const secret = resolvedSecret ?? key(account).secret
+      const secretHash = keyDigest(secret)
+      const known = people.get(account, secretHash, address)
+      if (known !== undefined) return known
       const answer = await parts.api.call("user.search", { email: address }, { secret, signal })
       const id = userIdFrom(answer)
       if (id === undefined) {
@@ -86,7 +87,7 @@ export function createWorkspace(parts: WorkspaceParts): Workspace {
         )
       }
       const person: Person = { id, email: address }
-      people.set(account, person)
+      people.set(account, secretHash, person)
       return person
     },
     describe(account) {

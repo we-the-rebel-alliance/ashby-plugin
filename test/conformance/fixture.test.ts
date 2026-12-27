@@ -295,6 +295,13 @@ describe("the conformance recording", () => {
       const personal = page(await harness.callTool("events_list", { since: SINCE, account: "personal" }))
       expect((personal["events"] as { external_id: string }[]).map((event) => event.external_id)).toEqual(["iv-2001"])
 
+      // An owner swap under the same alias refuses the old cursor with ACCOUNT_MISMATCH.
+      harness.setCredential("work", { id: "cred-work-swapped", label: "Ashby (work swapped)" })
+      const swapped = refusal(await harness.callTool("events_list", { account: "work", cursor: three["cursor"] }))
+      expect(swapped.code).toBe("ACCOUNT_MISMATCH")
+      expect(swapped.message).toContain("Next step: ")
+      harness.setCredential("work", { id: "cred-work", label: "Ashby (work)" })
+
       const probe = await harness.callTool("probe", { account: "work" })
       if (!probe.ok) throw new Error(`probe refused: ${probe.code}: ${probe.message}`)
       expect(probeResultProblems(probe.output, { source: "ashby", account: "work" })).toEqual([])
@@ -427,6 +434,19 @@ describe("the conformance recording", () => {
           required: { method: "events_list", code: "ACCOUNT_REQUIRED" },
           unknown: { method: "events_list", account: "nobodyhere", code: "ACCOUNT_UNKNOWN" },
           cursors: [{ method: "events_list", account: "work", other: "personal", code: "CURSOR_INVALID" }],
+          ownerSwap: {
+            method: "events_list",
+            account: "work",
+            previousOwner: "ashby:credential:cred-work",
+            nextOwner: "ashby:credential:cred-work-swapped",
+            code: "ACCOUNT_MISMATCH",
+          },
+          isolation: {
+            method: "events_list",
+            first: "work",
+            second: "personal",
+            isolated: true,
+          },
         },
         sources: {
           "ashby.interviews": {

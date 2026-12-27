@@ -6,13 +6,22 @@
  * their class and access rule; their server owns them, so they have no handler here and are never proxied.
  */
 
+import type {
+  AccountProfile,
+  AccountStatus,
+  DynamicAccountAddInput,
+  DynamicAccountAddOutput,
+  DynamicAccountRemoveInput,
+  DynamicAccountRemoveOutput,
+  DynamicAccountResult,
+} from "@we-the-rebel-alliance/plugin-contract/accounts"
 import { EVENTS_LIST_INPUT_SCHEMA, PAGE_SCHEMA } from "@we-the-rebel-alliance/plugin-contract/events"
 import { findSource, type Manifest, maxBytesOf } from "@we-the-rebel-alliance/plugin-contract/manifest"
 import type { HandlerTable } from "@we-the-rebel-alliance/plugin-contract/register"
 import type { AccountListEntry, HostContext } from "../accounts.ts"
 import type { Provider } from "../provider/index.ts"
 import type { Workspace } from "../workspace.ts"
-import { createAccountsListHandler } from "./accounts.ts"
+import { createAccountsAddHandler, createAccountsListHandler, createAccountsRemoveHandler } from "./accounts.ts"
 import {
   createCommitCandidateConsiderHandler,
   createCommitCandidateCreateHandler,
@@ -49,6 +58,14 @@ interface HandlerParts {
   readonly accountProblems: readonly string[]
   /** The aliases' workspace keys and people, built once at setup. */
   readonly workspace: Workspace
+  /** Optional live account list reflecting dynamically added or removed aliases. */
+  readonly getAccounts?: (() => readonly AccountProfile[]) | undefined
+  /** Optional callback invoked whenever status checks observe account states (used for quiet skill gating). */
+  readonly onStatusChange?: ((accounts: readonly AccountStatus[]) => void | Promise<void>) | undefined
+  /** Optional dynamic account add handler backed by `createDynamicAccountsManager`. */
+  readonly accountsAdd?: ((input?: DynamicAccountAddInput) => Promise<DynamicAccountResult<DynamicAccountAddOutput>>) | undefined
+  /** Optional dynamic account remove handler backed by `createDynamicAccountsManager`. */
+  readonly accountsRemove?: ((input: DynamicAccountRemoveInput) => Promise<DynamicAccountResult<DynamicAccountRemoveOutput>>) | undefined
   /** Optional non-secret connection details reader for `accounts_list`. */
   readonly accountDetails?: ((alias: string) => Promise<AccountListEntry>) | undefined
   /** Optional hook that marks one alias's connection as needing a sign-in again. */
@@ -77,13 +94,18 @@ export function createHandlers(parts: HandlerParts): HandlerTable {
       accountProblems: parts.accountProblems,
       context: parts.context,
       workspace: parts.workspace,
+      getAccounts: parts.getAccounts,
+      onStatusChange: parts.onStatusChange,
     }),
     accounts_list: createAccountsListHandler({
       manifest: parts.manifest,
       options: parts.options,
       context: parts.context,
+      getAccounts: parts.getAccounts,
       accountDetails: parts.accountDetails,
     }),
+    accounts_add: createAccountsAddHandler(parts.accountsAdd),
+    accounts_remove: createAccountsRemoveHandler(parts.accountsRemove),
     events_list: {
       description: EVENTS_DESCRIPTION,
       input: EVENTS_LIST_INPUT_SCHEMA,
@@ -96,13 +118,13 @@ export function createHandlers(parts: HandlerParts): HandlerTable {
     submit_scorecard: createSubmitScorecardHandler(scorecard),
     tasks_list: createTasksHandler(tasksSnapshot),
     pipeline_read: createPipelineHandler(pipelineSnapshot),
-    plan_note: createPlanNoteHandler(),
+    plan_note: createPlanNoteHandler(parts.provider),
     commit_note: createCommitNoteHandler(actions),
     plan_stage_change: createPlanStageChangeHandler(parts.provider),
     commit_stage_change: createCommitStageChangeHandler(actions),
-    plan_candidate_create: createPlanCandidateCreateHandler(),
+    plan_candidate_create: createPlanCandidateCreateHandler(parts.provider),
     commit_candidate_create: createCommitCandidateCreateHandler(actions),
-    plan_candidate_consider: createPlanCandidateConsiderHandler(),
+    plan_candidate_consider: createPlanCandidateConsiderHandler(parts.provider),
     commit_candidate_consider: createCommitCandidateConsiderHandler(actions),
     plan_revoke: createPlanRevokeHandler(),
     revoke: createRevokeHandler(actions),

@@ -11,12 +11,22 @@ import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { evaluate, type PermissionRule, toolAction } from "@we-the-rebel-alliance/plugin-contract/access"
-import { accountName, accountsOf } from "@we-the-rebel-alliance/plugin-contract/accounts"
+import {
+  type AccountProfile,
+  type AccountSignal,
+  accountName,
+  accountStatuses,
+  accountsOf,
+  createQuietSurface,
+  hasConnectedAccount,
+  type QuietSurface,
+} from "@we-the-rebel-alliance/plugin-contract/accounts"
 import { createHostExecution, openExecutionJournal } from "@we-the-rebel-alliance/plugin-contract/execution"
 import type { Manifest } from "@we-the-rebel-alliance/plugin-contract/manifest"
 import { assertHost, createHostRegistration } from "@we-the-rebel-alliance/plugin-contract/register"
 import { accountDetailsFor, registerAshbyAccounts } from "../../src/accounts.ts"
 import { createHandlers } from "../../src/handlers/index.ts"
+import { signalOf } from "../../src/handlers/status.ts"
 import { manifest as installed } from "../../src/manifest.ts"
 import { createApiClient } from "../../src/provider/api.ts"
 import { createProvider, serverConfig } from "../../src/provider/index.ts"
@@ -170,6 +180,7 @@ export interface Harness {
   readonly manifest: Manifest
   readonly tools: readonly CapturedTool[]
   readonly skillIds: readonly string[]
+  readonly serverConfigs: Readonly<Record<string, unknown>>
   readonly calls: readonly RecordedCall[]
   /** Every call the fake Ashby public API received, in order. */
   readonly apiCalls: readonly RecordedApiCall[]
@@ -179,6 +190,8 @@ export interface Harness {
   callsOf(alias: string): readonly RecordedCall[]
   /** Change one alias's host state after setup, as the host does when a sign-in finishes or lapses. */
   setServerState(alias: string, state: NonNullable<HarnessAccount["status"]>): void
+  /** Replace one alias's active sign-in credential after setup, as the host does when an account is swapped. */
+  setCredential(alias: string, credential: { readonly id: string; readonly label: string } | null): void
   /** Revoke one alias's cached per-alias state without affecting other aliases. */
   revokeAlias(alias: string): Promise<void>
   /** Every connection status the plugin reported, in order, so a revoke is visible where the host sees it. */
@@ -229,6 +242,9 @@ export async function startHarness(options: HarnessOptions = {}): Promise<Harnes
     return `req_ashby_${String(requests).padStart(4, "0")}_${tool}`
   }
   const skillIds: string[] = []
+  const storageMap = new Map<string, unknown>()
+  const aliasFromServerName = (name: string): string =>
+    name === manifest.plugin.name ? "default" : name.startsWith(`${manifest.plugin.name}-`) ? name.slice(manifest.plugin.name.length + 1) : "default"
   const agents: { id: string; permissions: PermissionRule[] }[] = [
     { id: "build", permissions: [{ action: "*", resource: "*", effect: "allow" }] },
     { id: "plan", permissions: [{ action: "*", resource: "*", effect: "allow" }] },
@@ -321,7 +337,16 @@ export async function startHarness(options: HarnessOptions = {}): Promise<Harnes
   const context: any = {
     app: { version: options.hostVersion ?? "2.6.7" },
     options: pluginOptions,
+    storage: {
+      async get(key: string) {
+        return storageMap.get(key)
+      },
+      async set(key: string, value: unknown) {
+        storageMap.set(key, value)
+      },
+    },
     mcp: {
+      async reload() {},
       async list() {
         return {
           data: servers
@@ -338,7 +363,7 @@ export async function startHarness(options: HarnessOptions = {}): Promise<Harnes
           list: () => servers.map((server) => [server.name, server.config] as const),
           get: (name: string) => serverOf(name)?.config,
           set: (name: string, config: unknown) => {
-            const alias = [...accounts.keys()].find((candidate) => accountName(manifest.plugin.name, candidate) === name) ?? "default"
+            const alias = aliasFromServerName(name)
             const held = accountOf(alias)
             const state = held.status ?? "connected"
             const record = { name, alias, state, config, integrationID: name, ...(held.reason === undefined ? {} : { reason: held.reason }) }
@@ -355,12 +380,17 @@ export async function startHarness(options: HarnessOptions = {}): Promise<Harnes
             }
           },
           update: () => undefined,
-          remove: () => undefined,
+          remove: (name: string) => {
+            const index = servers.findIndex((server) => server.name === name)
+            if (index !== -1) servers.splice(index, 1)
+            credentials.delete(name)
+          },
         })
         return { async dispose() {} }
       },
     },
     integration: {
+      async reload() {},
       connection: {
         async active(integrationID: string) {
           const server = servers.find((entry) => entry.integrationID === integrationID)
@@ -377,16 +407,26 @@ export async function startHarness(options: HarnessOptions = {}): Promise<Harnes
     },
     skill: {
       async transform(callback: (editor: unknown) => void) {
+        const added: string[] = []
         callback({
           list: () => [],
           get: () => undefined,
           add: (skill: { readonly id: string }) => {
-            skillIds.push(String(skill.id))
+            const id = String(skill.id)
+            added.push(id)
+            if (!skillIds.includes(id)) skillIds.push(id)
           },
           update: () => undefined,
           remove: () => undefined,
         })
-        return { async dispose() {} }
+        return {
+          async dispose() {
+            for (const id of added) {
+              const index = skillIds.indexOf(id)
+              if (index !== -1) skillIds.splice(index, 1)
+            }
+          },
+        }
       },
     },
     tool: {
@@ -485,8 +525,11 @@ export async function startHarness(options: HarnessOptions = {}): Promise<Harnes
   const skills = readSkills()
   const provider = createProvider(context)
   const plan = accountsOf(manifest, pluginOptions)
+  const initialProfiles: readonly AccountProfile[] = plan.ok ? plan.value.accounts : []
+  let liveProfiles: () => readonly AccountProfile[] = () => initialProfiles
   const workspace = createWorkspace({
-    profiles: plan.ok ? plan.value.accounts : [],
+    profiles: initialProfiles,
+    getProfiles: () => liveProfiles(),
     api: createApiClient(fakeFetch),
     env: options.env ?? {},
     signInEmail: async (alias) => {
@@ -496,21 +539,56 @@ export async function startHarness(options: HarnessOptions = {}): Promise<Harnes
       return held?.label.includes("@") === true ? held.label : undefined
     },
   })
+  let skillSurface: QuietSurface | undefined
+  const readStatuses = async () => {
+    const profiles = liveProfiles()
+    const signals: Record<string, AccountSignal> = {}
+    for (const account of profiles) {
+      const server = serverOf(accountName(manifest.plugin.name, account.alias))
+      const state = server?.state ?? "missing"
+      signals[account.alias] = signalOf(
+        {
+          name: server?.name ?? accountName(manifest.plugin.name, account.alias),
+          state,
+          ...(server?.reason === undefined ? {} : { reason: server.reason }),
+          ...(server?.integrationID === undefined ? {} : { integrationID: server.integrationID }),
+        },
+        undefined,
+      )
+    }
+    return profiles.length === 0 ? [] : accountStatuses(profiles, signals)
+  }
+  const syncSkills = async () => {
+    if (skillSurface === undefined) return
+    await skillSurface.setConnected(hasConnectedAccount(await readStatuses()))
+  }
   const registered = await registerAshbyAccounts(context, manifest, pluginOptions, serverConfig, {
     onRevoke: (alias) => workspace.revoke(alias),
+    onStatusChange: () => syncSkills(),
   })
+  liveProfiles = () => registered.profiles()
   const handlers = createHandlers({
     manifest,
     options: pluginOptions,
     provider,
     context,
-    version: "0.0.0-beta.4",
+    version: "0.0.0-beta.5",
     hostVersion: context.app.version,
     accountProblems: registered.problems,
     workspace,
+    getAccounts: () => registered.profiles(),
+    onStatusChange: async (statuses) => {
+      if (skillSurface === undefined) return
+      await skillSurface.setConnected(hasConnectedAccount(statuses))
+    },
+    accountsAdd: (input) => registered.add(input),
+    accountsRemove: (input) => registered.remove(input),
     accountDetails: (alias) => accountDetailsFor(context, alias),
-    // The same hook `src/index.ts` wires, so a revoke is reported exactly where the host sees it.
-    revokeAccount: (alias) => revokeAlias(context, alias),
+    // The same hook `src/index.ts` wires, so a revoke clears `lastState` and reports the status where the host sees it.
+    revokeAccount: async (alias) => {
+      await registered.revoke(alias)
+      await revokeAlias(context, alias)
+    },
     now: () => fixedNow,
   })
   const executionDirectory = mkdtempSync(join(tmpdir(), "ashby-harness-"))
@@ -536,13 +614,22 @@ export async function startHarness(options: HarnessOptions = {}): Promise<Harnes
       return { sessionID: request.claimedSessionID, agent: "build", consumer: "build", messageID: "msg_ashby_harness_rpc" }
     },
   })
-  const registration = await hostRegistration.register(context, manifest, handlers)
-  const skillRegistration = await registerSkills(context, skills)
+  const registration = await hostRegistration.register(context, manifest, handlers, { getAccounts: () => registered.profiles() })
+  skillSurface = await createQuietSurface({
+    connected: hasConnectedAccount(await readStatuses()),
+    register: async () => {
+      const reg = await registerSkills(context, skills)
+      return () => reg.dispose()
+    },
+  })
 
   return {
     manifest,
     tools,
     skillIds,
+    get serverConfigs() {
+      return Object.fromEntries(servers.map((server) => [server.name, server.config]))
+    },
     calls,
     apiCalls,
     emitted,
@@ -573,6 +660,11 @@ export async function startHarness(options: HarnessOptions = {}): Promise<Harnes
       const server = serverOf(accountName(manifest.plugin.name, alias))
       if (server !== undefined) server.state = state
     },
+    setCredential(alias, credential) {
+      const name = accountName(manifest.plugin.name, alias)
+      if (credential === null) credentials.delete(name)
+      else credentials.set(name, { id: credential.id, label: credential.label })
+    },
     async revokeAlias(alias) {
       const server = serverOf(accountName(manifest.plugin.name, alias))
       if (server !== undefined) {
@@ -585,7 +677,7 @@ export async function startHarness(options: HarnessOptions = {}): Promise<Harnes
       if (disposed) return
       disposed = true
       await registered.dispose()
-      await skillRegistration.dispose()
+      await skillSurface.dispose()
       await registration.dispose()
       try {
         executionJournal.close()

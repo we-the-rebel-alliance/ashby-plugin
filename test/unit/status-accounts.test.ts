@@ -38,7 +38,7 @@ describe("status", () => {
       expect(Object.keys(answer).sort()).toEqual(["accounts", "host", "name", "nextStep", "state", "unguardedAgents", "version"])
       expect(answer).toMatchObject({
         name: "ashby",
-        version: "0.0.0-beta.4",
+        version: "0.0.0-beta.5",
         host: { version: "2.6.7", range: "2.6.7", tested: [] },
         state: "ready",
         accounts: [{ alias: "default", state: "ready" }],
@@ -114,6 +114,25 @@ describe("status", () => {
       } finally {
         await harness.dispose()
       }
+    }
+  })
+
+  test("reports an unknown host status string as that alias's error without breaking sibling accounts", async () => {
+    const harness = await startHarness({
+      accounts: {
+        work: { interviews: WORK, status: "connected" },
+        personal: { status: "mystery_state" as never },
+      },
+      now: NOW,
+    })
+    try {
+      const answer = await status(harness)
+      expect(accountsOf(answer)).toMatchObject([
+        { alias: "work", state: "ready" },
+        { alias: "personal", state: "error", reason: "the ashby-personal server reported an unknown state" },
+      ])
+    } finally {
+      await harness.dispose()
     }
   })
 
@@ -272,7 +291,12 @@ describe("accounts", () => {
     }
     let emitEvent: ((event: unknown) => void) | undefined
     let closeEvents: (() => void) | undefined
+    const storage = new Map<string, unknown>()
     const ctx: AccountsContext = {
+      storage: {
+        get: async (key) => storage.get(key),
+        set: async (key, value) => void storage.set(key, value),
+      },
       integration: {
         transform: async () => undefined,
         connection: {
@@ -311,9 +335,15 @@ describe("accounts", () => {
 
     const revoked: string[] = []
     const options = { accounts: { default: {}, work: {}, personal: {} } }
-    const reg = await registerAshbyAccounts(ctx, manifest, options, () => ({ type: "remote", url: "https://mcp.ashbyhq.com/mcp/v1", oauth: {} }), {
-      onRevoke: (alias) => void revoked.push(alias),
-    })
+    const reg = await registerAshbyAccounts(
+      ctx,
+      manifest,
+      options,
+      (oauth) => ({ type: "remote", url: "https://mcp.ashbyhq.com/mcp/v1", oauth: oauth ?? {} }),
+      {
+        onRevoke: (alias) => void revoked.push(alias),
+      },
+    )
     const plan = planAccountsOf(manifest, options)
     expect(plan.ok).toBe(true)
     if (plan.ok) {
@@ -331,5 +361,214 @@ describe("accounts", () => {
 
     expect([...servers.keys()]).toEqual(["ashby", "ashby-work", "ashby-personal"])
     expect(revoked).toEqual(["work"])
+  })
+
+  test("replacing one alias's credential (cred_a -> cred_b) via event stream revokes only that alias", async () => {
+    const servers = new Map<string, unknown>()
+    const activeCreds: Record<string, { type: "credential"; id: string; label: string } | undefined> = {
+      ashby: { type: "credential", id: "cred_default", label: "Default User" },
+      "ashby-work": { type: "credential", id: "cred_a", label: "Work User A" },
+      "ashby-personal": { type: "credential", id: "cred_personal", label: "Personal User" },
+    }
+    let emitEvent: ((event: unknown) => void) | undefined
+    let closeEvents: (() => void) | undefined
+    const storage = new Map<string, unknown>()
+    const ctx: AccountsContext = {
+      storage: {
+        get: async (key) => storage.get(key),
+        set: async (key, value) => void storage.set(key, value),
+      },
+      integration: {
+        transform: async () => undefined,
+        connection: {
+          active: async (integrationID) => activeCreds[integrationID],
+        },
+      },
+      mcp: {
+        transform: async (callback) => {
+          callback({ set: (name: string, config: unknown) => void servers.set(name, config) })
+          return { dispose: async () => undefined }
+        },
+        list: async () => ({
+          data: [
+            { name: "ashby", status: { status: "connected" }, integrationID: "ashby" },
+            { name: "ashby-work", status: { status: "connected" }, integrationID: "ashby-work" },
+            { name: "ashby-personal", status: { status: "connected" }, integrationID: "ashby-personal" },
+          ],
+        }),
+      },
+      event: {
+        subscribe: ({ signal }) => ({
+          async *[Symbol.asyncIterator]() {
+            while (signal?.aborted !== true) {
+              const next = await new Promise<unknown | undefined>((resolve) => {
+                emitEvent = resolve
+                closeEvents = () => resolve(undefined)
+                signal?.addEventListener("abort", () => resolve(undefined), { once: true })
+              })
+              if (next === undefined) break
+              yield next
+            }
+          },
+        }),
+      },
+    }
+
+    const revoked: string[] = []
+    const options = { accounts: { default: {}, work: {}, personal: {} } }
+    const reg = await registerAshbyAccounts(
+      ctx,
+      manifest,
+      options,
+      (oauth) => ({ type: "remote", url: "https://mcp.ashbyhq.com/mcp/v1", oauth: oauth ?? {} }),
+      {
+        onRevoke: (alias) => void revoked.push(alias),
+      },
+    )
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    activeCreds["ashby-work"] = { type: "credential", id: "cred_b", label: "Work User B" }
+    emitEvent?.({ type: "credential.switched" })
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    closeEvents?.()
+    await reg.dispose()
+
+    expect([...servers.keys()]).toEqual(["ashby", "ashby-work", "ashby-personal"])
+    expect(revoked).toEqual(["work"])
+  })
+
+  test("forwards only redirect_uri to Ashby MCP server OAuth config, ignoring clientId even when supplied", async () => {
+    const withBoth = await startHarness({
+      accounts: { work: {} },
+      options: {
+        access: "all",
+        accounts: { work: {} },
+        oauth: {
+          clientId: "https://app.example.test/oauth/client.json",
+          redirectUri: "https://app.example.test/connected",
+        },
+      },
+      now: NOW,
+    })
+    try {
+      const cfg = withBoth.serverConfigs["ashby-work"] as { type: string; url: string; oauth: Record<string, unknown> }
+      expect(cfg).toEqual({
+        type: "remote",
+        url: "https://mcp.ashbyhq.com/mcp/v1",
+        oauth: { redirect_uri: "https://app.example.test/connected" },
+      })
+      expect(cfg.oauth).not.toHaveProperty("client_id")
+      expect(cfg.oauth).not.toHaveProperty("clientId")
+    } finally {
+      await withBoth.dispose()
+    }
+
+    const withRedirectOnly = await startHarness({
+      accounts: { work: {} },
+      options: {
+        access: "all",
+        accounts: { work: {} },
+        oauth: { redirectUri: "https://app.example.test/connected" },
+      },
+      now: NOW,
+    })
+    try {
+      expect(withRedirectOnly.serverConfigs["ashby-work"]).toEqual({
+        type: "remote",
+        url: "https://mcp.ashbyhq.com/mcp/v1",
+        oauth: { redirect_uri: "https://app.example.test/connected" },
+      })
+    } finally {
+      await withRedirectOnly.dispose()
+    }
+
+    await expect(
+      startHarness({
+        accounts: { work: {} },
+        options: {
+          access: "all",
+          accounts: { work: {} },
+          oauth: { redirectUri: "https://app.example.test/connected", clientSecret: "secret" },
+        },
+        now: NOW,
+      }),
+    ).rejects.toThrow(/OPTIONS_INVALID/)
+
+    await expect(
+      startHarness({
+        accounts: { work: {} },
+        options: {
+          access: "all",
+          accounts: { work: {} },
+          oauth: { redirectUri: "https://app.example.test:8443/connected" },
+        },
+        now: NOW,
+      }),
+    ).rejects.toThrow(/OPTIONS_INVALID/)
+  })
+
+  test("adds and removes dynamic accounts live without restarting or disturbing sibling accounts", async () => {
+    const harness = await startHarness({
+      accounts: { work: { interviews: WORK } },
+      options: { access: "all", accounts: { work: {} } },
+      now: NOW,
+      answerAsks: true,
+    })
+    try {
+      const added = output(await harness.callTool("accounts_add", { label: "Second Workspace" })) as {
+        alias: string
+        name: string
+        addedAt: string
+        label?: string
+        problems: string[]
+      }
+      expect(added.alias).toMatch(/^a[0-9a-f]{12}$/)
+      expect(added.name).toBe(`ashby-${added.alias}`)
+      expect(added.problems).toEqual([])
+
+      const listedAfterAdd = output(await harness.callTool("accounts_list", {})) as {
+        accounts: Array<{ account: string; server: string; active: boolean }>
+      }
+      expect(listedAfterAdd.accounts.map((entry) => entry.account)).toEqual(["work", added.alias])
+
+      const statusAfterAdd = await status(harness)
+      expect(accountsOf(statusAfterAdd).map((entry) => entry.alias)).toEqual(["work", added.alias])
+
+      // Removing a static alias is refused.
+      expect(refusal(await harness.callTool("accounts_remove", { alias: "work" })).code).toBe("INPUT_INVALID")
+
+      const removed = output(await harness.callTool("accounts_remove", { alias: added.alias })) as {
+        alias: string
+        name: string
+        removed: boolean
+        problems: string[]
+      }
+      expect(removed).toEqual({ alias: added.alias, name: `ashby-${added.alias}`, removed: true, problems: [] })
+
+      const listedAfterRemove = output(await harness.callTool("accounts_list", {})) as {
+        accounts: Array<{ account: string; server: string; active: boolean }>
+      }
+      expect(listedAfterRemove.accounts.map((entry) => entry.account)).toEqual(["work"])
+      expect(output(await harness.callTool("probe", { account: "work" }))["account"]).toBe("work")
+    } finally {
+      await harness.dispose()
+    }
+  })
+
+  test("keeps bundled skills quiet while disconnected and registers them once connected", async () => {
+    const harness = await startHarness({
+      accounts: { work: { status: "needs_auth", credential: null } },
+      now: NOW,
+    })
+    try {
+      expect(harness.skillIds).toEqual([])
+      harness.setServerState("work", "connected")
+      await status(harness)
+      expect([...harness.skillIds].sort()).toEqual(["ashby", "ashby-write"])
+      harness.setServerState("work", "needs_auth")
+      await status(harness)
+      expect(harness.skillIds).toEqual([])
+    } finally {
+      await harness.dispose()
+    }
   })
 })

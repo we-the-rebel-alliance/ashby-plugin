@@ -4,6 +4,7 @@
  * effects metadata, every source declares its category, privacy and truthful signals, and no removed key is back.
  */
 import { readFileSync } from "node:fs"
+import { OAUTH_CLIENT_OPTIONS_SCHEMA } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import { checkManifest, manifestHash } from "@we-the-rebel-alliance/plugin-contract/manifest"
 import { inlineOutputSchema } from "@we-the-rebel-alliance/plugin-contract/outputs"
 import { describe, expect, test } from "vitest"
@@ -103,12 +104,12 @@ describe("the capabilities manifest", () => {
     ])
     expect(manifestHash(manifest)).toMatch(/^sha256:[0-9a-f]{64}$/)
     expect(packageName).toBe("@we-the-rebel-alliance/ashby-plugin")
-    expect(version).toBe("0.0.0-beta.4")
+    expect(version).toBe("0.0.0-beta.5")
   })
 
   test("declares the package shape the standard names: one server entry, no runtime dependencies, pinned dev tooling", () => {
     expect(pkg["name"]).toBe("@we-the-rebel-alliance/ashby-plugin")
-    expect(pkg["version"]).toBe("0.0.0-beta.4")
+    expect(pkg["version"]).toBe("0.0.0-beta.5")
     expect(pkg["engines"]).toEqual({ node: ">=24" })
     expect(pkg["type"]).toBe("module")
     expect(pkg["license"]).toBe("MIT")
@@ -134,7 +135,7 @@ describe("the capabilities manifest", () => {
       "@opencode/plugin": "2.6.7",
       "@opencode/sdk": "2.6.7",
       "@types/node": "24.19.2",
-      "@we-the-rebel-alliance/plugin-contract": "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.0.0-beta.3",
+      "@we-the-rebel-alliance/plugin-contract": "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.0.0-beta.4",
       esbuild: "0.28.2",
       typescript: "5.9.3",
       vitest: "5.1.1",
@@ -182,6 +183,7 @@ describe("the capabilities manifest", () => {
     expect(options.properties["accounts"].additionalProperties.required).toBeUndefined()
     expect(options.properties["access"]).toMatchObject({ type: "string", enum: ["all", "ask-changes", "read-only"], default: "all" })
     expect(options.properties["allowUntestedHost"]).toMatchObject({ type: "boolean", default: false })
+    expect(options.properties["oauth"]).toEqual(OAUTH_CLIENT_OPTIONS_SCHEMA)
     expect(options.additionalProperties).toBe(false)
   })
 
@@ -189,18 +191,20 @@ describe("the capabilities manifest", () => {
     expect(manifest.egress).toEqual({ hosts: ["api.ashbyhq.com", "mcp.ashbyhq.com"], authorization: [] })
   })
 
-  test("declares 41 methods: 19 own and 22 pass-through, with 27 reads, 9 writes and 5 sends", () => {
-    expect(Object.keys(manifest.methods)).toHaveLength(41)
-    expect(own).toHaveLength(19)
+  test("declares 43 methods: 21 own and 22 pass-through, with 27 reads, 9 writes, 5 sends and 2 admin", () => {
+    expect(Object.keys(manifest.methods)).toHaveLength(43)
+    expect(own).toHaveLength(21)
     expect(passThrough).toHaveLength(22)
     const classes: Record<string, number> = {}
     for (const item of Object.values(manifest.methods)) classes[item.class] = (classes[item.class] ?? 0) + 1
-    expect(classes).toEqual({ read: 27, write: 9, send: 5 })
+    expect(classes).toEqual({ read: 27, write: 9, send: 5, admin: 2 })
   })
 
   test("gives every own method its recorded class, account rule and operations", () => {
     expect(manifest.methods["status"]).toEqual({ class: "read", accounts: "none" })
     expect(manifest.methods["accounts_list"]).toEqual({ class: "read", accounts: "none" })
+    expect(manifest.methods["accounts_add"]).toEqual({ class: "admin", accounts: "none", effect: "ask" })
+    expect(manifest.methods["accounts_remove"]).toEqual({ class: "admin", accounts: "none", effect: "ask" })
     expect(manifest.methods["events_list"]).toEqual({ class: "read", accounts: "optional", operations: ["list_interviews"] })
     expect(manifest.methods["probe"]).toEqual({ class: "read", accounts: "optional" })
     expect(manifest.methods["feedback_form"]).toEqual({ class: "read", accounts: "optional", operations: ["feedbackFormDefinition.info"] })
@@ -309,6 +313,8 @@ describe("the capabilities manifest", () => {
     ])
     const narrowed = Object.entries(manifest.methods).filter(([, item]) => item.effect !== undefined)
     expect(Object.fromEntries(narrowed.map(([method, item]) => [method, item.effect]))).toEqual({
+      accounts_add: "ask",
+      accounts_remove: "ask",
       submit_scorecard: "ask",
       commit_note: "ask",
       commit_stage_change: "ask",

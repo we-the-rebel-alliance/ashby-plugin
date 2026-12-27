@@ -17,6 +17,7 @@
  * state that repeats writes nothing.
  */
 import {
+  type AccountProfile,
   type AccountSignal,
   type AccountStatus,
   accountStatuses,
@@ -35,7 +36,7 @@ import type { Workspace } from "../workspace.ts"
 const STATUS_INPUT = { type: "object", properties: {}, additionalProperties: false } as const
 
 /** One alias's state, from the host's record of its server. Never a provider read. */
-function signalOf(record: ServerRecord, shortfall: Shortfall | undefined): AccountSignal {
+export function signalOf(record: ServerRecord, shortfall: Shortfall | undefined): AccountSignal {
   const shortfalls = shortfall === undefined ? {} : { shortfalls: [shortfall] }
   switch (record.state) {
     case "connected":
@@ -53,6 +54,11 @@ function signalOf(record: ServerRecord, shortfall: Shortfall | undefined): Accou
       return { state: "error", reason: record.reason ?? `the ${record.name} server could not connect` }
     case "missing":
       return { state: "error", reason: `the ${record.name} server is not registered` }
+    default: {
+      const _exhaustive: never = record.state
+      void _exhaustive
+      return { state: "error", reason: `the ${record.name} server reported an unknown state` }
+    }
   }
 }
 
@@ -67,6 +73,10 @@ interface StatusParts {
   readonly context: HostContext
   /** The aliases' workspace keys, read here as present or absent and never as a value. */
   readonly workspace: Workspace
+  /** Optional live account list reflecting dynamically added or removed aliases. */
+  readonly getAccounts?: (() => readonly AccountProfile[]) | undefined
+  /** Optional callback invoked whenever status checks observe account states (used for quiet skill gating). */
+  readonly onStatusChange?: ((accounts: readonly AccountStatus[]) => void | Promise<void>) | undefined
 }
 
 export function createStatusHandler(parts: StatusParts): MethodHandler {
@@ -77,20 +87,26 @@ export function createStatusHandler(parts: StatusParts): MethodHandler {
     input: STATUS_INPUT,
     output: STATUS_SCHEMA,
     async run(_input, call) {
-      const plan = accountsOf(parts.manifest, parts.options)
-      if (!plan.ok) {
-        return statusAnswer({
-          manifest: parts.manifest,
-          version: parts.version,
-          hostVersion: parts.hostVersion,
-          accounts: [],
-          problems: [...parts.accountProblems, ...plan.problems],
-          unguardedAgents: await call.unguardedAgents(),
-        })
+      let profiles: readonly AccountProfile[]
+      if (parts.getAccounts !== undefined) {
+        profiles = parts.getAccounts()
+      } else {
+        const plan = accountsOf(parts.manifest, parts.options)
+        if (!plan.ok) {
+          return statusAnswer({
+            manifest: parts.manifest,
+            version: parts.version,
+            hostVersion: parts.hostVersion,
+            accounts: [],
+            problems: [...parts.accountProblems, ...plan.problems],
+            unguardedAgents: await call.unguardedAgents(),
+          })
+        }
+        profiles = plan.value.accounts
       }
       const problems = [...parts.accountProblems]
       const signals: Record<string, AccountSignal> = {}
-      for (const account of plan.value.accounts) {
+      for (const account of profiles) {
         const workspace = parts.workspace.describe(account.alias)
         const shortfall: Shortfall | undefined =
           workspace.key === "set"
@@ -104,7 +120,8 @@ export function createStatusHandler(parts: StatusParts): MethodHandler {
         signals[account.alias] = signal
         if (record.state === "pending") problems.push(`${account.alias}: the server is still connecting. Ask again in a few seconds.`)
       }
-      const statuses: readonly AccountStatus[] = plan.value.accounts.length === 0 ? [] : accountStatuses(plan.value.accounts, signals)
+      const statuses: readonly AccountStatus[] = profiles.length === 0 ? [] : accountStatuses(profiles, signals)
+      await parts.onStatusChange?.(statuses)
       // A server that is still connecting says nothing about the sign-in, so the recorder keeps the last state it knew.
       accountEvents.record(
         statuses.filter((status) => status.reason !== "the server is still connecting"),

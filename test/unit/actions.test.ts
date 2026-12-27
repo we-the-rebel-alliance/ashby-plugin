@@ -1042,6 +1042,55 @@ describe("the typed writes", () => {
     }
   })
 
+  test("a commit refuses when the signed-in owner changed after preview, with no Ashby write", async () => {
+    const cases: readonly [string, Record<string, unknown>, string][] = [
+      ["plan_note", { candidateId: CANDIDATE, note: "A note." }, "commit_note"],
+      ["plan_stage_change", { applicationId: APPLICATION, stageId: "stage-onsite-01" }, "commit_stage_change"],
+      ["plan_candidate_create", { name: "Robin Example" }, "commit_candidate_create"],
+      ["plan_candidate_consider", { candidateId: CANDIDATE, jobId: JOB }, "commit_candidate_consider"],
+    ]
+    for (const [preview, input, commit] of cases) {
+      const run = await harness({}, true)
+      try {
+        const planned = page(await run.callTool(preview, { account: "work", ...input }))
+        run.setCredential("work", { id: "cred-other", label: "Other Ashby User" })
+        const answer = refusal(await run.callTool(commit, { planId: planned["planId"] }))
+        expect({ commit, code: answer.code }).toEqual({ commit, code: "ACCOUNT_MISMATCH" })
+        expect(answer.message).toContain("Next step: ")
+        expect(run.callsOf("work")).toEqual([])
+        expect(run.emitted).toEqual([])
+      } finally {
+        await run.dispose()
+      }
+    }
+  })
+
+  test("revokeAlias refuses with UNAVAILABLE and redacts the reason when the host status update fails", async () => {
+    const { revokeAlias } = await import("../../src/revoke.ts")
+    const fakeContext = {
+      mcp: {
+        list: async () => ({
+          data: [{ name: "ashby-work", status: { status: "connected" }, integrationID: "ashby-work" }],
+        }),
+      },
+      integration: {
+        connection: {
+          active: async () => ({ type: "credential" as const, id: "cred-work", label: "Work User", method: "oauth" as const }),
+          status: async () => {
+            throw new Error("host down?token=SECRET-9")
+          },
+        },
+      },
+    }
+    await expect(revokeAlias(fakeContext as never, "work")).rejects.toMatchObject({
+      refusal: { code: "UNAVAILABLE" },
+    })
+    await revokeAlias(fakeContext as never, "work").catch((error: Error) => {
+      expect(error.message).toContain("ashby-work")
+      expect(error.message).not.toContain("SECRET-9")
+    })
+  })
+
   test("a revoke marks only its own alias's connection as needing a sign-in again", async () => {
     const two = await startHarness({
       accounts: { work: { interviews: [], tools: TOOLS }, personal: { interviews: [], tools: TOOLS } },

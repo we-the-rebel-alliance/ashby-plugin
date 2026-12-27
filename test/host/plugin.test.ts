@@ -21,7 +21,7 @@ const ACCOUNT_KEYS = ["alias", "owner", "reason", "shortfalls", "state"]
 const check = (status: Record<string, unknown>) => {
   expect(Object.keys(status).sort()).toEqual(STATUS_KEYS)
   expect(status["name"]).toBe("ashby")
-  expect(status["version"]).toBe("0.0.0-beta.4")
+  expect(status["version"]).toBe("0.0.0-beta.5")
   expect(status["host"]).toEqual({
     version: "2.6.7",
     range: "2.6.7",
@@ -57,7 +57,9 @@ describe("the built plugin on OpenCode 2.6.7", () => {
         })
       }
       expect(run.tools.map((tool) => tool.permission).sort()).toEqual([
+        "ashby.accounts_add",
         "ashby.accounts_list",
+        "ashby.accounts_remove",
         "ashby.commit_candidate_consider",
         "ashby.commit_candidate_create",
         "ashby.commit_note",
@@ -80,7 +82,9 @@ describe("the built plugin on OpenCode 2.6.7", () => {
       expect(run.tools.every((tool) => tool.codemode === true)).toBe(true)
       expect(run.rpc?.id).toBe("ashby")
       expect([...(run.rpc?.methods ?? [])].sort()).toEqual([
+        "accounts_add",
         "accounts_list",
+        "accounts_remove",
         "commit_candidate_consider",
         "commit_candidate_create",
         "commit_note",
@@ -120,6 +124,8 @@ describe("the built plugin on OpenCode 2.6.7", () => {
         "ashby.plan_revoke",
       ]
       const ownMutations = [
+        "ashby.accounts_add",
+        "ashby.accounts_remove",
         "ashby.submit_scorecard",
         "ashby.commit_note",
         "ashby.commit_stage_change",
@@ -172,6 +178,8 @@ describe("the built plugin on OpenCode 2.6.7", () => {
           "ashby-work_add_note_to_candidate",
           "ashby-personal_change_application_stage",
           "ashby-work_submit_mcp_feedback",
+          "ashby.accounts_add",
+          "ashby.accounts_remove",
           "ashby.submit_scorecard",
           "ashby.commit_note",
           "ashby.commit_stage_change",

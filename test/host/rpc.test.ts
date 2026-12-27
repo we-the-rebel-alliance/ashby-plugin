@@ -183,6 +183,15 @@ describe("events_list on the OpenCode 2.6.7 RPC door", () => {
       expect(page["account"]).toBe("work")
       expect(typeof page["cursor"]).toBe("string")
       expect(page["trust"]).toBe("untrusted")
+      const listedSkills = (await host.skill.list({ location: { directory: project } })) as {
+        readonly data: readonly { readonly id: string }[]
+      }
+      expect(
+        listedSkills.data
+          .map((skill) => skill.id)
+          .filter((id) => id.startsWith("ashby"))
+          .sort(),
+      ).toEqual(["ashby", "ashby-write"])
     } finally {
       await host.close()
       await rm(project, { recursive: true, force: true })

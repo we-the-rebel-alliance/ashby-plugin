@@ -43,6 +43,8 @@ describe("the generated access rules", () => {
     const ownMutations = Object.entries(manifest.methods).filter(([method, item]) => !method.startsWith("mcp:") && item.class !== "read")
     const mcpMutations = Object.entries(manifest.methods).filter(([method, item]) => method.startsWith("mcp:") && item.class !== "read")
     expect(ownMutations.map(([method]) => method)).toEqual([
+      "accounts_add",
+      "accounts_remove",
       "submit_scorecard",
       "commit_note",
       "commit_stage_change",

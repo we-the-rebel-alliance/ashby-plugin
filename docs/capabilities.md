@@ -1,7 +1,7 @@
 # Capabilities
 
-The plugin declares 41 methods: nineteen of its own and 22 pass-through Ashby MCP tools. Its own are `status` and
-`accounts_list`, which read the host; `events_list`, which reads the alias's Ashby MCP server, and `probe`, which reads
+The plugin declares 43 methods: 21 of its own and 22 pass-through Ashby MCP tools. Its own are `status`,
+`accounts_list`, `accounts_add` and `accounts_remove`, which manage or read host state; `events_list`, which reads the alias's Ashby MCP server, and `probe`, which reads
 the host's sign-in record; `feedback_form`, which reads one feedback form through Ashby's public API; two snapshots,
 `tasks_list` and `pipeline_read`; and six preview-then-commit pairs, `plan_scorecard`/`submit_scorecard`,
 `plan_note`/`commit_note`, `plan_stage_change`/`commit_stage_change`,
@@ -23,6 +23,8 @@ the register refuses a handler for an `mcp:` method.
 |---|---|---|---|
 | `status` | read | none | none |
 | `accounts_list` | read | none | none |
+| `accounts_add` | admin | none | none |
+| `accounts_remove` | admin | none | none |
 | `events_list` | read | optional | `list_interviews` |
 | `probe` | read | optional | none |
 | `feedback_form` | read | optional | `feedbackFormDefinition.info` |

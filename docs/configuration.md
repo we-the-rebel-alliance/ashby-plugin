@@ -1,10 +1,10 @@
 # Configuration
 
-Every option is optional. `v0.0.0-beta.4` is a beta release for OpenCode 2.6.7; pin `#v0.0.0-beta.4`, never `master`.
+Every option is optional. `v0.0.0-beta.5` is a beta release for OpenCode 2.6.7; pin `#v0.0.0-beta.5`, never `master`.
 
 ```json
 {
-  "plugins": [{ "package": "github:we-the-rebel-alliance/ashby-plugin#v0.0.0-beta.4" }]
+  "plugins": [{ "package": "github:we-the-rebel-alliance/ashby-plugin#v0.0.0-beta.5" }]
 }
 ```
 
@@ -14,7 +14,7 @@ To set options, use the object form:
 {
   "plugins": [
     {
-      "package": "github:we-the-rebel-alliance/ashby-plugin#v0.0.0-beta.4",
+      "package": "github:we-the-rebel-alliance/ashby-plugin#v0.0.0-beta.5",
       "options": { "access": "ask-changes", "accounts": { "work": {}, "personal": {} } }
     }
   ]
@@ -29,6 +29,7 @@ To set options, use the object form:
 | `access` | `all` \| `ask-changes` \| `read-only` | `"all"` | Reads always run. This decides the rest: ask-changes asks before each change and read-only turns them off; changes that narrow themselves to ask still ask under all. |
 | `accounts` | object | none | One profile per account alias. Each alias is its own Ashby MCP server, such as ashby-work, and may also name the workspace API key that submits a scorecard as you. |
 | `allowUntestedHost` | boolean | `false` | Reserved for host upgrades. The plugin supports OpenCode 2.6.7; another release starts and reports untested status, and only a missing required API refuses. |
+| `oauth` | object | none |  |
 <!-- /generated:configuration -->
 
 ### `access`
@@ -80,7 +81,7 @@ One account, asking before every change:
 
 ```json
 {
-  "plugins": [{ "package": "github:we-the-rebel-alliance/ashby-plugin#v0.0.0-beta.4", "options": { "access": "ask-changes" } }]
+  "plugins": [{ "package": "github:we-the-rebel-alliance/ashby-plugin#v0.0.0-beta.5", "options": { "access": "ask-changes" } }]
 }
 ```
 
@@ -90,7 +91,7 @@ Two accounts, reads only:
 {
   "plugins": [
     {
-      "package": "github:we-the-rebel-alliance/ashby-plugin#v0.0.0-beta.4",
+      "package": "github:we-the-rebel-alliance/ashby-plugin#v0.0.0-beta.5",
       "options": { "access": "read-only", "accounts": { "work": {}, "personal": {} } }
     }
   ]
