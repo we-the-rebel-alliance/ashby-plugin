@@ -137,7 +137,8 @@ not for answering questions: `events_list` returns a page with a cursor, and eve
   inclusive, as UTC times): at most 13 windows and 26 calls per page. A window Ashby marks cut short is read again in
   halves, down to one hour; that narrow window that is still cut short is `UNAVAILABLE`, never a shorter week.
 - **Settled.** An interview is listed once it started at least 30 minutes ago, so one moved or cancelled at the last
-  minute is not; a cancelled interview is never listed.
+  minute is not; a cancelled interview is never listed as a live event, and a previously listed interview that comes back
+  cancelled during lookback is reported once in `removals[]` with `reason: "deleted"`.
 - **Late arrivals.** With a cursor, the 7 days behind its position are read again, newest part first, for an interview
   that became visible late. The cursor carries a digest of up to 40 interviews already listed inside that lookback, so
   nothing is listed twice. An interview that becomes visible later than the lookback is not listed.

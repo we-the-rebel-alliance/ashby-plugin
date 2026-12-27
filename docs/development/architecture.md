@@ -56,7 +56,7 @@ methods. All provider tests are synthetic and local.
 8. `registerSkills(ctx, skills)` adds every checked skill through `ctx.skill.transform`. Setup returns one cleanup
    that disposes the account watcher, the skill registration and the registration.
 
-The package is version `0.0.0-beta.3`, capabilities version 2, presentation sidecar version 1 and exact host
+The package is version `0.0.0-beta.4`, capabilities version 2, presentation sidecar version 1 and exact host
 `2.6.7` with `tested: []`. `presentation.v1.json` stays neutral and records the admin
 setup prerequisite; alternate branding lives only in `fixtures/sign-in.json`.
 
@@ -89,8 +89,9 @@ call, and the snapshots, previews and commits call other tools of the same alias
 3. calls the tool's own `execute` with the method call's session, agent, message id, call id, signal and progress, so
    OpenCode sends the alias's credential and applies the alias's permission rule;
 4. reads the structured output, or its JSON text, or the text; an empty answer is `UNAVAILABLE`, never zero;
-5. maps a `Tool.Error` with a cause to `PERMISSION_DENIED`, Ashby's rate limit to `RATE_LIMITED`, and anything else to
-   `UNAVAILABLE`, on one redacted line. A call that never connects is refused, never awaited.
+5. maps a `Tool.Error` with a cause to `PERMISSION_DENIED`, Ashby's rate limit to `RATE_LIMITED`, an expired or rejected
+   sign-in (`401` / unauthorized) to `NEEDS_SIGN_IN`, and anything else to `UNAVAILABLE`, on one redacted line. A call that
+   never connects is refused, never awaited.
 
 `owner(alias)` reads `ctx.integration.connection.active` for the integration the host attached to the alias's server and
 returns `ashby:credential:<id>` with the credential's label and `verified: false`. It calls Ashby for nothing, which the

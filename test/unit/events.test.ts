@@ -99,6 +99,8 @@ describe("events_list", () => {
           promptField: "text",
         },
       ])
+      expect(byId["ashby.stage-change"]?.appliesTo?.events).toEqual([{ kind: "meeting", input: { applicationId: "ids.applicationId" } }])
+      expect(byId["ashby.candidate-consider"]?.appliesTo?.events).toEqual([{ kind: "meeting", input: { candidateId: "ids.candidateId" } }])
     } finally {
       await harness.dispose()
     }
@@ -157,7 +159,68 @@ describe("events_list", () => {
     const settled = new Date(NOW - SETTLE_MS).toISOString()
     const harness = await two([record("too-recent", at), record("settled", settled), record("cancelled", "2026-11-18T10:00:00.000Z", { status: "Cancelled" })])
     try {
-      expect(ids(await read(harness, { since: SINCE }))).toEqual(["settled"])
+      const answer = page(await read(harness, { since: SINCE }))
+      expect(listIds(answer)).toEqual(["settled"])
+      expect(answer["removals"]).toBeUndefined()
+    } finally {
+      await harness.dispose()
+    }
+  })
+
+  test("emits a previously listed interview cancelled during lookback once in removals[] without personal data", async () => {
+    const lives: InterviewRecord[] = [
+      record("iv-live", "2026-11-18T10:00:00.000Z", { candidate: { id: "cand-1", name: "Casey Example" } }),
+      record("iv-cancel", "2026-11-19T09:00:00.000Z", { candidate: { id: "cand-2", name: "Private Name" } }),
+      record("iv-pre-cancelled", "2026-11-18T11:00:00.000Z", { status: "Cancelled" }),
+    ]
+    const harness = await two(lives)
+    try {
+      const first = page(await read(harness, { since: SINCE }))
+      expect(listIds(first)).toEqual(["iv-live", "iv-cancel"])
+      expect(first["removals"]).toBeUndefined()
+
+      // Cancel a previously listed interview and also add a new cancelled one that was never listed.
+      lives[1] = record("iv-cancel", "2026-11-19T09:00:00.000Z", {
+        status: "Cancelled",
+        candidate: { id: "cand-2", name: "Private Name", email: "private@example.test" },
+      })
+      lives.push(record("iv-late-cancelled", "2026-11-18T12:00:00.000Z", { status: "Cancelled" }))
+
+      const second = page(await read(harness, { cursor: first["cursor"] }))
+      expect(resultProblems(second, 100, 65_536)).toEqual([])
+      expect(second["events"]).toEqual([])
+      expect(second["removals"]).toEqual([{ external_id: "iv-cancel", at: "2026-11-20T12:00:00.000Z", reason: "deleted" }])
+      const serialized = JSON.stringify(second)
+      expect(serialized).not.toContain("Private Name")
+      expect(serialized).not.toContain("private@example.test")
+      expect(serialized).not.toContain("iv-pre-cancelled")
+      expect(serialized).not.toContain("iv-late-cancelled")
+
+      // Later lookback polls do not repeat the removal or re-list the cancelled interview.
+      const third = page(await read(harness, { cursor: second["cursor"] }))
+      expect(third["events"]).toEqual([])
+      expect(third["removals"]).toBeUndefined()
+    } finally {
+      await harness.dispose()
+    }
+  })
+
+  test("deduplicates removals when lookback splits windows and catches cancellation at the cursor position", async () => {
+    const at = "2026-11-18T10:00:00.000Z"
+    const lives: InterviewRecord[] = [record("a", "2026-11-17T12:00:00.000Z"), record("b", at)]
+    const harness = await two(lives, NOW, { work: { cap: 1 } })
+    try {
+      const first = page(await read(harness, { since: SINCE }))
+      expect(listIds(first)).toEqual(["a", "b"])
+      lives[0] = record("a", "2026-11-17T12:00:00.000Z", { status: "Cancelled" })
+      lives[1] = record("b", at, { status: "Cancelled" })
+      const second = page(await read(harness, { cursor: first["cursor"] }))
+      expect(resultProblems(second, 100, 65_536)).toEqual([])
+      expect(second["events"]).toEqual([])
+      expect(second["removals"]).toEqual([
+        { external_id: "a", at: "2026-11-20T12:00:00.000Z", reason: "deleted" },
+        { external_id: "b", at: "2026-11-20T12:00:00.000Z", reason: "deleted" },
+      ])
     } finally {
       await harness.dispose()
     }

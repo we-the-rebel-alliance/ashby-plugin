@@ -1,6 +1,6 @@
 {
   "name": "@we-the-rebel-alliance/ashby-plugin",
-  "version": "0.0.0-beta.3",
+  "version": "0.0.0-beta.4",
   "private": true,
   "type": "module",
   "engines": {
@@ -859,7 +859,16 @@
         "commit": "commit_stage_change",
         "appliesTo": {
           "sources": [
-            "ashby.pipeline"
+            "ashby.pipeline",
+            "ashby.interviews"
+          ],
+          "events": [
+            {
+              "kind": "meeting",
+              "input": {
+                "applicationId": "ids.applicationId"
+              }
+            }
           ]
         },
         "input": {
@@ -1061,7 +1070,16 @@
         "commit": "commit_candidate_consider",
         "appliesTo": {
           "sources": [
-            "ashby.pipeline"
+            "ashby.pipeline",
+            "ashby.interviews"
+          ],
+          "events": [
+            {
+              "kind": "meeting",
+              "input": {
+                "candidateId": "ids.candidateId"
+              }
+            }
           ]
         },
         "input": {

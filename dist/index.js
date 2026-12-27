@@ -1,6 +1,6 @@
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
-// @we-the-rebel-alliance/ashby-plugin 0.0.0-beta.3. Built by scripts/build.mjs; do not edit.
+// @we-the-rebel-alliance/ashby-plugin 0.0.0-beta.4. Built by scripts/build.mjs; do not edit.
 var __create = Object.create;
 var __defProp = Object.defineProperty;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -29723,7 +29723,7 @@ function readable(answer) {
   );
 }
 async function listWindowBack(list2, from, to, budget) {
-  if (budget.calls >= budget.limit) return { interviews: [], from: to };
+  if (budget.calls >= budget.limit) return { interviews: [], cancelled: [], from: to };
   budget.calls++;
   const answer = readable(readInterviews(await list2({ onOrAfterDate: isoFloor(from), onOrBeforeDate: isoCeil(to), reason: LIST_REASON }), { from, to }));
   if (answer.truncated) {
@@ -29732,9 +29732,18 @@ async function listWindowBack(list2, from, to, budget) {
     const late = await listWindowBack(list2, middle, to, budget);
     if (late.from > middle) return late;
     const early = await listWindowBack(list2, from, middle, budget);
-    return { interviews: [...early.interviews, ...late.interviews], from: early.from };
+    return {
+      interviews: [...early.interviews, ...late.interviews],
+      cancelled: [...early.cancelled, ...late.cancelled],
+      from: early.from
+    };
   }
-  return { interviews: answer.interviews.filter((interview) => !interview.cancelled && interview.time >= from && interview.time <= to), from };
+  const inWindow = answer.interviews.filter((interview) => interview.time >= from && interview.time <= to);
+  return {
+    interviews: inWindow.filter((interview) => !interview.cancelled),
+    cancelled: inWindow.filter((interview) => interview.cancelled),
+    from
+  };
 }
 async function listWindow(list2, from, to, budget) {
   if (budget.calls >= budget.limit) return { interviews: [], to: from };
@@ -29788,6 +29797,7 @@ async function listEvents(options, call, input) {
   const seen = new Map(cursor?.seen ?? []);
   const end = now - SETTLE_MS;
   const found = /* @__PURE__ */ new Map();
+  const removed = /* @__PURE__ */ new Set();
   const list2 = (window) => options.provider.listInterviews(call, window);
   let readFloor = floor;
   if (floor < after.t) {
@@ -29795,6 +29805,13 @@ async function listEvents(options, call, input) {
     for (const interview of back.interviews) {
       if (interview.time > floor && compare({ t: interview.time, i: interview.id }, after) <= 0 && !seen.has(seenDigest(interview.id)))
         found.set(interview.id, interview);
+    }
+    for (const interview of back.cancelled) {
+      const key = seenDigest(interview.id);
+      if (interview.time > floor && compare({ t: interview.time, i: interview.id }, after) <= 0 && seen.has(key)) {
+        removed.add(interview.id);
+        seen.delete(key);
+      }
     }
     if (back.from > floor) readFloor = back.from - 1;
   }
@@ -29824,10 +29841,13 @@ async function listEvents(options, call, input) {
   for (const interview of accounted) seen.set(seenDigest(interview.id), Math.floor(interview.time / MINUTE));
   const lookback = nextLookback(readFloor, position.t, seen);
   const next = encodeBoundCursor(binding(call.account), { o: ownerDigest, t: position.t, i: position.i, f: lookback.floor, d: lookback.list });
+  const asOf = new Date(now).toISOString();
+  const removals = [...removed].sort().map((external_id) => ({ external_id, at: asOf, reason: "deleted" }));
   return eventsListResult({ source: SOURCE2, account: call.account, owner }, page, next, more, {
     refused,
+    removals,
     plugin: packageName,
-    asOf: new Date(now).toISOString()
+    asOf
   });
 }
 
@@ -30995,7 +31015,7 @@ function createStatusHandler(parts) {
 
 // src/handlers/index.ts
 var FALLBACK_MAX_BYTES = 65536;
-var EVENTS_DESCRIPTION = `List an Ashby account's interviews as metadata-only meeting events, oldest first. Inputs: source "ashby", account, since, cursor, limit. Start, title, job, candidate and interviewer ids, names and link only; settled 30 minutes, cancelled omitted. For automations; use ashby_list_interviews live.`;
+var EVENTS_DESCRIPTION = `List an Ashby account's interviews as metadata-only meeting events, oldest first. Inputs: source "ashby", account, since, cursor, limit. Ids, start, title, job, names and link only; settled 30m, cancelled removed on lookback. For automations; use ashby_list_interviews live.`;
 function createHandlers(parts) {
   const events2 = findSource(parts.manifest, SOURCE_ID2);
   const maxBytes = events2 === void 0 ? FALLBACK_MAX_BYTES : maxBytesOf(events2);
@@ -31282,8 +31302,15 @@ function refusalFor2(error2, server, tool, signal) {
   if (line.startsWith(`MCP server "${server}"`)) throw new RegisterError(refusal("UNAVAILABLE", `the ${server} server is not connected`, RETRY_NEXT));
   if (/rate.?limit|too many requests|\b429\b/i.test(raw)) {
     throw new RegisterError(
-      refusal("RATE_LIMITED", `Ashby's ${tool} hit Ashby's rate limit: ${line}`, "Wait a minute, then call events_list again with the same cursor.")
+      refusal(
+        "RATE_LIMITED",
+        `Ashby's ${tool} hit Ashby's rate limit: ${line}`,
+        tool === LIST_TOOL ? "Wait a minute, then call events_list again with the same cursor." : "Wait a minute, then try again."
+      )
     );
+  }
+  if (/\b401\b|\bunauthori[sz]ed\b|invalid[_\s-]?token|authentication required/i.test(raw)) {
+    throw new RegisterError(refusal("NEEDS_SIGN_IN", `${server} needs a sign-in: ${line}`, signInNext2(server)));
   }
   throw new RegisterError(refusal("UNAVAILABLE", `Ashby's ${tool} failed: ${line}`, RETRY_NEXT));
 }

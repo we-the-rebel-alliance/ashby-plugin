@@ -48,7 +48,9 @@ it.
 
 ## No interviews
 
-An interview is listed once it started at least 30 minutes ago, and a cancelled one is never listed. Pass `since`, or
+An interview is listed once it started at least 30 minutes ago, and a cancelled one is never listed as a live event (a
+previously listed interview that is later cancelled inside the lookback window is reported once in `removals[]` with
+`reason: "deleted"`). Pass `since`, or
 the previous cursor, to read a longer window. An empty page is not a failed one.
 
 ## `HOST_UNTESTED`

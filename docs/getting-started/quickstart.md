@@ -6,7 +6,7 @@ Admin step in [Installation](installation.md) is done.
 ## 1. Install and sign in
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/ashby-plugin#v0.0.0-beta.3
+opencode plugin add github:we-the-rebel-alliance/ashby-plugin#v0.0.0-beta.4
 opencode mcp auth ashby
 ```
 
@@ -30,7 +30,8 @@ List my Ashby interviews from the last week.
 ```
 
 The agent calls `events_list` with `{ "account": "default" }`. An interview appears once it started at least 30 minutes
-ago; a cancelled interview never appears. Every event is metadata only: the interview's id, start, title and job, the
+ago; a cancelled interview never appears as a live event, and a previously listed interview that comes back cancelled
+during lookback is reported once in `removals[]` with `reason: "deleted"`. Every event is metadata only: the interview's id, start, title and job, the
 candidate and interviewers by Ashby's ids and names, and a link into Ashby. `text` is always empty.
 
 The answer has a cursor. Keep it to read on from the same place:
@@ -59,7 +60,7 @@ Add an alias, then sign in to its own server:
 {
   "plugins": [
     {
-      "package": "github:we-the-rebel-alliance/ashby-plugin#v0.0.0-beta.3",
+      "package": "github:we-the-rebel-alliance/ashby-plugin#v0.0.0-beta.4",
       "options": { "accounts": { "work": {}, "personal": {} } }
     }
   ]

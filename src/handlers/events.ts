@@ -6,7 +6,8 @@
  * down to one hour. With a cursor it first reads the 7 days behind the cursor's position again, newest part first, on
  * at most 8 calls, for an interview that became visible late; the cursor carries its lookback floor and a digest of up
  * to 40 interviews already listed, so nothing is listed twice and the position never moves back. An interview is listed
- * once it started at least 30 minutes ago and never when it is cancelled. Each event carries metadata only.
+ * once it started at least 30 minutes ago and never when it is cancelled; a previously listed interview that comes back
+ * cancelled on lookback is emitted in `removals[]` once. Each event carries metadata only.
  *
  * A page that cannot be read whole is `UNAVAILABLE`, never a shorter or empty week: missing data is unknown, never zero.
  */
@@ -165,8 +166,8 @@ async function listWindowBack(
   from: number,
   to: number,
   budget: Budget,
-): Promise<{ readonly interviews: readonly InterviewFacts[]; readonly from: number }> {
-  if (budget.calls >= budget.limit) return { interviews: [], from: to }
+): Promise<{ readonly interviews: readonly InterviewFacts[]; readonly cancelled: readonly InterviewFacts[]; readonly from: number }> {
+  if (budget.calls >= budget.limit) return { interviews: [], cancelled: [], from: to }
   budget.calls++
   const answer = readable(readInterviews(await list({ onOrAfterDate: isoFloor(from), onOrBeforeDate: isoCeil(to), reason: LIST_REASON }), { from, to }))
   if (answer.truncated) {
@@ -175,9 +176,18 @@ async function listWindowBack(
     const late = await listWindowBack(list, middle, to, budget)
     if (late.from > middle) return late
     const early = await listWindowBack(list, from, middle, budget)
-    return { interviews: [...early.interviews, ...late.interviews], from: early.from }
+    return {
+      interviews: [...early.interviews, ...late.interviews],
+      cancelled: [...early.cancelled, ...late.cancelled],
+      from: early.from,
+    }
   }
-  return { interviews: answer.interviews.filter((interview) => !interview.cancelled && interview.time >= from && interview.time <= to), from }
+  const inWindow = answer.interviews.filter((interview) => interview.time >= from && interview.time <= to)
+  return {
+    interviews: inWindow.filter((interview) => !interview.cancelled),
+    cancelled: inWindow.filter((interview) => interview.cancelled),
+    from,
+  }
 }
 
 /**
@@ -248,16 +258,25 @@ export async function listEvents(options: EventsOptions, call: ProviderCall, inp
   const seen = new Map(cursor?.seen ?? [])
   const end = now - SETTLE_MS
   const found = new Map<string, InterviewFacts>()
+  const removed = new Set<string>()
   const list: List = (window) => options.provider.listInterviews(call, window)
 
-  // The lookback (floor, position]: an interview there the cursor does not remember is a late arrival. It is read first,
-  // newest part first, on its own few calls, so it never keeps the page from what is new.
+  // The lookback (floor, position]: an interview there the cursor does not remember is a late arrival; one it does
+  // remember that came back cancelled is emitted in `removals[]` once and dropped from `seen`. It is read first, newest
+  // part first, on its own few calls, so it never keeps the page from what is new.
   let readFloor = floor
   if (floor < after.t) {
     const back = await listWindowBack(list, floor, after.t, { calls: 0, limit: LOOKBACK_CALLS })
     for (const interview of back.interviews) {
       if (interview.time > floor && compare({ t: interview.time, i: interview.id }, after) <= 0 && !seen.has(seenDigest(interview.id)))
         found.set(interview.id, interview)
+    }
+    for (const interview of back.cancelled) {
+      const key = seenDigest(interview.id)
+      if (interview.time > floor && compare({ t: interview.time, i: interview.id }, after) <= 0 && seen.has(key)) {
+        removed.add(interview.id)
+        seen.delete(key)
+      }
     }
     if (back.from > floor) readFloor = back.from - 1
   }
@@ -296,9 +315,12 @@ export async function listEvents(options: EventsOptions, call: ProviderCall, inp
   for (const interview of accounted) seen.set(seenDigest(interview.id), Math.floor(interview.time / MINUTE))
   const lookback = nextLookback(readFloor, position.t, seen)
   const next = encodeBoundCursor(binding(call.account), { o: ownerDigest, t: position.t, i: position.i, f: lookback.floor, d: lookback.list })
+  const asOf = new Date(now).toISOString()
+  const removals = [...removed].sort().map((external_id) => ({ external_id, at: asOf, reason: "deleted" as const }))
   return eventsListResult({ source: SOURCE, account: call.account, owner }, page, next, more, {
     refused,
+    removals,
     plugin: packageName,
-    asOf: new Date(now).toISOString(),
+    asOf,
   })
 }

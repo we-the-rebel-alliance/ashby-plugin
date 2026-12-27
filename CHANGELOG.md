@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.0.0-beta.4 (2026-12-27)
+
+- **Action event bindings:** `ashby.stage-change` and `ashby.candidate-consider` now include `ashby.interviews` in
+  `appliesTo.sources` and bind to `meeting` events via `applicationId: "ids.applicationId"` and
+  `candidateId: "ids.candidateId"` respectively.
+- **Cancelled interview removals:** on lookback, a previously listed interview that comes back cancelled is emitted once
+  in `removals[]` with `reason: "deleted"` and `at` set to the page's `asOf`, carrying only the interview id and never
+  re-emitted as a live event or repeated on later pages. Interviews cancelled before initial listing stay omitted.
+- **MCP auth errors:** HTTP `401` and unauthorized MCP tool errors now map to `NEEDS_SIGN_IN` with the server's sign-in
+  next step, and non-`events_list` `RATE_LIMITED` refusals return a generic retry next step.
+
 ## 0.0.0-beta.3 (2026-12-27)
 
 - **Contract:** moves to `plugin-contract` v0.0.0-beta.3, commit `adf52f959f68bab604d8a28c457f7d60a1517986`.

@@ -36,7 +36,7 @@ import { createStatusHandler } from "./status.ts"
 const FALLBACK_MAX_BYTES = 65_536
 
 const EVENTS_DESCRIPTION =
-  'List an Ashby account\'s interviews as metadata-only meeting events, oldest first. Inputs: source "ashby", account, since, cursor, limit. Start, title, job, candidate and interviewer ids, names and link only; settled 30 minutes, cancelled omitted. For automations; use ashby_list_interviews live.'
+  'List an Ashby account\'s interviews as metadata-only meeting events, oldest first. Inputs: source "ashby", account, since, cursor, limit. Ids, start, title, job, names and link only; settled 30m, cancelled removed on lookback. For automations; use ashby_list_interviews live.'
 
 /** What the handler table was built with: the declaration, its options, and the live host. */
 interface HandlerParts {
