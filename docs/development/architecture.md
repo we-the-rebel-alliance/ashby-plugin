@@ -56,7 +56,7 @@ methods. All provider tests are synthetic and local.
 8. `registerSkills(ctx, skills)` adds every checked skill through `ctx.skill.transform`. Setup returns one cleanup
    that disposes the account watcher, the skill registration and the registration.
 
-The package is version `0.0.0-beta.2`, capabilities version 2, presentation sidecar version 1 and exact host
+The package is version `0.0.0-beta.3`, capabilities version 2, presentation sidecar version 1 and exact host
 `2.6.7` with `tested: []`. `presentation.v1.json` stays neutral and records the admin
 setup prerequisite; alternate branding lives only in `fixtures/sign-in.json`.
 

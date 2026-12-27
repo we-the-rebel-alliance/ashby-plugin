@@ -42,7 +42,7 @@ A full check loads the real host; run one at a time on a shared machine.
 
 ## The contract pin
 
-`package.json` pins `@we-the-rebel-alliance/plugin-contract` v0.0.0-beta.2, at commit `e6eb2d0715665d27fbe5f921171c5de224d2c3bd`, over
+`package.json` pins `@we-the-rebel-alliance/plugin-contract` v0.0.0-beta.3, at commit `adf52f959f68bab604d8a28c457f7d60a1517986`, over
 `git+https://`, so a runner needs no SSH key. Do not commit a local path. Never
 copy a contract module into this repository.
 
@@ -84,13 +84,13 @@ Conventional commits (`feat:`, `fix:`, `docs:`, `test:`, `chore:`). One pull req
 
 ## Release
 
-`v0.0.0-beta.2` is a beta release for OpenCode 2.6.7. An annotated tag `v<version>` on a green commit of `master` starts
+`v0.0.0-beta.3` is a beta release for OpenCode 2.6.7. An annotated tag `v<version>` on a green commit of `master` starts
 `release.yml`:
 
 ```sh
 npx plugin-kit check
-git tag -a v0.0.0-beta.2 -m "v0.0.0-beta.2"
-git push origin v0.0.0-beta.2
+git tag -a v0.0.0-beta.3 -m "v0.0.0-beta.3"
+git push origin v0.0.0-beta.3
 ```
 
 `package.json` and `CHANGELOG.md` have to be ready, and the tag names the version in `package.json`. CI's

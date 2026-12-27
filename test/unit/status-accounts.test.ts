@@ -38,7 +38,7 @@ describe("status", () => {
       expect(Object.keys(answer).sort()).toEqual(["accounts", "host", "name", "nextStep", "state", "unguardedAgents", "version"])
       expect(answer).toMatchObject({
         name: "ashby",
-        version: "0.0.0-beta.2",
+        version: "0.0.0-beta.3",
         host: { version: "2.6.7", range: "2.6.7", tested: [] },
         state: "ready",
         accounts: [{ alias: "default", state: "ready" }],
@@ -74,7 +74,7 @@ describe("status", () => {
           reason: "ashby needs a sign-in. Open /mcps, choose ashby and sign in, or run: opencode mcp auth ashby",
         },
       ])
-      expect(String(answer["nextStep"])).toContain("Sign in")
+      expect(String(answer["nextStep"])).toBe("Open /mcps, choose ashby and sign in, or run: opencode mcp auth ashby")
       expect(harness.calls).toEqual([])
     } finally {
       await harness.dispose()

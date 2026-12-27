@@ -70,7 +70,7 @@ redacts secrets and personal data before writing.
   therefore reports one `T1.rpc-confirmation` warning for `submit_scorecard`; the recorded RPC refusal and
   `test/unit/beta-scenario.test.ts` prove refusal with a valid synthetic plan and approved execution. Wiring a synthetic
   workspace credential into the live host check belongs to the upstream contract host work (#230/#231).
-- The repository contract pin is `@we-the-rebel-alliance/plugin-contract` v0.0.0-beta.2, at commit `e6eb2d0715665d27fbe5f921171c5de224d2c3bd`; never
+- The repository contract pin is `@we-the-rebel-alliance/plugin-contract` v0.0.0-beta.3, at commit `adf52f959f68bab604d8a28c457f7d60a1517986`; never
   commit a local dependency path.
 - `test/unit/read-policy.test.ts` checks the installed `ashby.pipeline` declaration through `checkManifest`,
   `compileReadPolicySource`, `resolveSelection` and `resolveReadPolicyParams`; the handler tests cover its accepted

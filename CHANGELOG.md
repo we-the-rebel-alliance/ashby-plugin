@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.0-beta.3 (2026-12-27)
+
+- **Contract:** moves to `plugin-contract` v0.0.0-beta.3, commit `adf52f959f68bab604d8a28c457f7d60a1517986`.
+- **Release workflow:** pins the shared release workflow to `we-the-rebel-alliance/.github` commit `676c58ee37ae4d3661ffca68150f37bfe84adabc`.
+
 ## 0.0.0-beta.2 (2026-12-27)
 
 - **Sign-in instructions:** name `/mcps` and `opencode mcp auth <server>` for MCP server sign-in.
