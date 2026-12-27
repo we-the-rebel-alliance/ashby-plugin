@@ -49,15 +49,23 @@ try {
 
   const pkg = JSON.parse(readFileSync(join(installed, "package.json"), "utf8"))
   if (pkg.name !== "@we-the-rebel-alliance/ashby-plugin") fail(`the packed package is named ${pkg.name}`)
-  if (pkg.version !== "0.0.10") fail(`the packed package is version ${pkg.version}`)
+  if (pkg.version !== "0.0.0-beta") fail(`the packed package is version ${pkg.version}`)
   if (pkg.capabilities?.plugin?.name !== "ashby") fail("the packed package carries no ashby capabilities")
+  if (pkg.capabilities?.version !== 2) fail(`the packed package carries capabilities version ${pkg.capabilities?.version}, not 2`)
+  if (pkg.capabilities?.plugin?.host?.opencode !== "2.6.7") fail("the packed package does not target exact OpenCode 2.6.7")
+  if (JSON.stringify(pkg.capabilities?.plugin?.host?.tested) !== "[]") fail("the packed package claims tested host binaries without stock proof")
+  const presentation = JSON.parse(readFileSync(join(installed, "presentation.v1.json"), "utf8"))
+  if (presentation.schemaVersion !== 1) fail("the packed presentation is not version 1")
+  if (presentation.provider?.id !== "ashby" || presentation.provider?.label !== "Ashby") fail("the packed presentation is not neutral for Ashby")
+  if (presentation.connection?.setup?.kind !== "provider_registration") fail("the packed presentation omits the admin setup prerequisite")
   if (pkg.dependencies !== undefined || pkg.peerDependencies !== undefined) fail("the packed package declares runtime dependencies")
 
   const entry = await import(pathToFileURL(join(installed, "dist/index.js")).href)
   if (entry.default?.id !== "ashby") fail(`the packed entry exports id ${String(entry.default?.id)}`)
   if (typeof entry.default?.setup !== "function") fail("the packed entry exports no setup function")
 
-  if (process.exitCode === undefined) console.log("pack: ok (the tarball carries dist, skills, assets, README, LICENSE and NOTICE, and its entry imports)")
+  if (process.exitCode === undefined)
+    console.log("pack: ok (the tarball carries dist, skills, assets, presentation, README, LICENSE and NOTICE, and its entry imports)")
 } catch (error) {
   fail(error instanceof Error ? error.message : String(error))
 } finally {

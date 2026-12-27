@@ -17,24 +17,53 @@ try {
   const { name, presentation, artwork } = indexPresentation(dir)
   const resolve = createRequire(join(dir, "package.json")).resolve
   for (const file of ["package.json", "presentation.v1.json"]) {
-    assert.equal(resolve(name + "/" + file), join(dir, file))
+    assert.equal(resolve(`${name}/${file}`), join(dir, file))
   }
   for (const file of ["icon.svg", "icon-128.png", "icon-256.png"]) {
-    const path = resolve(name + "/" + file)
+    const path = resolve(`${name}/${file}`)
     assert.equal(path, join(dir, "assets", file))
     assert.ok(artwork.some((icon) => join(dir, icon.src) === path))
   }
-  const bytes = readFileSync(resolve(name + "/icon-128.png"))
-  const providerIcon = "data:image/png;base64," + bytes.toString("base64")
+  const bytes = readFileSync(resolve(`${name}/icon-128.png`))
+  const providerIcon = `data:image/png;base64,${bytes.toString("base64")}`
+  if (presentation.connection) {
+    assert.deepEqual(presentation.connection.setup, { kind: "provider_registration", audience: "admin" })
+  }
   const stage = presentation.connection ? "review" : "ready"
-  const input = { presentation, providerIcon, stage }
+  const scopes = ["mcp:tools", "unknown:scope<&>"]
+  const input = { presentation, providerIcon, stage, scopes }
   const plain = connectionPage(input)
   const branded = connectionPage({ ...input, brand: { name: "Sample host", accent: "#3454bc" } })
   assert.ok(plain.includes(providerIcon) && branded.includes(providerIcon))
   assert.ok(!plain.includes("Sample host") && branded.includes("Sample host"))
   assert.equal(connectionView(input).stage, stage)
+  assert.ok(plain.includes("unknown:scope&lt;&amp;&gt;"))
   if (presentation.connection) {
+    assert.deepEqual(
+      connectionView(input).access.map((entry) => entry.scope),
+      scopes,
+    )
     assert.equal(connectionView({ ...input, stage: "connected" }).stage, "verifying")
+    const target = { host: "host.example.test", subject: "person:ana", workspace: "ws-a", provider: "ashby", alias: "work", attempt: "a1" }
+    const connected = connectionView({
+      ...input,
+      stage: "connected",
+      target,
+      observation: { target: { ...target, alias: "personal" }, state: "ready", grantedScopes: ["mcp:tools"] },
+    })
+    assert.equal(connected.stage, "failed")
+    assert.deepEqual(connected.access, [])
+    const verified = connectionView({
+      ...input,
+      stage: "connected",
+      target,
+      observation: { target, state: "ready", grantedScopes: ["mcp:tools"] },
+    })
+    assert.equal(verified.stage, "connected")
+    assert.deepEqual(
+      verified.access.map((entry) => entry.scope),
+      ["mcp:tools"],
+    )
   } else {
     assert.throws(() => connectionView({ ...input, stage: "review" }))
   }

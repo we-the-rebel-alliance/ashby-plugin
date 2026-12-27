@@ -13,13 +13,13 @@
 import { RegisterError, refusal } from "@we-the-rebel-alliance/plugin-contract/register"
 
 /** A selectable option on a select field. */
-export interface SelectableValue {
+interface SelectableValue {
   readonly label: string
   readonly value: string
 }
 
 /** One field of a form, as the plugin shows it. */
-export interface FormField {
+interface FormField {
   /** The path a submission names. */
   readonly path: string
   /** Ashby's own type: `Score`, `RichText`, `ValueSelect`, `MultiValueSelect`, `Boolean`, `Location`, ... */
@@ -31,7 +31,7 @@ export interface FormField {
 }
 
 /** A feedback form, as the plugin shows it: its id, its title and its fields in form order. */
-export interface FeedbackForm {
+interface FeedbackForm {
   readonly id: string
   readonly title: string
   readonly fields: readonly FormField[]
@@ -153,7 +153,7 @@ export const TEXT_MAX = 20_000
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 
 /** True when `value` is an Ashby id. */
-export function isId(value: unknown): value is string {
+function isId(value: unknown): value is string {
   return typeof value === "string" && UUID.test(value)
 }
 

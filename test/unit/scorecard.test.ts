@@ -324,6 +324,7 @@ describe("the scorecard over the plugin's doors", () => {
       emails: { work: "ana@example.test" },
       options: WITH_KEY,
       api: { form: FORM_ANSWER, users: { "ana@example.test": { id: PERSON } }, submit: SUBMITTED },
+      answerAsks: true,
     })
     try {
       const plan = output(
@@ -387,6 +388,67 @@ describe("the scorecard over the plugin's doors", () => {
     }
   })
 
+  test("refuses submit_scorecard under access all when the explicit ask is declined, with a valid plan and no write", async () => {
+    const harness = await startHarness({
+      accounts: { work: {} },
+      emails: { work: "ana@example.test" },
+      options: WITH_KEY,
+      api: { form: FORM_ANSWER, users: { "ana@example.test": { id: PERSON } }, submit: SUBMITTED },
+    })
+    try {
+      const plan = output(
+        await harness.callTool("plan_scorecard", {
+          account: "work",
+          applicationId: APPLICATION,
+          formDefinitionId: FORM,
+          score: 4,
+          text: "Declined under access all.",
+        }),
+      )
+      expect(plan["method"]).toBe("submit_scorecard")
+      const answer = refusal(await harness.callTool("submit_scorecard", { planId: plan["planId"] }))
+      expect(answer.code).toBe("PERMISSION_DENIED")
+      expect(answer.message).toContain("Do not ask again")
+      expect(harness.apiCalls.map((call) => call.method)).toEqual(["feedbackFormDefinition.info", "user.search"])
+      expect(harness.emitted).toEqual([])
+    } finally {
+      await harness.dispose()
+    }
+  })
+
+  test("submit_scorecard resolves the person through user.search again after a revoke clears the cache", async () => {
+    const harness = await startHarness({
+      accounts: { work: {} },
+      emails: { work: "ana@example.test" },
+      options: WITH_KEY,
+      api: { form: FORM_ANSWER, users: { "ana@example.test": { id: PERSON } }, submit: SUBMITTED },
+      answerAsks: true,
+    })
+    try {
+      const plan = output(
+        await harness.callTool("plan_scorecard", {
+          account: "work",
+          applicationId: APPLICATION,
+          formDefinitionId: FORM,
+          score: 4,
+          text: "Re-resolve the person before committing.",
+        }),
+      )
+      await harness.revokeAlias("work")
+      harness.setServerState("work", "connected")
+      const committed = output(await harness.callTool("submit_scorecard", { planId: plan["planId"] }))
+      expect(committed).toMatchObject({ account: "work", attributedTo: "ana@example.test" })
+      const methods = harness.apiCalls.map((call) => call.method)
+      expect(methods.filter((method) => method === "user.search")).toHaveLength(2)
+      expect(methods.filter((method) => method === "applicationFeedback.submit")).toHaveLength(1)
+      const submit = harness.apiCalls.find((call) => call.method === "applicationFeedback.submit")
+      expect(submit?.onBehalfOf).toBe(PERSON)
+      expect(submit?.args["userId"]).toBe(PERSON)
+    } finally {
+      await harness.dispose()
+    }
+  })
+
   test("a plan made by one person cannot be committed as another", async () => {
     const harness = await startHarness({
       accounts: { work: {} },
@@ -441,6 +503,7 @@ describe("the scorecard over the plugin's doors", () => {
       accounts: { work: { credential: { id: "cred-work", label: "Ashby (work)" } } },
       options,
       api: { form: FORM_ANSWER, users: { "ana@example.test": { id: PERSON } }, submit: SUBMITTED },
+      answerAsks: true,
     })
     try {
       const plan = output(
@@ -535,6 +598,7 @@ describe("the scorecard over the plugin's doors", () => {
         },
         submit: SUBMITTED,
       },
+      answerAsks: true,
     })
     try {
       const defPlan = output(

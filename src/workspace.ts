@@ -8,15 +8,15 @@
  */
 import type { AccountProfile } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import { RegisterError, refusal } from "@we-the-rebel-alliance/plugin-contract/register"
-import { actingAddress, isKeyProblem, type Person, personCache, personFrom, readWorkspaceKey, type WorkspaceKey } from "./credential.ts"
-import { type ApiCall, type ApiClient, ON_BEHALF_HEADER } from "./provider/api.ts"
+import { actingAddress, isKeyProblem, type Person, personCache, readWorkspaceKey, type WorkspaceKey } from "./credential.ts"
+import type { ApiCall, ApiClient } from "./provider/api.ts"
 import { userIdFrom } from "./provider/scorecard.ts"
 
 /** The alias's sign-in, as the host reports it: the email a person signed in with, when it reports one. */
 export type SignInEmail = (account: string) => Promise<string | undefined>
 
 /** What the workspace is built from: the profiles, the client, and the host's sign-in lookup. */
-export interface WorkspaceParts {
+interface WorkspaceParts {
   readonly profiles: readonly AccountProfile[]
   readonly api: ApiClient
   readonly signInEmail: SignInEmail
@@ -52,7 +52,7 @@ export function createWorkspace(parts: WorkspaceParts): Workspace {
     if (found === undefined) {
       throw message(
         `the ${account} account names no Ashby workspace API key`,
-        `Set accounts.${account}.apiKey in the plugin setup, or accounts.${account}.apiKeyEnv to an environment variable name and set that variable.`,
+        `Set accounts.${account}.credential to { kind: "env", name } or { kind: "pasted", value }, or set accounts.${account}.apiKey, or accounts.${account}.apiKeyEnv to an environment variable name and set that variable.`,
       )
     }
     if (isKeyProblem(found)) throw message(found.problem, found.next)
@@ -85,7 +85,7 @@ export function createWorkspace(parts: WorkspaceParts): Workspace {
           `Ask an Ashby admin to check that ${address} is an enabled user, or set accounts.${account}.userEmail to the address Ashby knows.`,
         )
       }
-      const person = personFrom({ id, email: address }) ?? { id, email: address }
+      const person: Person = { id, email: address }
       people.set(account, person)
       return person
     },
@@ -100,6 +100,3 @@ export function createWorkspace(parts: WorkspaceParts): Workspace {
     },
   }
 }
-
-/** The header a person's attribution is sent in, for a doc or a test that names it. */
-export const ATTRIBUTION_HEADER = ON_BEHALF_HEADER

@@ -28,9 +28,10 @@ auth with a workspace key; every other method uses the alias's MCP sign-in alone
 
 | Field | Type | Meaning |
 |---|---|---|
-| `apiKey` | string | A workspace API key a host supplies. Leave it out and set `apiKeyEnv` instead, so the value stays out of the file. |
-| `apiKeyEnv` | environment variable name | The variable that holds this alias's workspace API key. The name is read, never the value. |
-| `userEmail` | email | The Ashby user this alias acts as, when it differs from the email OpenCode's sign-in reports. |
+| `credential` | credential descriptor | `{ kind: "env", name }` or `{ kind: "pasted", value }`. When present it takes precedence over `apiKey` and `apiKeyEnv`; an invalid descriptor refuses rather than falls back. |
+| `apiKey` | string | A workspace API key a host supplies. Leave it out and set `credential` or `apiKeyEnv` instead, so the value stays out of the file. |
+| `apiKeyEnv` | environment variable name | The variable that holds this alias's workspace API key. Its value is read from the environment at call time and never written to config, a log or a status line. |
+| `userEmail` | email | The Ashby user this alias acts as, when it differs from the email OpenCode's sign-in reports. Used after a host-asserted principal email and before the sign-in email. |
 
 ```json
 {
@@ -41,15 +42,27 @@ auth with a workspace key; every other method uses the alias's MCP sign-in alone
 }
 ```
 
-The key is read when a scorecard method runs, from `apiKey` first and the named variable second. A missing variable, or
-a value with surrounding spaces, refuses the call with `NEEDS_SIGN_IN` and a next step before a request leaves the
-machine. The key is never written to a log, a status line, an answer, an error or a fixture; `status` says only whether
-it is set.
+A scorecard method resolves the key at call time from the `credential` descriptor first, then `apiKey`, then the
+variable named by `apiKeyEnv`. A missing variable or a blank value refuses the call with `NEEDS_SIGN_IN` and a next step
+before a request leaves the machine. The key is never written to a log, a status line, an answer, an error or a fixture;
+`status` checks only whether one is set.
 
-The person is what every scorecard is credited to. The address is `userEmail` when set, else the email that OpenCode's
-sign-in for the alias's MCP server reports; the plugin resolves the Ashby user id with `user.search` and caches it in
-memory for the process. If Ashby has no single active user for the address, the scorecard is refused rather than
-credited to the workspace.
+The person is what every scorecard is credited to. The address is the host-asserted principal email when present, else
+`userEmail` when set, else the email that OpenCode's sign-in for the alias's MCP server reports; the plugin resolves the
+Ashby user id with `user.search` and caches it in memory for the process. If Ashby has no single active user for the
+address, the scorecard is refused rather than credited to the workspace.
+
+## Requested and verified scopes
+
+OpenCode owns the OAuth flow. Ashby's MCP server names the scopes its challenge requests, and the plugin requests no
+OAuth scope of its own; `egress.authorization` is empty. The production presentation sidecar therefore ships no
+`scopeDescriptions` dictionary, and an unfamiliar scope stays visible verbatim, escaped by the host. At review the host
+shows the requested scopes; after a callback and a fresh probe it shows only the scopes the host verified as granted. A
+granted subset is limited access, and every operation is still authorised independently.
+
+The sidecar records the genuine administrator prerequisite as `connection.setup` (`provider_registration`, audience
+`admin`): an Org Admin enables Ashby's MCP Server and gives each user Elevated Access. The host decides how to show
+that requirement. The plugin never supplies a redirect, secret or deployment brand.
 
 ## Sign in per alias
 
@@ -62,15 +75,25 @@ opencode mcp auth ashby-personal # the personal alias
 ```
 
 `status` reports each alias as `ready`, `needs_sign_in` or `error`. A server that needs a sign-in answers
-`NEEDS_SIGN_IN` from `probe` and `events_list`; the plugin never prompts for a password or an API key.
+`NEEDS_SIGN_IN` from every call that needs it; the plugin never prompts for a password or an API key.
+
+A callback alone is pending verification. The host resumes the attempt and requires a fresh probe whose host, subject,
+workspace, provider, alias and attempt match the original target. A changed alias or workspace fails closed and shows no
+access. Re-signing an alias in with another credential changes the owner digest in its cursors, so an old cursor is
+refused with `ACCOUNT_MISMATCH` rather than read under the new sign-in.
 
 The server name is the account: `ashby` for `default`, `ashby-work` for `work`. `/connect` lists the server under that
 name. `probe` reports the credential's own label, or `Ashby sign-in` when OpenCode holds none.
 
 ## Picking an account in a call
 
-`events_list`, `probe`, `feedback_form` and `plan_scorecard` take `account`. `accounts_list` takes no account and returns every configured alias with its server, non-secret connection details and `active` state without mutating active credentials. Disconnecting or revoking one alias clears only that alias's cached user attribution without affecting other aliases. With more than one alias, leaving `account` out is `ACCOUNT_REQUIRED`, whose next
-step lists the aliases; an alias the plugin does not serve is `ACCOUNT_UNKNOWN`. With one account it may be left out.
+`events_list`, `probe`, `feedback_form`, `plan_scorecard`, `tasks_list`, `pipeline_read` and every `plan_*` method take
+`account`; commits take only `planId` and run on the alias their plan recorded. `status` and `accounts_list` take no
+account: `accounts_list` returns every configured alias with its server, non-secret connection details and `active`
+state without mutating active credentials. Disconnecting or revoking one alias clears only that alias's cached user
+attribution without affecting other aliases. With more than one alias, leaving `account` out is `ACCOUNT_REQUIRED`,
+whose next step lists the aliases; an alias the plugin does not serve is `ACCOUNT_UNKNOWN`. With one account it may be
+left out.
 
 Pass-through tools take no `account`: the alias is the server the agent calls. `ashby-work_list_interviews` is
 `work`'s tool; `ashby-personal_list_interviews` is `personal`'s. A rule for one alias never matches the other's tools.

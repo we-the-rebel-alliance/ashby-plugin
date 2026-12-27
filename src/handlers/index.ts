@@ -36,9 +36,7 @@ import { createStatusHandler } from "./status.ts"
 const FALLBACK_MAX_BYTES = 65_536
 
 const EVENTS_DESCRIPTION =
-  "List the interviews Ashby returns for one account since a cursor, oldest first, as meeting events. " +
-  "Metadata only: the start, the title and job, the candidate and the interviewers by Ashby id and name, and a link into Ashby; never contact details, feedback, scorecards, notes or transcripts. " +
-  "An interview is listed once it started 30 minutes ago, and a cancelled one is never listed. Pass the previous result's cursor with its account to list what came after; without one it starts at since, or 24 hours ago. It only reads."
+  'List an Ashby account\'s interviews as metadata-only meeting events, oldest first. Inputs: source "ashby", account, since, cursor, limit. Start, title, job, candidate and interviewer ids, names and link only; settled 30 minutes, cancelled omitted. For automations; use ashby_list_interviews live.'
 
 /** What the handler table was built with: the declaration, its options, and the live host. */
 interface HandlerParts {
@@ -100,7 +98,7 @@ export function createHandlers(parts: HandlerParts): HandlerTable {
     pipeline_read: createPipelineHandler(pipelineSnapshot),
     plan_note: createPlanNoteHandler(),
     commit_note: createCommitNoteHandler(actions),
-    plan_stage_change: createPlanStageChangeHandler(),
+    plan_stage_change: createPlanStageChangeHandler(parts.provider),
     commit_stage_change: createCommitStageChangeHandler(actions),
     plan_candidate_create: createPlanCandidateCreateHandler(),
     commit_candidate_create: createCommitCandidateCreateHandler(actions),

@@ -54,6 +54,8 @@ export interface InterviewFacts {
   readonly title?: string
   readonly job?: string
   readonly candidate?: Person
+  /** The application the interview belongs to, when Ashby's answer names one. */
+  readonly applicationId?: string
   readonly interviewers: readonly Person[]
   readonly url?: string
   readonly cancelled: boolean
@@ -164,6 +166,8 @@ function interviewFromObject(item: Data): InterviewFacts | undefined {
     typeof item["job"] === "string" ? text(item["job"]) : undefined,
   ])
   const candidate = person(item["candidate"], ["id", "candidateId"]) ?? person({ id: item["candidateId"], name: item["candidateName"] }, ["id"])
+  const application = record(item["application"]) ? item["application"] : undefined
+  const applicationId = first([idOf(item["applicationId"]), idOf(item["application_id"]), idOf(application?.["id"]), idOf(application?.["applicationId"])])
   const panel = first(["interviewers", "interviewerUsers", "panel"].map((key) => (Array.isArray(item[key]) ? (item[key] as unknown[]) : undefined))) ?? []
   const status = `${text(item["status"]) ?? ""} ${text(event["status"]) ?? ""}`
   const url = first(["url", "link", "ashbyUrl", "interviewUrl", "candidateUrl", "applicationUrl", "profileUrl"].map((key) => ashbyUrl(item[key])))
@@ -173,6 +177,7 @@ function interviewFromObject(item: Data): InterviewFacts | undefined {
     ...(title ? { title } : {}),
     ...(jobTitle ? { job: jobTitle } : {}),
     ...(candidate ? { candidate } : {}),
+    ...(applicationId ? { applicationId } : {}),
     interviewers: panel.flatMap((entry) => person(entry, ["id", "userId"]) ?? []),
     ...(url ? { url } : {}),
     cancelled: /cancel/i.test(status) || item["isCancelled"] === true || item["cancelled"] === true,
@@ -245,6 +250,11 @@ export function toEvent(interview: InterviewFacts, account: string): SourceEvent
     ...interview.interviewers.slice(0, MAX_INTERVIEWERS).map((who) => actorOf("interviewer", who)),
   ].filter((actor) => !seen.has(actor.id) && seen.add(actor.id))
   const title = interview.title ?? "Interview"
+  const ids = {
+    interviewEventId: interview.id,
+    ...(interview.candidate?.id === undefined ? {} : { candidateId: interview.candidate.id }),
+    ...(interview.applicationId === undefined ? {} : { applicationId: interview.applicationId }),
+  }
   return makeEvent({
     source: "ashby",
     account,
@@ -253,10 +263,11 @@ export function toEvent(interview: InterviewFacts, account: string): SourceEvent
     occurred_at: interview.time,
     thread: null,
     actors,
-    title: interview.job && interview.job !== title ? `${title} — ${interview.job}` : title,
+    title: interview.job && interview.job !== title ? `${title} - ${interview.job}` : title,
     text: "",
     url: interview.url ?? null,
     labels: [],
+    ids,
   })
 }
 
@@ -279,5 +290,6 @@ export function maskEvent(event: SourceEvent): SourceEvent {
     text: "",
     url: event.url,
     labels: [],
+    ...(event.ids === undefined ? {} : { ids: event.ids }),
   })
 }

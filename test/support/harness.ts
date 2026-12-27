@@ -2,15 +2,19 @@
  * A faithful fake of the OpenCode host, for the plugin's own tests.
  *
  * The real code runs: `assertHost`, `readSkills`, `registerSkills`, `registerAccounts`, the provider,
- * `createHandlers` and `register` (doors 1–3). Only OpenCode is faked: `ctx.mcp`, `ctx.skill`, `ctx.tool.list()`,
+ * `createHandlers` and `register` (doors 1-3). Only OpenCode is faked: `ctx.mcp`, `ctx.skill`, `ctx.tool.list()`,
  * `ctx.integration.connection.active`, the agent rules and the RPC registration. The fake MCP transport answers the way
- * Ashby's server does — the recorded `list_interviews` envelope, its request/answer shape, and its own `Tool.Error` for
- * a rate limit, a provider failure or a permission refusal — so a test never fakes the plugin's own code.
+ * Ashby's server does: the recorded `list_interviews` envelope, its request/answer shape, and its own `Tool.Error` for
+ * a rate limit, a provider failure or a permission refusal. A test never fakes the plugin's own code.
  */
+import { mkdtempSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import { evaluate, type PermissionRule, toolAction } from "@we-the-rebel-alliance/plugin-contract/access"
 import { accountName, accountsOf } from "@we-the-rebel-alliance/plugin-contract/accounts"
+import { createHostExecution, openExecutionJournal } from "@we-the-rebel-alliance/plugin-contract/execution"
 import type { Manifest } from "@we-the-rebel-alliance/plugin-contract/manifest"
-import { assertHost, register } from "@we-the-rebel-alliance/plugin-contract/register"
+import { assertHost, createHostRegistration } from "@we-the-rebel-alliance/plugin-contract/register"
 import { accountDetailsFor, registerAshbyAccounts } from "../../src/accounts.ts"
 import { createHandlers } from "../../src/handlers/index.ts"
 import { manifest as installed } from "../../src/manifest.ts"
@@ -27,6 +31,7 @@ export interface InterviewRecord {
   readonly jobTitle?: string
   readonly startTime: string
   readonly status?: string
+  readonly applicationId?: string
   readonly candidate?: { readonly id?: string; readonly name?: string; readonly email?: string; readonly phone?: string }
   readonly interviewers?: readonly { readonly id?: string; readonly name?: string; readonly email?: string }[]
   readonly url?: string
@@ -80,6 +85,8 @@ export interface HarnessAccount {
    * input for a tool whose answer depends on what it was asked, such as `get_job_pipeline` with its `jobIds`.
    */
   readonly tools?: Readonly<Record<string, unknown | ((input: Readonly<Record<string, unknown>>) => unknown)>> | undefined
+  /** Optional live input schemas advertised for individual MCP tools. */
+  readonly toolSchemas?: Readonly<Record<string, Readonly<Record<string, unknown>>>> | undefined
   /** Tools this alias's server does not list, though the plugin may ask for them. */
   readonly absentTools?: readonly string[] | undefined
   readonly fail?: Failure | undefined
@@ -103,6 +110,8 @@ interface HarnessOptions {
   readonly emails?: Readonly<Record<string, string | undefined>> | undefined
   /** The environment the workspace reads a key from, instead of the process's own. */
   readonly env?: Readonly<Record<string, string | undefined>> | undefined
+  /** The OpenCode host version the fake context reports; 2.6.7 unless a test is proving a refusal. */
+  readonly hostVersion?: string | undefined
   /** Answer an ask with an allow, as a person clicking yes does; the default declines. */
   readonly answerAsks?: boolean | undefined
 }
@@ -164,6 +173,8 @@ export interface Harness {
   readonly calls: readonly RecordedCall[]
   /** Every call the fake Ashby public API received, in order. */
   readonly apiCalls: readonly RecordedApiCall[]
+  /** Every bus nudge the plugin emitted through the host's RPC event emitter, in order. */
+  readonly emitted: readonly { readonly name: string; readonly data: Readonly<Record<string, unknown>> }[]
   callTool(method: string, input: unknown, options?: { readonly signal?: AbortSignal }): Promise<CallAnswer>
   callsOf(alias: string): readonly RecordedCall[]
   /** Change one alias's host state after setup, as the host does when a sign-in finishes or lapses. */
@@ -233,6 +244,7 @@ export async function startHarness(options: HarnessOptions = {}): Promise<Harnes
   const sessions = new Map<string, { agent: string; permissions: readonly PermissionRule[] }>()
   const tools: CapturedTool[] = []
   const apiCalls: RecordedApiCall[] = []
+  const emitted: { readonly name: string; readonly data: Readonly<Record<string, unknown>> }[] = []
   let disposed = false
 
   const accountOf = (alias: string): HarnessAccount => accounts.get(alias) ?? {}
@@ -307,7 +319,7 @@ export async function startHarness(options: HarnessOptions = {}): Promise<Harnes
   }
 
   const context: any = {
-    app: { version: "2.6.4" },
+    app: { version: options.hostVersion ?? "2.6.7" },
     options: pluginOptions,
     mcp: {
       async list() {
@@ -383,7 +395,7 @@ export async function startHarness(options: HarnessOptions = {}): Promise<Harnes
           id: entry.id,
           name: entry.tool,
           description: `${entry.tool} on ${entry.server}`,
-          input: { type: "object", additionalProperties: true },
+          input: accountOf(entry.alias).toolSchemas?.[entry.tool] ?? { type: "object", additionalProperties: true },
           execute: async (input: unknown) => {
             const request = requestId(entry.tool)
             calls.push({ alias: entry.alias, tool: entry.tool, request, input: (input ?? {}) as Record<string, unknown> })
@@ -458,7 +470,9 @@ export async function startHarness(options: HarnessOptions = {}): Promise<Harnes
         void definition
         return {
           events: {
-            async emit() {},
+            async emit(name: string, data: Readonly<Record<string, unknown>>) {
+              emitted.push({ name, data })
+            },
           },
           async dispose() {},
         }
@@ -490,7 +504,7 @@ export async function startHarness(options: HarnessOptions = {}): Promise<Harnes
     options: pluginOptions,
     provider,
     context,
-    version: "0.0.10",
+    version: "0.0.0-beta",
     hostVersion: context.app.version,
     accountProblems: registered.problems,
     workspace,
@@ -499,7 +513,30 @@ export async function startHarness(options: HarnessOptions = {}): Promise<Harnes
     revokeAccount: (alias) => revokeAlias(context, alias),
     now: () => fixedNow,
   })
-  const registration = await register(context, manifest, handlers)
+  const executionDirectory = mkdtempSync(join(tmpdir(), "ashby-harness-"))
+  const executionJournal = openExecutionJournal({ path: join(executionDirectory, "execution.sqlite") })
+  const hostExecution = createHostExecution({
+    journal: executionJournal,
+    authorize(request) {
+      return {
+        operationId: `op:ashby-harness:${request.plugin}:${request.method}:${request.planId ?? request.account}`,
+        package: request.package,
+        principal: { actor: { kind: "agent", id: "build" }, onBehalfOf: { kind: "person", id: "acct_ashby_harness" } },
+        credential: `credential:${request.account}`,
+        policyVersion: "policy:ashby-harness:1",
+        authority: { grantRev: 1, scope: "harness" },
+        authorityExpiresAt: 4102444800000,
+        targets: { package: request.package, plugin: request.plugin, account: request.account, resource: request.action ?? "plugin" },
+      }
+    },
+  })
+  const hostRegistration = createHostRegistration({
+    execution: hostExecution,
+    authenticateInvocation(request) {
+      return { sessionID: request.claimedSessionID, agent: "build", consumer: "build", messageID: "msg_ashby_harness_rpc" }
+    },
+  })
+  const registration = await hostRegistration.register(context, manifest, handlers)
   const skillRegistration = await registerSkills(context, skills)
 
   return {
@@ -508,6 +545,7 @@ export async function startHarness(options: HarnessOptions = {}): Promise<Harnes
     skillIds,
     calls,
     apiCalls,
+    emitted,
     statuses,
     async callTool(method, input, callOptions = {}) {
       const tool = tools.find((entry) => entry.name === method)
@@ -549,6 +587,10 @@ export async function startHarness(options: HarnessOptions = {}): Promise<Harnes
       await registered.dispose()
       await skillRegistration.dispose()
       await registration.dispose()
+      try {
+        executionJournal.close()
+      } catch {}
+      rmSync(executionDirectory, { recursive: true, force: true })
     },
   }
 }

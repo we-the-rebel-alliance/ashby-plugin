@@ -69,25 +69,23 @@ function stepScripts(path: string): string[] {
 }
 
 describe("install docs", () => {
-  test("name only the release being prepared, and at least one install spec", () => {
-    const tags = new Set<string>()
+  test("name v0.0.0-beta and carry no placeholder or untagged install", () => {
+    expect(version).toBe("0.0.0-beta")
     for (const file of DOCS) {
-      for (const match of text(file).matchAll(/#v(\d+\.\d+\.\d+)/g)) tags.add(match[1]!)
-      expect({ file, untagged: /ashby-plugin#(?:master|main)\b/.test(text(file)) }).toEqual({ file, untagged: false })
+      const body = text(file)
+      expect({ file, untagged: /ashby-plugin#(?:master|main)\b/.test(body) }).toEqual({ file, untagged: false })
+      expect({ file, placeholder: /ashby-plugin#<release-tag>/.test(body) }).toEqual({ file, placeholder: false })
     }
-    expect([...tags]).toEqual([version])
   })
 
-  test("README carries the install command at the released tag", () => {
+  test("README carries the install command at v0.0.0-beta", () => {
     const readme = text("README.md")
-    expect(readme).toContain(`opencode plugin add github:we-the-rebel-alliance/ashby-plugin#v${version}`)
-    expect(readme).not.toContain("#v<version>")
+    expect(readme).toContain("opencode plugin add github:we-the-rebel-alliance/ashby-plugin#v0.0.0-beta")
   })
 
-  test("the installation page carries the config example at the released tag", () => {
+  test("the installation page carries the config example at v0.0.0-beta", () => {
     const installation = text("docs/getting-started/installation.md")
-    expect(installation).toContain(`"package": "github:we-the-rebel-alliance/ashby-plugin#v${version}"`)
-    expect(installation).not.toContain("#v<version>")
+    expect(installation).toContain('"package": "github:we-the-rebel-alliance/ashby-plugin#v0.0.0-beta"')
   })
 })
 
@@ -165,7 +163,7 @@ describe("repository style", () => {
     // The calling job is not `ci`: a called workflow reports its checks as `<caller> / <callee>`, and the branch rule
     // requires a check named exactly `ci`.
     expect(jobs(".github/workflows/ci.yml")["plugin"]?.uses).toBe(`${REUSABLE}/reusable-plugin-ci.yml@${REUSABLE_REF}`)
-    expect(jobs(".github/workflows/ci.yml")["plugin"]?.with).toEqual({ runner: "boxd-public", install: true, "opencode-version": "2.6.4" })
+    expect(jobs(".github/workflows/ci.yml")["plugin"]?.with).toEqual({ runner: "boxd-public", install: true, "opencode-version": "2.6.7" })
     // `pack` is the one step of the old `check` script the reusable workflow does not run. `docs`, `actionlint`,
     // `brand` and `repo-check` are the repository's own checks and the organisation's standards, and the `ci`
     // aggregate needs every one.
@@ -226,10 +224,8 @@ describe("repository style", () => {
 
   test("the changelog's first section is the version the package resets to", () => {
     const changelog = text("CHANGELOG.md")
-    expect(changelog).toMatch(new RegExp(`^## ${version.replaceAll(".", "\\.")} `, "m"))
+    expect(changelog).toMatch(new RegExp(`^## ${version.replaceAll(".", "\\.")} \\(\\d{4}-\\d{2}-\\d{2}\\)$`, "m"))
     expect(changelog).not.toMatch(/^## 0\.0\.[12]\b/m)
-    // Work on an unreleased branch records itself above the released section, never instead of it.
-    expect(changelog).toMatch(/^## Unreleased$/m)
   })
 
   test("every page that names the contract pin names the tag and commit it is installed at", () => {

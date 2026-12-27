@@ -16,18 +16,18 @@ import { RegisterError, refusal } from "@we-the-rebel-alliance/plugin-contract/r
 import { maskSecret } from "../credential.ts"
 
 /** Ashby's public API: the second endpoint this package names, beside its MCP server. */
-export const API_ENDPOINT = "https://api.ashbyhq.com"
+const API_ENDPOINT = "https://api.ashbyhq.com"
 
 /** The API version every request pins, so a credential's default cannot move a call's shape under the plugin. */
-export const API_VERSION = "2026-01-01"
+const API_VERSION = "2026-01-01"
 
 /** The header Ashby reads a person's attribution from. */
-export const ON_BEHALF_HEADER = "X-On-Behalf-Of"
+const ON_BEHALF_HEADER = "X-On-Behalf-Of"
 /** The most bytes of one answer the plugin reads: a form or a user search is small, and a runaway body is refused. */
-export const MAX_ANSWER_BYTES = 1_048_576
+const MAX_ANSWER_BYTES = 1_048_576
 
 /** How long one call may take before it is `UNAVAILABLE`: a form read and a submission are both quick. */
-export const TIMEOUT_MS = 30_000
+const TIMEOUT_MS = 30_000
 
 /** A call's inputs: the alias's key, the method, its arguments and the call's signal. */
 export interface ApiCall {

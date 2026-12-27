@@ -32,7 +32,7 @@ import { type HostContext, type ServerRecord, serverRecord } from "../accounts.t
 import type { Workspace } from "../workspace.ts"
 
 /** The handler's own input: nothing. The register refuses an account field on an `accounts: none` method. */
-export const STATUS_INPUT = { type: "object", properties: {}, additionalProperties: false } as const
+const STATUS_INPUT = { type: "object", properties: {}, additionalProperties: false } as const
 
 /** One alias's state, from the host's record of its server. Never a provider read. */
 function signalOf(record: ServerRecord, shortfall: Shortfall | undefined): AccountSignal {
@@ -69,7 +69,7 @@ export function createStatusHandler(parts: StatusParts): MethodHandler {
   const accountEvents = createAccountTelemetry(parts.manifest, { version: parts.version })
   return {
     description:
-      "Report this plugin's state: its OpenCode range, every Ashby account alias with whether it needs a sign-in and whether it can submit a scorecard, and one next step. It takes no account, reads no Ashby content and never shows a key.",
+      "Report plugin and host state, each Ashby alias's sign-in state, scorecard readiness and one next step. Takes no account or input, reads no Ashby record and never shows a key. Use accounts_list for connection details.",
     input: STATUS_INPUT,
     output: STATUS_SCHEMA,
     async run(_input, call) {

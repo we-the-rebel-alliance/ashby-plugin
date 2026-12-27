@@ -59,7 +59,7 @@ interface EventsOptions {
 }
 
 /** What a cursor is bound to: this plugin, its one source and the call's account. */
-export function binding(account: string): { readonly plugin: string; readonly source: string; readonly account: string } {
+function binding(account: string): { readonly plugin: string; readonly source: string; readonly account: string } {
   return { plugin: PLUGIN, source: SOURCE, account }
 }
 

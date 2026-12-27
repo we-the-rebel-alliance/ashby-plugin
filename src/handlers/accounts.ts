@@ -54,7 +54,8 @@ async function entryFor(parts: AccountsParts, alias: string): Promise<AccountLis
 /** `accounts_list`: list every configured alias with its server, non-secret connection details and active state. */
 export function createAccountsListHandler(parts: AccountsParts): MethodHandler {
   return {
-    description: "List every configured Ashby account alias with its server, non-secret connection details and whether its sign-in is active.",
+    description:
+      "List every configured Ashby account alias with its server name, non-secret connection details (integration id, credential id and label) and whether its sign-in is active. Takes no input or account; never changes a credential.",
     input: { type: "object", properties: {}, additionalProperties: false },
     output: ACCOUNTS_SCHEMA,
     async run(input) {

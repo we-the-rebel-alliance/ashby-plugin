@@ -1,5 +1,5 @@
 /**
- * `events_list` on the real OpenCode 2.6.4 RPC door.
+ * `events_list` on the real OpenCode 2.6.7 RPC door.
  *
  * `test/host/plugin.test.ts` calls `status` (whose schema carries no `pattern` keyword) and `probe` (whose refusal runs
  * before the answer is encoded), so neither proves that a populated page validates when the host encodes it. This run
@@ -13,10 +13,14 @@
 import { mkdtemp, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { fileURLToPath } from "node:url"
 import type { Plugin } from "@opencode/plugin"
 import { toolAction } from "@we-the-rebel-alliance/plugin-contract/access"
-import { waitForActivation } from "@we-the-rebel-alliance/plugin-contract/kit"
+import { createHost, syntheticProviderFixture, waitForActivation } from "@we-the-rebel-alliance/plugin-contract/kit"
+import { createHostRegistration } from "@we-the-rebel-alliance/plugin-contract/register"
 import { afterAll, beforeAll, describe, expect, test } from "vitest"
+
+const root = fileURLToPath(new URL("../..", import.meta.url))
 
 const HOME_KEYS = ["HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME"] as const
 type HomeKey = (typeof HOME_KEYS)[number]
@@ -132,20 +136,26 @@ const vendorProxy = (context: Plugin.Context, server: string, now: number): Plug
     },
   })
 
-describe("events_list on the OpenCode 2.6.4 RPC door", () => {
+describe("events_list on the OpenCode 2.6.7 RPC door", () => {
   test("answers a populated page, which the host encodes against the page schema", async () => {
     const project = await mkdtemp(join(tmpdir(), "ashby-rpc-project-"))
     const { OpenCode } = await import("@opencode/sdk")
     const loaded = (await import(new URL("../../dist/index.js", import.meta.url).href)) as { readonly default: Plugin.Plugin }
     const now = Date.now()
+    const hostRegistration = createHostRegistration({
+      authenticateInvocation(request) {
+        return { sessionID: request.claimedSessionID, agent: "build", consumer: "build", messageID: "msg_ashby_rpc" }
+      },
+    })
+    const setup = loaded.default.setup as unknown as (context: Plugin.Context, register: typeof hostRegistration.register) => ReturnType<Plugin.Plugin["setup"]>
     const plugin: Plugin.Plugin = {
       id: loaded.default.id,
-      setup: (context) => loaded.default.setup(vendorProxy(context, "ashby-work", now)),
+      setup: (context) => setup(vendorProxy(context, "ashby-work", now), hostRegistration.register),
     }
     const host = await OpenCode.create({
       plugins: [plugin],
       config: { directory: project },
-      app: { name: "opencode", version: "2.6.4" },
+      app: { name: "opencode", version: "2.6.7" },
       log: { level: "error", emit: () => undefined },
     })
     try {
@@ -178,4 +188,100 @@ describe("events_list on the OpenCode 2.6.4 RPC door", () => {
       await rm(project, { recursive: true, force: true })
     }
   }, 90_000)
+})
+
+describe("submit_scorecard on the OpenCode 2.6.7 RPC door", () => {
+  const APPLICATION = "550e8400-e29b-41d4-a716-446655440000"
+  const FORM = "c56d8409-8846-44a7-b09e-8959154bcf17"
+  const PERSON = "123e4567-e89b-12d3-a456-426614174000"
+  const KEY = "example-synthetic-workspace-key-0123456789"
+  const FORM_ANSWER = {
+    id: FORM,
+    title: "Interview Scorecard",
+    formDefinition: {
+      sections: [
+        {
+          title: "Assessment",
+          fields: [
+            {
+              isRequired: true,
+              field: {
+                id: "550e8400-e29b-41d4-a716-446655440003",
+                type: "Score",
+                path: "technical_score",
+                title: "Technical Score",
+                isNullable: false,
+              },
+            },
+            {
+              isRequired: false,
+              field: {
+                id: "550e8400-e29b-41d4-a716-446655440002",
+                type: "RichText",
+                path: "feedback",
+                title: "Feedback",
+                isNullable: false,
+              },
+            },
+          ],
+        },
+      ],
+    },
+  }
+
+  test("asks through the host permission gate with no grant, then refuses a declined ask with no provider write", async () => {
+    const project = await mkdtemp(join(tmpdir(), "ashby-scorecard-rpc-project-"))
+    const calls: string[] = []
+    const fixture = syntheticProviderFixture({
+      plugin: "ashby",
+      fetch(request) {
+        const url = request.url
+        if (!url.startsWith("https://api.ashbyhq.com/")) throw new Error(`the scorecard RPC test forbids the fetch ${url}`)
+        const method = url.slice("https://api.ashbyhq.com/".length)
+        calls.push(method)
+        if (method === "feedbackFormDefinition.info") return { status: 200, body: { success: true, results: FORM_ANSWER } }
+        if (method === "user.search") return { status: 200, body: { success: true, results: [{ id: PERSON }] } }
+        if (method === "applicationFeedback.submit") {
+          return { status: 200, body: { success: true, results: { submittedFormInstance: { id: "0209ec12-0611-4c74-8b86-2cce35acfc46" } } } }
+        }
+        throw new Error(`the scorecard RPC test forbids the API method ${method}`)
+      },
+    })
+    try {
+      const run = await createHost({
+        directory: root,
+        version: "2.6.7",
+        pluginId: "ashby",
+        options: { access: "all", accounts: { work: { apiKey: KEY, userEmail: "ana@example.test" } } },
+        fixture,
+      })
+      try {
+        expect(run.failure).toBeUndefined()
+        const rules = [{ action: "*", resource: "*", effect: "allow" as const }]
+        const planned = await run.call(
+          "plan_scorecard",
+          { account: "work", applicationId: APPLICATION, formDefinitionId: FORM, score: 4, text: "Synthetic scorecard." },
+          { rules },
+        )
+        expect(planned.ok).toBe(true)
+        const planId = planned.ok ? (planned.output as { readonly planId?: unknown }).planId : undefined
+        expect(typeof planId).toBe("string")
+        expect(calls).toEqual(["feedbackFormDefinition.info", "user.search"])
+
+        const answer = await run.call("submit_scorecard", { planId }, { rules, askProbe: "refusal" })
+        expect(answer.ok).toBe(false)
+        if (!answer.ok) {
+          expect(answer.code).toBe("PERMISSION_DENIED")
+          expect(answer.message).toContain("Do not ask again")
+        }
+        expect(calls).toEqual(["feedbackFormDefinition.info", "user.search"])
+        expect(run.asks.some((ask) => ask.action === "ashby.submit_scorecard")).toBe(true)
+        expect(run.promptedAsks.some((ask) => ask.action === "ashby.submit_scorecard" && ask.decision === "deny")).toBe(true)
+      } finally {
+        await run.close()
+      }
+    } finally {
+      await rm(project, { recursive: true, force: true })
+    }
+  }, 60_000)
 })

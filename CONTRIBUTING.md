@@ -22,7 +22,7 @@ for `@opencode/*`. The bundle is committed, so a fresh clone and an OpenCode ins
 1. `biome check .` (lint and format);
 2. `tsc --noEmit`;
 3. `npm run bundle` and `git diff --exit-code dist/` (the committed bundle must be current);
-4. `vitest run` (unit, conformance and the real 2.5.1 host);
+4. `vitest run` (unit, conformance and the embedded 2.6.7 host);
 5. `plugin-kit check` (T0, the declaration, the recordings, T1 and the unsupported host);
 6. `npm pack` and an import of the packed entry.
 
@@ -42,14 +42,14 @@ A full check loads the real host; run one at a time on a shared machine.
 
 ## The contract pin
 
-`package.json` pins the contract to a release tag, `git+https://github.com/we-the-rebel-alliance/plugin-contract.git`,
-at `v0.0.0-beta`. `package-lock.json` resolves that tag to commit `06404083bb6a9f201e05c95410afefcbee0ca570` over
-`git+https://`, so a runner needs no SSH key. Never copy a contract module into this repository.
+`package.json` pins `@we-the-rebel-alliance/plugin-contract` v0.0.0-beta.1, at commit `db6f0b6c3d407022e0ec8527df9063589a33fc10`, over
+`git+https://`, so a runner needs no SSH key. Do not commit a local path. Never
+copy a contract module into this repository.
 
 ## The manifest first
 
-Change `capabilities` in `package.json` before the code: a method, source or action, with its class, operations,
-accounts and cost. Then the handler in `src/handlers/`, the provider call in `src/provider/`, and the tests. The
+Change `capabilities` in `package.json` before the code: wire version 2, a method, source or action, with its class,
+operations, accounts, cost, category, privacy, signals and effects. Keep the presentation sidecar neutral and version 1. Then the handler in `src/handlers/`, the provider call in `src/provider/`, and the tests. The
 register refuses a handler the manifest does not declare, and a declared method without one.
 
 ## Docs and skills
@@ -84,10 +84,11 @@ Conventional commits (`feat:`, `fix:`, `docs:`, `test:`, `chore:`). One pull req
 
 ## Release
 
-The maintainer cuts a release on `master`:
+`v0.0.0-beta` is a beta release for OpenCode 2.6.7. An annotated tag `v<version>` on a green commit of `master` starts
+`release.yml`:
 
 ```sh
-npx plugin-kit release 0.0.7
+npx plugin-kit release 0.0.0-beta
 ```
 
 The command requires `package.json` and `CHANGELOG.md` to be ready, runs the checks, and creates the annotated tag. CI's

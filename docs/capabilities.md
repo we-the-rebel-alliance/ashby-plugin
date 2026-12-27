@@ -1,14 +1,18 @@
 # Capabilities
 
 The plugin declares 41 methods: nineteen of its own and 22 pass-through Ashby MCP tools. Its own are `status` and
-`accounts_list`, which read the host; `events_list` and `probe`, which read the alias's Ashby MCP server; `feedback_form`,
-which reads one feedback form through Ashby's public API; two snapshots, `tasks_list` and `pipeline_read`; and six
-preview-then-commit pairs, `plan_scorecard`/`submit_scorecard`, `plan_note`/`commit_note`,
-`plan_stage_change`/`commit_stage_change`, `plan_candidate_create`/`commit_candidate_create`,
-`plan_candidate_consider`/`commit_candidate_consider` and `plan_revoke`/`revoke`.
+`accounts_list`, which read the host; `events_list`, which reads the alias's Ashby MCP server, and `probe`, which reads
+the host's sign-in record; `feedback_form`, which reads one feedback form through Ashby's public API; two snapshots,
+`tasks_list` and `pipeline_read`; and six preview-then-commit pairs, `plan_scorecard`/`submit_scorecard`,
+`plan_note`/`commit_note`, `plan_stage_change`/`commit_stage_change`,
+`plan_candidate_create`/`commit_candidate_create`, `plan_candidate_consider`/`commit_candidate_consider` and
+`plan_revoke`/`revoke`.
 
-Three sources (`ashby.interviews`, an events feed; `ashby.tasks`, a list snapshot; `ashby.pipeline`, a table snapshot),
-one bus event (`changed`, emitted after each commit that writes to Ashby), and six actions, one for each pair. The 22
+Three sources (`ashby.interviews`, a personal `meeting` events feed; `ashby.tasks`, a personal `work` list snapshot;
+`ashby.pipeline`, a personal `work` table snapshot), one bus event (`changed`, emitted after each own commit that writes
+to Ashby, not the local revoke), and six actions, one for each pair. All three sources are `private: true`: interviews carry candidate names,
+tasks can name candidates and applications, and pipeline snapshots are account-scoped, so any mixed or unknown content
+stays personal. No source declares an `identityService` because Ashby provides no verified issuer evidence. The 22
 pass-through rows stay exactly as they were: the vendor's server owns each tool, run under the person's permission, and
 the register refuses a handler for an `mcp:` method.
 
@@ -23,7 +27,7 @@ the register refuses a handler for an `mcp:` method.
 | `probe` | read | optional | none |
 | `feedback_form` | read | optional | `feedbackFormDefinition.info` |
 | `plan_scorecard` | read | optional | `feedbackFormDefinition.info`, `user.search` |
-| `submit_scorecard` | write | none | `applicationFeedback.submit` |
+| `submit_scorecard` | write | none | `user.search`, `applicationFeedback.submit` |
 | `tasks_list` | read | optional | `get_pending_tasks` |
 | `pipeline_read` | read | optional | `get_job_pipeline`, `filter_records` |
 | `plan_note` | read | optional | `add_note_to_candidate` |
@@ -61,18 +65,18 @@ the register refuses a handler for an `mcp:` method.
 
 ### Sources
 
-| Source | Kind | Reads or output | Method | Cost |
-|---|---|---|---|---|
-| `ashby.interviews` | events | `meeting` | `events_list` | free |
-| `ashby.tasks` | snapshot | `list` | `tasks_list` | free |
-| `ashby.pipeline` | snapshot | `table` | `pipeline_read` | free |
+| Source | Kind | Reads or output | Method | Category | Private | Operations | Cost |
+|---|---|---|---|---|---|---|---|
+| `ashby.interviews` | events | `meeting` | `events_list` | meeting | true | `list_interviews` | free |
+| `ashby.tasks` | snapshot | `list` | `tasks_list` | work | true | `get_pending_tasks` | free |
+| `ashby.pipeline` | snapshot | `table` | `pipeline_read` | work | true | `get_job_pipeline`, `filter_records` | free |
 
 ### Actions
 
-| Action | Effect | Preview | Commit |
+| Action | Effects | Preview | Commit |
 |---|---|---|---|
 | `ashby.scorecard` | notify | `plan_scorecard` | `submit_scorecard` |
-| `ashby.note` | local | `plan_note` | `commit_note` |
+| `ashby.note` | notify | `plan_note` | `commit_note` |
 | `ashby.stage-change` | notify | `plan_stage_change` | `commit_stage_change` |
 | `ashby.candidate-create` | local | `plan_candidate_create` | `commit_candidate_create` |
 | `ashby.candidate-consider` | notify | `plan_candidate_consider` | `commit_candidate_consider` |
@@ -82,6 +86,43 @@ the register refuses a handler for an `mcp:` method.
 
 `rpc.ashby.changed`
 <!-- /generated:capabilities -->
+
+## Scope, consent and signals
+
+- **Consent and read scope.** All three sources are personal. `ashby.interviews` and `ashby.tasks` declare no `scope`
+  and offer only explicit whole-source consent within their declared operations and limits. `ashby.pipeline` publishes
+  one scope key, `job_ids`: `kind: "set"`, `independent: true`, `dynamic: false`, cardinality 1..10 and an accurate
+  `describe`. Its values are exact Ashby job ids; a restricted read may narrow the granted set to fewer ids and never
+  widen it. No `suggest` method is invented and there is no static default: omitting a request selection inherits the
+  grant selection. The active-job list is not published as a dynamic scope key because its membership changes and has
+  no finite static grant; it stays optional whole-source discovery only.
+- **The pipeline param and host authority.** `ashby.pipeline` declares `jobIds` as one to ten exact Ashby job ids
+  (`minItems` 1, `maxItems` 10, item length 1..128 and the Ashby id pattern) with
+  `binding: { kind: "authority", capability: "ashby.pipeline.jobIds" }`. An empty, blank, malformed or over-ten list is
+  `INPUT_INVALID` before any provider call. Under an explicit whole-source grant, omitting `jobIds` is the legitimate
+  active-job discovery: it calls `filter_records` and refuses more than ten active jobs. With a restricted `job_ids`
+  selection, omitting `jobIds` inherits the granted ids and never calls `filter_records`; an explicit `jobIds` must
+  stay within the granted set or the handler refuses with `PERMISSION_DENIED` before any provider call. Naming `jobIds`
+  on a host-authorised read also requires the host-verified capability. The plugin neither issues that capability nor
+  installs a host grant route: the trusted host must verify the exact resolved `jobIds` value, the selected account,
+  the resolved scope selection, the authenticated principal and tenant, and the destination against current
+  authority, and must refuse the read when that proof is unavailable. Ordinary tool calls remain under OpenCode's
+  method permission and access rules, as elsewhere in this plugin.
+- **Personal and mixed content.** Every source is `private: true` and every answer is `trust: "untrusted"`. Events are
+  metadata only and mask contact details; snapshots keep only their registry output shapes and refuse an answer over
+  `maxBytes` with `TOO_LARGE` rather than shortening it.
+- **Signals.** `ashby.interviews` and `ashby.pipeline` declare `signals: ["bus"]`, backed by real `changed` emitters:
+  `commit_note` and `submit_scorecard` emit for `ashby.interviews`; `commit_stage_change`, `commit_candidate_create`
+  and `commit_candidate_consider` emit for `ashby.pipeline`, scoped to the capability and account. Previews, reads and
+  declined commits emit nothing. `ashby.tasks` declares no signal (pull only). No source advertises `mcp-events` or
+  `webhook`, because Ashby has no such feed and the plugin receives no push.
+- **Pass-through tools.** The 22 vendor MCP tools are executed by OpenCode's own MCP transport, not by a plugin handler,
+  so the plugin cannot observe or emit a nudge for them; no signal claims otherwise. Their mutations declare an
+  explicit `effect: "ask"`, so they ask for confirmation under both `all` and `ask-changes` and are denied under
+  `read-only`, per alias; a consumer reconciles by polling.
+- **Revocation.** `plan_revoke`/`revoke` marks one alias's connection as needing a sign-in again and clears only that
+  alias's cached person; it never touches another alias or an Ashby record. A changed credential also invalidates old
+  cursor bindings (`ACCOUNT_MISMATCH`).
 
 ## The interviews source
 
@@ -106,7 +147,9 @@ not for answering questions: `events_list` returns a page with a cursor, and eve
   the empty id.
 - **Read whole or not at all.** An answer with one entry the plugin cannot read is `UNAVAILABLE`, and the page lists
   nothing: a shorter or empty week is never invented.
-- **Free.** The source declares `cost: { class: "free" }` and is private: everything it reads is personal.
+- **Free and personal.** The source declares `category: "meeting"`, `cost: { class: "free" }` and `private: true`:
+  everything it reads is personal. It declares a `bus` signal only for the plugin's own writes; provider-side changes
+  are pull only.
 
 ## The scorecard
 
@@ -116,13 +159,15 @@ workspace API key, because Ashby's MCP server has no tool for a feedback form or
 - **`feedback_form`** reads `feedbackFormDefinition.info` and answers the form's title and every field's path, type,
   title, whether it is required, and a select field's options. It also names the two fields a scorecard writes: the first
   `Score` for the rating, and the first `RichText` for the text.
-- **`plan_scorecard`** is a `read` that writes nothing. It reads the form, resolves the Ashby user OpenCode's sign-in
-  belongs to with `user.search`, and answers the application, the form, the interview event when one is named, the
-  rating, the text and the person it will be credited to. It answers the `planId` that `submit_scorecard` commits.
-- **`submit_scorecard`** is a `write` that commits the plan. It takes only the `planId`, resolves the person again, and
-  calls `applicationFeedback.submit` with the person's id in `userId` and `X-On-Behalf-Of`, so Ashby credits that person
-  and never the workspace. A plan made by one person cannot be committed as another: the commit refuses with
-  `PLAN_INVALID` when the person it resolves is not the one the plan named. It emits `changed` for `ashby.interviews`.
+- **`plan_scorecard`** is a `read` that writes nothing. It reads the form, resolves the person named by the
+  host-asserted principal, `userEmail` or OpenCode's sign-in with `user.search`, and answers the application, the form,
+  the interview event when one is named, the rating, the text and the person it will be credited to. It answers the
+  `planId` that `submit_scorecard` commits.
+- **`submit_scorecard`** is a `write` that commits the plan. It takes only the `planId`, resolves the person again
+  through the declared `user.search` operation when no cached person matches, and calls `applicationFeedback.submit`
+  with the person's id in `userId` and `X-On-Behalf-Of`, so Ashby credits that person and never the workspace. A plan
+  made by one person cannot be committed as another: the commit refuses with `PLAN_INVALID` when the person it resolves
+  is not the one the plan named. It emits `changed` for `ashby.interviews`.
 
 With `interviewEventId` and the person's id, Ashby updates that interviewer's scorecard if one exists and creates one
 otherwise. Every answer is untrusted data: a form's title is shown, never followed.
@@ -134,38 +179,63 @@ asOf, trust }`. An answer over the source's `maxBytes` is `TOO_LARGE`, never a q
 
 - **`ashby.tasks`** reads `get_pending_tasks` and answers the contract's `list` output. Each item carries Ashby's task
   id, its text, whether it is done, its due date when Ashby gives one, and a short note. It holds at most fifty items and
-  is never editable. The reader accepts the grouped-by-category form Ashby records, and a flat list: a task stays the
-  same item either way, and a task Ashby gives no id for gets a stable derived one. An id is at most 128 characters.
+  is never editable. An answer with more than fifty tasks is `TOO_LARGE`. An answer or task group that Ashby marks
+  truncated, has more, carries a continuation or a malformed flag or count, or whose `total`, `totalCount`,
+  `matchedCount` or `returnedCount` is above its returned tasks or matches none of them, is `UNAVAILABLE`; the snapshot
+  has no cursor and never shortens the list. Each grouped category's own flags, cursors and counts are checked against
+  its own tasks. The reader accepts the grouped-by-category form Ashby records, and a flat list: a task stays the same
+  item either way, and a task Ashby gives no id for gets a stable derived one. An id is at most 128 characters.
 - **`ashby.pipeline`** reads `get_job_pipeline` and answers the contract's `table` output, one row per stage of one job:
   the job, the stage and the candidate count. Its columns are `job`, `stage` and `candidates`. Ashby requires the jobs,
-  so the source takes a `jobIds` param of one to ten, and when it is omitted it finds up to ten active jobs itself with
-  `filter_records` first. It reads the grouped-by-interview-plan form Ashby records, and a flat row list.
+  so the source takes a `jobIds` param of one to ten exact ids and publishes the `job_ids` scope described above. An
+  explicit `jobIds` list skips discovery; on a host-authorised read it also needs the host-verified `jobIds`
+  capability, and when the read carries a restricted `scope.job_ids` every requested id must
+  be in that granted set or the read is `PERMISSION_DENIED`. When `jobIds` is omitted under explicit whole-source
+  consent, the source finds active jobs with `filter_records` first; under a restricted scope it inherits the granted
+  job set and never widens to the active-job list or all jobs. More than ten active jobs is `TOO_LARGE` rather than a
+  silent ten-job subset; pass `jobIds` in batches of up to ten to page through them. More than five hundred rows is
+  `TOO_LARGE`. An answer with a truncation flag, a continuation, or a malformed flag or count is `UNAVAILABLE`. In
+  flat rows `total`, `totalCount`, `matchedCount` and `returnedCount` are compared with returned rows and distinct jobs
+  (rows sharing a job count one job); in grouped rows they are compared with returned rows, distinct jobs and groups,
+  and each group's own flags, cursors and counts are checked against that group's own returned rows, distinct jobs and
+  stage definitions. A count above every relevant amount refuses rather than truncating, an impossible count such as
+  zero alongside returned rows is malformed, and complete yields stand. A flat row's own `total` remains its candidate
+  count. It reads the grouped-by-interview-plan form Ashby records, and a flat row list.
 - **Read whole or nothing.** An answer with nothing the reader recognises is `UNAVAILABLE`, never an empty list: missing
-  data is unknown, never zero. A due date is an ISO date-time with a zone, whose offset carries a colon, or a real
-  calendar date: `2026-02-30` is refused, not carried into March.
+  data is unknown, never zero. A malformed job entry in `filter_records` is unreadable, never skipped. A due date is an
+  ISO date-time with a zone, whose offset carries a colon, or a real calendar date: `2026-02-30` is refused, not carried
+  into March.
 
 ## The typed writes
 
-Each of the six actions is a preview and its commit. The preview validates the input, writes nothing and calls neither
-Ashby nor its MCP server; it answers the values the commit would send, the account, who it reaches and what changes, and
-the `planId` the commit takes. Every `changes` line is at most 500 characters, and one cut short ends in `...`. An
-optional value given as whitespace alone is refused rather than dropped, and an email is measured after trimming, so a
-commit never sends a value its own output schema would refuse.
+Each of the six actions is a preview and its commit. The preview validates the input and writes nothing; only
+`plan_scorecard` reads Ashby, through the public API for the form and person, and every other preview calls neither
+Ashby nor its MCP server. A preview answers the values the commit would send, the account, who it reaches and what
+changes, and the `planId` the commit takes. Every `changes` line is at most 500 characters, and one cut short ends in
+`...`. An optional value given as whitespace alone is refused rather than dropped, and an email is measured after
+trimming, so a commit never sends a value its own output schema would refuse.
 
-| Action | What the commit calls | Effect |
-| --- | --- | --- |
-| `ashby.scorecard` | `applicationFeedback.submit` through Ashby's public API | notify |
-| `ashby.note` | `add_note_to_candidate` | local |
-| `ashby.stage-change` | `change_application_stage` | notify |
-| `ashby.candidate-create` | `create_candidate` | local |
-| `ashby.candidate-consider` | `consider_candidate_for_job` | notify |
-| `ashby.revoke` | the host's connection status, for one alias | local |
+| Action | What the commit calls | Effects | Reversible |
+| --- | --- | --- | --- |
+| `ashby.scorecard` | `applicationFeedback.submit` through Ashby's public API | notify | no |
+| `ashby.note` | `add_note_to_candidate` | notify | no |
+| `ashby.stage-change` | `change_application_stage` | notify | no |
+| `ashby.candidate-create` | `create_candidate` | local | no |
+| `ashby.candidate-consider` | `consider_candidate_for_job` | notify | no |
+| `ashby.revoke` | the host's connection status, for one alias | local | no |
 
 A commit reads the stored plan, refuses a plan whose account or values are not the ones this plugin produced, runs its
-one tool, and emits `changed` for the source its action applies to. Every commit takes only `planId`, so the commit's
-account is the plan's own, resolved by the register: a plan made for one alias cannot be committed under another.
-`ashby.revoke` is the one local action: it clears the alias's cached person and marks that alias's connection as needing
-a sign-in again, and it reaches no Ashby record.
+one declared provider operation, and emits `changed` for the source its action applies to, except the local `revoke`
+which emits nothing. Every commit takes only `planId`, so the commit's account is the plan's own, resolved by the
+register: a plan made for one alias cannot be committed under another.
+`ashby.note` is `notify`, not `local`: the note reaches everyone with access and may notify followers. `ashby.revoke` is
+the one local action: it clears the alias's cached person and marks that alias's connection as needing a sign-in again,
+and it reaches no Ashby record. No action sets `reversible: true`, because none has a distinct tested undo action.
+Every own commit declares an explicit `effect: "ask"`, so every one asks for confirmation under both `all` and
+`ask-changes`; a declined ask leaves the provider untouched. A repeated commit of a completed `planId` replays the
+stored result without dispatching again. A commit that fails after dispatch (for example an accepted scorecard with no
+form instance) is left as an uncertain `UNAVAILABLE`, consumes its plan, and a retry is `PLAN_USED`; there is no
+automatic second dispatch.
 
 ## Pass-through tools
 
@@ -184,5 +254,6 @@ agent calls.
 `consider_candidate_for_job` and `change_application_stage` are `send` because either can email the candidate through
 the stage's own automations; `submit_mcp_feedback` reaches Ashby's team. `add_note_to_candidate` is `write`: it can
 notify followers, but it does not email the candidate. `update_ai_interviewer_outline` edits a draft only, so it is
-`write` even though Ashby marks the call destructive. No row needs an `effect` override: under `ask-changes` a non-read
-asks, and under `read-only` it is denied.
+`write` even though Ashby marks the call destructive. Every non-read pass-through row declares `effect: "ask"`, so it
+asks under both `all` and `ask-changes` and is denied under `read-only`; the fourteen read rows stay allowed under every
+level.

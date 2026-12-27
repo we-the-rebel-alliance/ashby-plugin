@@ -26,7 +26,7 @@ describe("readSkills", () => {
     const ashby = skills[0]
     expect(ashby?.name).toBe("ashby")
     expect(ashby?.description).toBe(
-      "The user's Ashby candidates, pipeline, interviews, feedback and tasks: find a record, count a pipeline, prepare for an interview, read AI screening, read an interview's feedback form. Not for changes: load ashby-write.",
+      "Use for Ashby recruiting reads: candidates, interviews, pipeline counts, tasks, feedback forms and AI screening. Not for changes or scorecard submission: load ashby-write.",
     )
     expect(ashby?.content.startsWith("# Ashby\n")).toBe(true)
     expect(ashby?.content.includes("---")).toBe(false)
@@ -35,11 +35,49 @@ describe("readSkills", () => {
     const write = skills[1]
     expect(write?.name).toBe("ashby-write")
     expect(write?.description).toBe(
-      "Before any Ashby change: create a candidate, add a note, add to a job, move or archive an application, submit an interview scorecard, edit an AI screening draft, or report a problem to Ashby. Not for reads.",
+      "Before any Ashby change: create a candidate, add a note, add to a job, move or archive an application, submit an interview scorecard, edit an AI screening draft, or report a problem to Ashby. Confirm the reviewed change; not for reads.",
     )
     expect(write?.content.startsWith("# Changes in Ashby\n")).toBe(true)
     expect(write?.content.includes("---")).toBe(false)
     expect(write?.path).toBe(join(root, "skills", "ashby-write", "SKILL.md"))
+  })
+
+  test("refresh the skill copy for the beta host, confirmation, scope and uncertain outcomes", () => {
+    const skills = readSkills()
+    const ashby = skills.find((skill) => skill.id === "ashby")?.content ?? ""
+    const write = skills.find((skill) => skill.id === "ashby-write")?.content ?? ""
+    expect(ashby).toContain("HOST_UNTESTED")
+    expect(ashby).toContain("SCOPE_MISSING")
+    expect(ashby).toContain("ashby.pipeline")
+    expect(write).toContain("tools.ashby.plan_scorecard")
+    expect(write).toContain("tools.ashby.submit_scorecard")
+    expect(write).toContain("PLAN_USED")
+    expect(write).toContain("PLAN_INVALID")
+    expect(write).toContain("outcome is uncertain")
+    expect(write).not.toMatch(/ashby_plan_scorecard|ashby_submit_scorecard/)
+    const flatWrite = write.replace(/\s+/g, " ")
+    const flatAshby = ashby.replace(/\s+/g, " ")
+    expect(flatWrite).toContain("The four matching raw pass-through tools ask every time; the typed pair shows more before the person decides, so use it:")
+    expect(flatWrite).not.toContain("refused pass-through equivalents")
+    expect(flatWrite).toContain("archiving cancels upcoming scheduled interviews by default")
+    expect(flatWrite).not.toContain("(the scheduled ones stay)")
+    expect(flatWrite).not.toContain("both are safe")
+    expect(flatWrite).not.toContain("for five of these")
+    for (const pair of [
+      "`tools.ashby.plan_note`/`commit_note` beside `ashby_add_note_to_candidate`",
+      "`plan_stage_change`/`commit_stage_change` beside `ashby_change_application_stage`",
+      "`plan_candidate_create`/`commit_candidate_create` beside `ashby_create_candidate`",
+      "`plan_candidate_consider`/`commit_candidate_consider` beside `ashby_consider_candidate_for_job`",
+    ]) {
+      expect(flatWrite).toContain(pair)
+    }
+    expect(flatWrite).toContain("The scorecard has no pass-through tool")
+    expect(flatWrite).toContain("passing another `account` to the commit")
+    expect(flatWrite).toContain("explicit ask")
+    expect(flatWrite).toContain('even under `access: "all"`')
+    expect(flatAshby).toContain("pass `jobIds` in batches of up to ten")
+    expect(flatAshby).toContain("explicit ask")
+    expect(flatAshby).toContain("more than fifty tasks is")
   })
 
   test("YAML block scalars are folded, literal or stripped as YAML specifies", () => {
@@ -144,7 +182,7 @@ describe("registerSkills", () => {
     expect(added.map((skill) => skill.id)).toEqual(["ashby", "ashby-write"])
     expect(added[0]?.name).toBe("ashby")
     expect(added[0]?.description).toBe(
-      "The user's Ashby candidates, pipeline, interviews, feedback and tasks: find a record, count a pipeline, prepare for an interview, read AI screening, read an interview's feedback form. Not for changes: load ashby-write.",
+      "Use for Ashby recruiting reads: candidates, interviews, pipeline counts, tasks, feedback forms and AI screening. Not for changes or scorecard submission: load ashby-write.",
     )
     expect(added[0]?.path).toBe(join(root, "skills", "ashby", "SKILL.md"))
     expect(added[0]?.content.startsWith("# Ashby\n")).toBe(true)

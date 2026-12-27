@@ -64,11 +64,15 @@
                     "name": "<redacted:personal>"
                   }
                 ],
-                "title": "Screen with [email] — Call [phone]",
+                "title": "Screen with [email] - Call [phone]",
                 "text": "",
                 "url": null,
                 "labels": [],
-                "hash": "sha256:95895f52679506e2d907c481cbf4c6d2d2ea480ffe70616117cf911845dd20f7"
+                "ids": {
+                  "interviewEventId": "iv-1005",
+                  "candidateId": "cand-1005"
+                },
+                "hash": "sha256:d2f9e4ff95c6ffc94dd21878da37df3565fd8161975036e368b8147e159e993a"
               },
               {
                 "source": "ashby",
@@ -89,11 +93,15 @@
                     "name": "<redacted:personal>"
                   }
                 ],
-                "title": "Hiring manager screen — Platform Engineer",
+                "title": "Hiring manager screen - Platform Engineer",
                 "text": "",
                 "url": "https://app.ashbyhq.com/interviews/iv-1001",
                 "labels": [],
-                "hash": "sha256:0f1b1dd88e16bc6953183039746b91e592b1f708691d6068abac3825296e4ae3"
+                "ids": {
+                  "interviewEventId": "iv-1001",
+                  "candidateId": "cand-1001"
+                },
+                "hash": "sha256:5eaf40915c365f46abaaf6f80f43dff986d93a4cd7186bf47b740c28fe829bab"
               },
               {
                 "source": "ashby",
@@ -119,11 +127,15 @@
                     "name": "<redacted:personal>"
                   }
                 ],
-                "title": "Systems design — Platform Engineer",
+                "title": "Systems design - Platform Engineer",
                 "text": "",
                 "url": null,
                 "labels": [],
-                "hash": "sha256:0029af3f6126597bea6e0a8e98d471b2707235cd3762a1bd791628ac04b4ff50"
+                "ids": {
+                  "interviewEventId": "iv-1002",
+                  "candidateId": "cand-1002"
+                },
+                "hash": "sha256:68b8d0250998b56ea5bfb9fa2b5fbc54d43f8c6e048fc4e7fc706969fdaf38c4"
               }
             ],
             "cursor": "eyJ2IjoyLCJzIjoiYXNoYnkiLCJiIjoiY2FiMDgxNzEzMWVhYTQzNCIsIm8iOiJjNmJhOTEwODFjYTMxMTU3IiwidCI6MTc5NTA3ODgwMDAwMCwiaSI6Iml2LTEwMDIiLCJmIjoxNzk0ODczNjAwMDAwLCJkIjoiMzU1YTQ3M2QybjBiN2Q2MzdiNTFrb2YxYTFhNTY2MGswIn0",
@@ -169,11 +181,15 @@
                     "name": "<redacted:personal>"
                   }
                 ],
-                "title": "Screen with [email] — Call [phone]",
+                "title": "Screen with [email] - Call [phone]",
                 "text": "",
                 "url": null,
                 "labels": [],
-                "hash": "sha256:95895f52679506e2d907c481cbf4c6d2d2ea480ffe70616117cf911845dd20f7"
+                "ids": {
+                  "interviewEventId": "iv-1005",
+                  "candidateId": "cand-1005"
+                },
+                "hash": "sha256:d2f9e4ff95c6ffc94dd21878da37df3565fd8161975036e368b8147e159e993a"
               }
             ],
             "cursor": "eyJ2IjoyLCJzIjoiYXNoYnkiLCJiIjoiY2FiMDgxNzEzMWVhYTQzNCIsIm8iOiJjNmJhOTEwODFjYTMxMTU3IiwidCI6MTc5NDkxNjgwMDAwMCwiaSI6Iml2LTEwMDUiLCJmIjoxNzk0ODczNjAwMDAwLCJkIjoiZjFhMWE1NjYwazAifQ",
@@ -219,11 +235,15 @@
                     "name": "<redacted:personal>"
                   }
                 ],
-                "title": "Hiring manager screen — Platform Engineer",
+                "title": "Hiring manager screen - Platform Engineer",
                 "text": "",
                 "url": "https://app.ashbyhq.com/interviews/iv-1001",
                 "labels": [],
-                "hash": "sha256:0f1b1dd88e16bc6953183039746b91e592b1f708691d6068abac3825296e4ae3"
+                "ids": {
+                  "interviewEventId": "iv-1001",
+                  "candidateId": "cand-1001"
+                },
+                "hash": "sha256:5eaf40915c365f46abaaf6f80f43dff986d93a4cd7186bf47b740c28fe829bab"
               }
             ],
             "cursor": "eyJ2IjoyLCJzIjoiYXNoYnkiLCJiIjoiY2FiMDgxNzEzMWVhYTQzNCIsIm8iOiJjNmJhOTEwODFjYTMxMTU3IiwidCI6MTc5NDk5NjAwMDAwMCwiaSI6Iml2LTEwMDEiLCJmIjoxNzk0ODczNjAwMDAwLCJkIjoiYjdkNjM3YjUxa29mMWExYTU2NjBrMCJ9",
@@ -274,11 +294,15 @@
                     "name": "<redacted:personal>"
                   }
                 ],
-                "title": "Systems design — Platform Engineer",
+                "title": "Systems design - Platform Engineer",
                 "text": "",
                 "url": null,
                 "labels": [],
-                "hash": "sha256:0029af3f6126597bea6e0a8e98d471b2707235cd3762a1bd791628ac04b4ff50"
+                "ids": {
+                  "interviewEventId": "iv-1002",
+                  "candidateId": "cand-1002"
+                },
+                "hash": "sha256:68b8d0250998b56ea5bfb9fa2b5fbc54d43f8c6e048fc4e7fc706969fdaf38c4"
               }
             ],
             "cursor": "eyJ2IjoyLCJzIjoiYXNoYnkiLCJiIjoiY2FiMDgxNzEzMWVhYTQzNCIsIm8iOiJjNmJhOTEwODFjYTMxMTU3IiwidCI6MTc5NTA3ODgwMDAwMCwiaSI6Iml2LTEwMDIiLCJmIjoxNzk0ODczNjAwMDAwLCJkIjoiMzU1YTQ3M2QybjBiN2Q2MzdiNTFrb2YxYTFhNTY2MGswIn0",
@@ -346,11 +370,15 @@
                     "name": "<redacted:personal>"
                   }
                 ],
-                "title": "Values interview — Data Analyst",
+                "title": "Values interview - Data Analyst",
                 "text": "",
                 "url": null,
                 "labels": [],
-                "hash": "sha256:50601d7fcd9c00582f5cd8193c5bae05df7d3bbe3be5dfb259dd8142a1ed1298"
+                "ids": {
+                  "interviewEventId": "iv-2001",
+                  "candidateId": "cand-2001"
+                },
+                "hash": "sha256:f7f0920a5405e6ae003cc9c5e6d7130e32ebfeee3240b90780ea4a3383520840"
               }
             ],
             "cursor": "eyJ2IjoyLCJzIjoiYXNoYnkiLCJiIjoiYzIwY2NiMzY5MTlhNTAzMCIsIm8iOiI4M2MxOGUxMThmNzU3ZGY4IiwidCI6MTc5NTAxNDAwMDAwMCwiaSI6Iml2LTIwMDEiLCJmIjoxNzk0ODczNjAwMDAwLCJkIjoiZmJmMzBkNTUxdDAifQ",
@@ -549,6 +577,65 @@
           "trust": "untrusted"
         }
       },
+      "scoped": {
+        "input": {
+          "source": "pipeline",
+          "account": "work",
+          "scope": {
+            "job_ids": [
+              "job-platform"
+            ]
+          }
+        },
+        "answer": {
+          "account": "work",
+          "data": {
+            "columns": [
+              {
+                "key": "job",
+                "label": "Job"
+              },
+              {
+                "key": "stage",
+                "label": "Stage"
+              },
+              {
+                "key": "candidates",
+                "label": "Candidates"
+              }
+            ],
+            "rows": [
+              {
+                "job": "Platform Engineer",
+                "stage": "Application Review",
+                "candidates": 12
+              },
+              {
+                "job": "Platform Engineer",
+                "stage": "Hiring Manager Screen",
+                "candidates": 5
+              },
+              {
+                "job": "Platform Engineer",
+                "stage": "Onsite",
+                "candidates": 2
+              },
+              {
+                "job": "Data Analyst",
+                "stage": "Application Review",
+                "candidates": 8
+              },
+              {
+                "job": "Data Analyst",
+                "stage": "Offer",
+                "candidates": 1
+              }
+            ]
+          },
+          "asOf": "2026-11-20T12:00:00.000Z",
+          "trust": "untrusted"
+        }
+      },
       "probe": {
         "input": {
           "source": "pipeline",
@@ -641,8 +728,8 @@
             "trust": "untrusted"
           },
           "changes": [
-            "Move application 550e8400-e29b-41d4-a716-446655440000 to stage stage-onsite-01.",
-            "The hiring team sees the new stage, and the stage's automatic activities run, which may email the candidate."
+            "May email the candidate. Move application 550e8400-e29b-41d4-a716-446655440000 to stage stage-onsite-01.",
+            "The hiring team sees the new stage, and the stage's automatic activities run."
           ],
           "cost": "Moving a stage is free; Ashby's own rate limits apply.",
           "trust": "untrusted"
@@ -699,8 +786,8 @@
             "trust": "untrusted"
           },
           "changes": [
-            "Add candidate 0f2a7c1e-8d4b-4a6f-9c3e-5b1d7e9f2a40 to the first stage of job 9c4b2e6d-1f3a-4b8c-9d2e-6a7f8b9c0d1e.",
-            "The job's hiring team sees the new application, and that stage's automatic activities may email the candidate."
+            "May email the candidate. Add candidate 0f2a7c1e-8d4b-4a6f-9c3e-5b1d7e9f2a40 to the first stage of job 9c4b2e6d-1f3a-4b8c-9d2e-6a7f8b9c0d1e.",
+            "The job's hiring team sees the new application, and that stage's automatic activities run."
           ],
           "cost": "Adding a candidate to a job is free; Ashby's own rate limits apply.",
           "trust": "untrusted"
@@ -791,13 +878,12 @@
     ],
     "status": {
       "name": "ashby",
-      "version": "0.0.10",
+      "version": "0.0.0-beta",
       "host": {
-        "version": "2.6.4",
-        "range": ">=2.5.1 <2.7.0",
-        "tested": [
-          "2.6.4"
-        ]
+        "version": "2.6.7",
+        "range": "2.6.7",
+        "tested": [],
+        "note": "OpenCode 2.6.7 is the supported target for ashby, and has not been recorded as tested yet."
       },
       "state": "ready",
       "accounts": [
@@ -814,7 +900,7 @@
       "nextStep": null
     }
   },
-  "namespace": "Your Ashby interviews, candidates, pipeline and feedback through Ashby's MCP server, and an interview scorecard submitted as you through Ashby's API; change a candidate, note or stage only when asked.",
+  "namespace": "Ashby recruiting records through Ashby's MCP server: your interviews as meeting events, candidates, pipelines, tasks, feedback forms and AI screening, plus an interview scorecard submitted as you through Ashby's API; change Ashby only when asked.",
   "grants": {
     "publicKey": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA6kpsY+KcUgq+9VB7Ey7F+ZVHdq6+vnuSQh7qaRRG0iw=\n-----END PUBLIC KEY-----",
     "cases": [

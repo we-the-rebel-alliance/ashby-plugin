@@ -1,0 +1,507 @@
+{
+  "$comment": "Synthetic connection-screen fixtures for the host-owned sign-in flow. Every identity, workspace, alias and scope is invented; the scope strings are placeholders for scopes a provider challenge might name and the plugin requests none of its own. The production sidecar stays neutral: alternate brands exist only in these fixtures.",
+  "presentation": "presentation.v1.json",
+  "providerIcon": "assets/icon-128.png",
+  "brands": {
+    "neutral": null,
+    "hiring-desk": {
+      "name": "Hiring Desk",
+      "accent": "#1f6f5c"
+    },
+    "talent-room": {
+      "name": "Talent Room",
+      "accent": "#5a3f8c"
+    }
+  },
+  "target": {
+    "host": "host.example.test",
+    "subject": "person:ana-example",
+    "workspace": "workspace-a",
+    "provider": "ashby",
+    "alias": "work",
+    "attempt": "attempt-1"
+  },
+  "cases": [
+    {
+      "name": "neutral review shows the requested scopes, including an unfamiliar one verbatim",
+      "brand": "neutral",
+      "input": {
+        "stage": "review",
+        "account": "work",
+        "scopes": [
+          "mcp:tools",
+          "ashby:reviewer",
+          "unknown:scope<&>"
+        ]
+      },
+      "expect": {
+        "stage": "review",
+        "provider": "Ashby",
+        "title": "Connect Ashby",
+        "body": "Choose the Ashby account you use for interviews. Submitting scorecards also requires a workspace API key and a named reviewer.",
+        "accountLabel": "Ashby account",
+        "account": "work",
+        "access": [
+          {
+            "scope": "mcp:tools",
+            "description": "mcp:tools"
+          },
+          {
+            "scope": "ashby:reviewer",
+            "description": "ashby:reviewer"
+          },
+          {
+            "scope": "unknown:scope<&>",
+            "description": "unknown:scope<&>"
+          }
+        ]
+      },
+      "page": {
+        "contains": [
+          "unknown:scope&lt;&amp;&gt;",
+          "mcp:tools",
+          "Ashby"
+        ],
+        "excludes": [
+          "Hiring Desk",
+          "Talent Room",
+          "<script",
+          "<form",
+          "https://"
+        ]
+      }
+    },
+    {
+      "name": "alternate brand Hiring Desk on review",
+      "brand": "hiring-desk",
+      "input": {
+        "stage": "review",
+        "account": "work",
+        "scopes": [
+          "mcp:tools"
+        ]
+      },
+      "expect": {
+        "stage": "review",
+        "provider": "Ashby",
+        "title": "Connect Ashby",
+        "body": "Choose the Ashby account you use for interviews. Submitting scorecards also requires a workspace API key and a named reviewer.",
+        "accountLabel": "Ashby account",
+        "account": "work",
+        "access": [
+          {
+            "scope": "mcp:tools",
+            "description": "mcp:tools"
+          }
+        ]
+      },
+      "page": {
+        "contains": [
+          "Hiring Desk",
+          "#1f6f5c",
+          "Ashby"
+        ],
+        "excludes": [
+          "Talent Room",
+          "<script",
+          "<form"
+        ]
+      }
+    },
+    {
+      "name": "alternate brand Talent Room while waiting shows no scopes",
+      "brand": "talent-room",
+      "input": {
+        "stage": "waiting",
+        "account": "work",
+        "scopes": [
+          "mcp:tools"
+        ]
+      },
+      "expect": {
+        "stage": "waiting",
+        "provider": "Ashby",
+        "title": "Waiting for approval",
+        "body": "Finish the steps in the window you opened.",
+        "accountLabel": "Ashby account",
+        "account": "work",
+        "access": []
+      },
+      "page": {
+        "contains": [
+          "Talent Room",
+          "#5a3f8c",
+          "Waiting for approval"
+        ],
+        "excludes": [
+          "Hiring Desk",
+          "<script",
+          "<form"
+        ]
+      }
+    },
+    {
+      "name": "callback received is still verification pending",
+      "brand": "neutral",
+      "input": {
+        "stage": "received"
+      },
+      "expect": {
+        "stage": "received",
+        "provider": "Ashby",
+        "title": "Approval received",
+        "body": "Return to the app to check the connection.",
+        "access": []
+      },
+      "page": {
+        "contains": [
+          "Approval received",
+          "Return to the app to check the connection."
+        ],
+        "excludes": [
+          "Hiring Desk",
+          "Talent Room",
+          "<script"
+        ]
+      }
+    },
+    {
+      "name": "a callback without a fresh matching observation stays verifying",
+      "brand": "neutral",
+      "input": {
+        "stage": "connected",
+        "target": {
+          "host": "host.example.test",
+          "subject": "person:ana-example",
+          "workspace": "workspace-a",
+          "provider": "ashby",
+          "alias": "work",
+          "attempt": "attempt-1"
+        }
+      },
+      "expect": {
+        "stage": "verifying",
+        "provider": "Ashby",
+        "title": "Checking the connection",
+        "body": "Checking the selected account and the access it granted.",
+        "access": []
+      },
+      "page": {
+        "contains": [
+          "Checking the connection"
+        ],
+        "excludes": [
+          "The selected account is ready.",
+          "<script"
+        ]
+      }
+    },
+    {
+      "name": "connected shows only the verified granted scopes, not the requested superset",
+      "brand": "hiring-desk",
+      "input": {
+        "stage": "connected",
+        "account": "work",
+        "scopes": [
+          "mcp:tools",
+          "ashby:reviewer",
+          "unknown:scope<&>"
+        ],
+        "target": {
+          "host": "host.example.test",
+          "subject": "person:ana-example",
+          "workspace": "workspace-a",
+          "provider": "ashby",
+          "alias": "work",
+          "attempt": "attempt-1"
+        },
+        "observation": {
+          "target": {
+            "host": "host.example.test",
+            "subject": "person:ana-example",
+            "workspace": "workspace-a",
+            "provider": "ashby",
+            "alias": "work",
+            "attempt": "attempt-1"
+          },
+          "state": "ready",
+          "grantedScopes": [
+            "mcp:tools",
+            "ashby:reviewer"
+          ]
+        }
+      },
+      "expect": {
+        "stage": "connected",
+        "provider": "Ashby",
+        "title": "Connected",
+        "body": "The selected account is ready.",
+        "accountLabel": "Ashby account",
+        "account": "work",
+        "access": [
+          {
+            "scope": "mcp:tools",
+            "description": "mcp:tools"
+          },
+          {
+            "scope": "ashby:reviewer",
+            "description": "ashby:reviewer"
+          }
+        ]
+      },
+      "page": {
+        "contains": [
+          "Hiring Desk",
+          "Connected",
+          "mcp:tools"
+        ],
+        "excludes": [
+          "unknown:scope",
+          "<script"
+        ]
+      }
+    },
+    {
+      "name": "wrong account alias fails closed and shows no access",
+      "brand": "neutral",
+      "input": {
+        "stage": "connected",
+        "account": "work",
+        "scopes": [
+          "mcp:tools"
+        ],
+        "target": {
+          "host": "host.example.test",
+          "subject": "person:ana-example",
+          "workspace": "workspace-a",
+          "provider": "ashby",
+          "alias": "work",
+          "attempt": "attempt-1"
+        },
+        "observation": {
+          "target": {
+            "host": "host.example.test",
+            "subject": "person:ana-example",
+            "workspace": "workspace-a",
+            "provider": "ashby",
+            "alias": "personal",
+            "attempt": "attempt-1"
+          },
+          "state": "ready",
+          "grantedScopes": [
+            "mcp:tools"
+          ]
+        }
+      },
+      "expect": {
+        "stage": "failed",
+        "provider": "Ashby",
+        "title": "Connection failed",
+        "body": "Return to the app to review the account and try again.",
+        "access": []
+      },
+      "page": {
+        "contains": [
+          "Connection failed"
+        ],
+        "excludes": [
+          "The selected account is ready.",
+          "mcp:tools",
+          "<script"
+        ]
+      }
+    },
+    {
+      "name": "wrong workspace fails closed and shows no access",
+      "brand": "neutral",
+      "input": {
+        "stage": "connected",
+        "account": "work",
+        "scopes": [
+          "mcp:tools"
+        ],
+        "target": {
+          "host": "host.example.test",
+          "subject": "person:ana-example",
+          "workspace": "workspace-a",
+          "provider": "ashby",
+          "alias": "work",
+          "attempt": "attempt-1"
+        },
+        "observation": {
+          "target": {
+            "host": "host.example.test",
+            "subject": "person:ana-example",
+            "workspace": "workspace-b",
+            "provider": "ashby",
+            "alias": "work",
+            "attempt": "attempt-1"
+          },
+          "state": "ready",
+          "grantedScopes": [
+            "mcp:tools"
+          ]
+        }
+      },
+      "expect": {
+        "stage": "failed",
+        "provider": "Ashby",
+        "title": "Connection failed",
+        "body": "Return to the app to review the account and try again.",
+        "access": []
+      },
+      "page": {
+        "contains": [
+          "Connection failed"
+        ],
+        "excludes": [
+          "The selected account is ready.",
+          "mcp:tools",
+          "<script"
+        ]
+      }
+    },
+    {
+      "name": "cancelled attempt returns to review",
+      "brand": "neutral",
+      "input": {
+        "stage": "cancelled"
+      },
+      "expect": {
+        "stage": "cancelled",
+        "provider": "Ashby",
+        "title": "Connection cancelled",
+        "body": "Return to the app to start again.",
+        "access": []
+      },
+      "page": {
+        "contains": [
+          "Connection cancelled"
+        ],
+        "excludes": [
+          "<script",
+          "<form"
+        ]
+      }
+    },
+    {
+      "name": "expired attempt returns to review",
+      "brand": "neutral",
+      "input": {
+        "stage": "expired"
+      },
+      "expect": {
+        "stage": "expired",
+        "provider": "Ashby",
+        "title": "This request expired",
+        "body": "Return to the app to start a new request.",
+        "access": []
+      },
+      "page": {
+        "contains": [
+          "This request expired"
+        ],
+        "excludes": [
+          "<script",
+          "<form"
+        ]
+      }
+    },
+    {
+      "name": "unavailable flow asks for workspace help",
+      "brand": "neutral",
+      "input": {
+        "stage": "unavailable"
+      },
+      "expect": {
+        "stage": "unavailable",
+        "provider": "Ashby",
+        "title": "Connection unavailable",
+        "body": "Check your workspace settings or ask an administrator for help.",
+        "access": []
+      },
+      "page": {
+        "contains": [
+          "Connection unavailable"
+        ],
+        "excludes": [
+          "<script",
+          "<form"
+        ]
+      }
+    },
+    {
+      "name": "failed attempt fails closed",
+      "brand": "neutral",
+      "input": {
+        "stage": "failed"
+      },
+      "expect": {
+        "stage": "failed",
+        "provider": "Ashby",
+        "title": "Connection failed",
+        "body": "Return to the app to review the account and try again.",
+        "access": []
+      },
+      "page": {
+        "contains": [
+          "Connection failed"
+        ],
+        "excludes": [
+          "<script",
+          "<form"
+        ]
+      }
+    },
+    {
+      "name": "revoked account observation is not shown as connected",
+      "brand": "neutral",
+      "input": {
+        "stage": "connected",
+        "account": "work",
+        "scopes": [
+          "mcp:tools"
+        ],
+        "target": {
+          "host": "host.example.test",
+          "subject": "person:ana-example",
+          "workspace": "workspace-a",
+          "provider": "ashby",
+          "alias": "work",
+          "attempt": "attempt-1"
+        },
+        "observation": {
+          "target": {
+            "host": "host.example.test",
+            "subject": "person:ana-example",
+            "workspace": "workspace-a",
+            "provider": "ashby",
+            "alias": "work",
+            "attempt": "attempt-1"
+          },
+          "state": "needs_sign_in",
+          "grantedScopes": [
+            "mcp:tools"
+          ]
+        }
+      },
+      "expect": {
+        "stage": "failed",
+        "provider": "Ashby",
+        "title": "Connection failed",
+        "body": "Return to the app to review the account and try again.",
+        "access": []
+      },
+      "page": {
+        "contains": [
+          "Connection failed"
+        ],
+        "excludes": [
+          "The selected account is ready.",
+          "mcp:tools",
+          "<script"
+        ]
+      }
+    }
+  ]
+}

@@ -1,5 +1,5 @@
 /**
- * The built bundle on the real OpenCode 2.6.4 host: `createHost` from the contract's kit loads `dist/index.js` through
+ * The built bundle on the real OpenCode 2.6.7 host: `createHost` from the contract's kit loads `dist/index.js` through
  * OpenCode's own resolver, runs the embedded SDK host and records what the real `ctx` registered. This is a small
  * companion to the kit's T1 (the hard gate), not a replacement: it asserts the doors, the namespace, the two aliases'
  * access rules and a validating status answer.
@@ -21,8 +21,13 @@ const ACCOUNT_KEYS = ["alias", "owner", "reason", "shortfalls", "state"]
 const check = (status: Record<string, unknown>) => {
   expect(Object.keys(status).sort()).toEqual(STATUS_KEYS)
   expect(status["name"]).toBe("ashby")
-  expect(status["version"]).toBe("0.0.10")
-  expect(status["host"]).toEqual({ version: "2.6.4", range: ">=2.5.1 <2.7.0", tested: ["2.6.4"] })
+  expect(status["version"]).toBe("0.0.0-beta")
+  expect(status["host"]).toEqual({
+    version: "2.6.7",
+    range: "2.6.7",
+    tested: [],
+    note: "OpenCode 2.6.7 is the supported target for ashby, and has not been recorded as tested yet.",
+  })
   expect(["ready", "needs_sign_in", "error"]).toContain(status["state"])
   expect(Array.isArray(status["unguardedAgents"])).toBe(true)
   expect(status["nextStep"] === null || typeof status["nextStep"] === "string").toBe(true)
@@ -35,14 +40,22 @@ const check = (status: Record<string, unknown>) => {
   expect((STATUS_SCHEMA.required as string[]).sort()).toEqual(STATUS_KEYS)
 }
 
-describe("the built plugin on OpenCode 2.6.4", () => {
+describe("the built plugin on OpenCode 2.6.7", () => {
   test("loads with the ashby id and namespace, nineteen tools, one RPC id and the two aliases' rules", async () => {
-    const run = await createHost({ directory, version: "2.6.4", pluginId: "ashby", options: { access: "all", accounts: ACCOUNTS } })
+    const run = await createHost({ directory, version: "2.6.7", pluginId: "ashby", options: { access: "all", accounts: ACCOUNTS } })
     try {
       expect(run.failure).toBeUndefined()
       expect(run.refusal).toBeUndefined()
       expect(run.definition?.id).toBe("ashby")
       expect(run.namespace).toEqual({ name: "ashby", description: manifest.plugin.summary })
+      expect(run.namespace?.description.length).toBeLessThanOrEqual(400)
+      expect(run.namespace?.description).not.toMatch(/[\r\n]/)
+      for (const tool of run.tools) {
+        expect({ tool: tool.permission, valid: tool.description.length > 0 && tool.description.length <= 300 && !/[\r\n]/.test(tool.description) }).toEqual({
+          tool: tool.permission,
+          valid: true,
+        })
+      }
       expect(run.tools.map((tool) => tool.permission).sort()).toEqual([
         "ashby.accounts_list",
         "ashby.commit_candidate_consider",
@@ -89,28 +102,48 @@ describe("the built plugin on OpenCode 2.6.4", () => {
       ])
       expect(run.rpc?.events).toEqual(["changed"])
       expect(run.agents.length).toBeGreaterThan(0)
+      const reads = [
+        "ashby-work_list_interviews",
+        "ashby-personal_list_interviews",
+        "ashby.accounts_list",
+        "ashby.events_list",
+        "ashby.probe",
+        "ashby.status",
+        "ashby.feedback_form",
+        "ashby.plan_scorecard",
+        "ashby.tasks_list",
+        "ashby.pipeline_read",
+        "ashby.plan_note",
+        "ashby.plan_stage_change",
+        "ashby.plan_candidate_create",
+        "ashby.plan_candidate_consider",
+        "ashby.plan_revoke",
+      ]
+      const ownMutations = [
+        "ashby.submit_scorecard",
+        "ashby.commit_note",
+        "ashby.commit_stage_change",
+        "ashby.commit_candidate_create",
+        "ashby.commit_candidate_consider",
+        "ashby.revoke",
+      ]
+      const mcpMutations = [
+        "add_note_to_candidate",
+        "change_application_stage",
+        "consider_candidate_for_job",
+        "create_ai_interviewer",
+        "create_ai_interviewer_version",
+        "create_candidate",
+        "submit_mcp_feedback",
+        "update_ai_interviewer_outline",
+      ].flatMap((tool) => [`ashby-work_${tool}`, `ashby-personal_${tool}`])
       for (const agent of run.agents) {
         if (evaluate(agent.permissions, "*", "*") === "deny") continue
-        for (const action of [
-          "ashby-work_list_interviews",
-          "ashby-personal_list_interviews",
-          "ashby-work_add_note_to_candidate",
-          "ashby.accounts_list",
-          "ashby.events_list",
-          "ashby.probe",
-          "ashby.status",
-          "ashby.feedback_form",
-          "ashby.plan_scorecard",
-          "ashby.submit_scorecard",
-          "ashby.tasks_list",
-          "ashby.pipeline_read",
-          "ashby.plan_note",
-          "ashby.plan_stage_change",
-          "ashby.plan_candidate_create",
-          "ashby.plan_candidate_consider",
-          "ashby.plan_revoke",
-        ]) {
+        for (const action of reads) {
           expect({ agent: agent.id, action, effect: evaluate(agent.permissions, action, "*") }).toEqual({ agent: agent.id, action, effect: "allow" })
+        }
+        for (const action of [...ownMutations, ...mcpMutations]) {
+          expect({ agent: agent.id, action, effect: evaluate(agent.permissions, action, "*") }).toEqual({ agent: agent.id, action, effect: "ask" })
         }
       }
     } finally {
@@ -119,7 +152,7 @@ describe("the built plugin on OpenCode 2.6.4", () => {
   }, 60_000)
 
   test("answers a validating status over RPC, and refuses a write tool under read-only", async () => {
-    const all = await createHost({ directory, version: "2.6.4", pluginId: "ashby", options: { access: "all", accounts: ACCOUNTS } })
+    const all = await createHost({ directory, version: "2.6.7", pluginId: "ashby", options: { access: "all", accounts: ACCOUNTS } })
     try {
       const status = await all.call("status", {})
       expect(status.ok).toBe(true)
@@ -130,13 +163,26 @@ describe("the built plugin on OpenCode 2.6.4", () => {
     } finally {
       await all.close()
     }
-    const readOnly = await createHost({ directory, version: "2.6.4", pluginId: "ashby", options: { access: "read-only", accounts: ACCOUNTS } })
+    const readOnly = await createHost({ directory, version: "2.6.7", pluginId: "ashby", options: { access: "read-only", accounts: ACCOUNTS } })
     try {
       expect(readOnly.failure).toBeUndefined()
       for (const agent of readOnly.agents) {
         if (evaluate(agent.permissions, "*", "*") === "deny") continue
-        expect({ agent: agent.id, effect: evaluate(agent.permissions, "ashby-work_add_note_to_candidate", "*") }).toEqual({ agent: agent.id, effect: "deny" })
+        for (const action of [
+          "ashby-work_add_note_to_candidate",
+          "ashby-personal_change_application_stage",
+          "ashby-work_submit_mcp_feedback",
+          "ashby.submit_scorecard",
+          "ashby.commit_note",
+          "ashby.commit_stage_change",
+          "ashby.commit_candidate_create",
+          "ashby.commit_candidate_consider",
+          "ashby.revoke",
+        ]) {
+          expect({ agent: agent.id, action, effect: evaluate(agent.permissions, action, "*") }).toEqual({ agent: agent.id, action, effect: "deny" })
+        }
         expect({ agent: agent.id, effect: evaluate(agent.permissions, "ashby-personal_list_interviews", "*") }).toEqual({ agent: agent.id, effect: "allow" })
+        expect({ agent: agent.id, effect: evaluate(agent.permissions, "ashby.feedback_form", "*") }).toEqual({ agent: agent.id, effect: "allow" })
       }
     } finally {
       await readOnly.close()

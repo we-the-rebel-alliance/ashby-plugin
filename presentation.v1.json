@@ -25,6 +25,10 @@
   ],
   "connection": {
     "accountLabel": "Ashby account",
-    "instructions": "Choose the Ashby account you use for interviews. Submitting scorecards also requires a workspace API key and a named reviewer."
+    "instructions": "Choose the Ashby account you use for interviews. Submitting scorecards also requires a workspace API key and a named reviewer.",
+    "setup": {
+      "kind": "provider_registration",
+      "audience": "admin"
+    }
   }
 }

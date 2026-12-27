@@ -54,15 +54,15 @@ scorecard you submit as yourself through Ashby's public API.
 
 - **For:** Ashby in OpenCode, for recruiters and hiring teams: one Ashby account per alias, interviews as meeting events, tasks and pipeline snapshots, Ashby's own 22 MCP tools for candidates, pipelines and feedback, and six preview-then-commit writes, a scorecard among them, attributed to the signed-in person.
 - **Not for:** sign-in, credentials, the MCP transport, permission prompts or an agent runtime, which OpenCode holds; or Ashby's own tool inputs, results, form shapes and account data, which Ashby holds.
-- **Publishes:** each GitHub Release at tag `v<version>`: the npm tarball `@we-the-rebel-alliance/ashby-plugin` at that version, with its capabilities manifest at version 1; `conformance.json`; and `SHA256SUMS` over both, each named by its bare file name. Nothing is published to npm.
-- **Consumes:** `@we-the-rebel-alliance/plugin-contract` v0.0.0-beta, locked at commit `06404083bb6a9f201e05c95410afefcbee0ca570`, and bundled into `dist/`; OpenCode's plugin API 2.5.1; Ashby's MCP server for `list_interviews`, the task and pipeline reads, four writes and its 22 tools; and Ashby's public API at `api.ashbyhq.com` for a feedback form, a user lookup and a scorecard submission.
-- **Run by:** today a person's own OpenCode installs it from the release tag. The managed service's host holds its curated pin until it moves to this repository's v0.0.0 line (app#9088); `deploy` does not run it.
+- **Publishes:** each GitHub Release at its approved tag: the npm tarball `@we-the-rebel-alliance/ashby-plugin` at the release version, with its capabilities manifest at version 2; `conformance.json`; and `SHA256SUMS` over both, each named by its bare file name. Nothing is published to npm.
+- **Consumes:** `@we-the-rebel-alliance/plugin-contract` v0.0.0-beta.1, locked at commit `db6f0b6c3d407022e0ec8527df9063589a33fc10`, and bundled into `dist/`; OpenCode's plugin API 2.6.7; Ashby's MCP server for `list_interviews`, the task and pipeline reads, the typed writes and its 22 tools; and Ashby's public API at `api.ashbyhq.com` for a feedback form, a user lookup and a scorecard submission.
+- **Run by:** today a person's own OpenCode installs it from the release tag.
 
 ### Connection display
 
 Hosts can load `./package.json` and `./presentation.v1.json` from the installed package without starting the plugin.
 Use `./icon.svg`, `./icon-128.png` or `./icon-256.png` for the plugin. Supply your own product name, logo and theme through
-[the presentation API](https://github.com/we-the-rebel-alliance/plugin-contract/blob/v0.0.0-beta/docs/reference/presentation.md).
+[the presentation API](https://github.com/we-the-rebel-alliance/plugin-contract/blob/v0.0.0-beta.1/docs/reference/presentation.md).
 The host chooses an available account method and verifies the selected account after approval.
 
 ## Highlights
@@ -72,24 +72,29 @@ The host chooses an available account method and verifies the selected account a
 - **Typed writes, previewed.** A note, a stage change, a new candidate, a candidate considered for a job and a revoke are
   each a `plan_*` that writes nothing and a commit that takes only the `planId`, so the person sees the exact call first.
 - **A scorecard as yourself.** An organisation's workspace key submits the scorecard with your Ashby user id in `userId`
-  and `X-On-Behalf-Of`, so Ashby credits you and never the workspace. The key is read from the hosted setup or a named
-  environment variable, and never written down, logged or shown.
+  and `X-On-Behalf-Of`, so Ashby credits you and never the workspace. The key is read from the hosted setup (a contract
+  `credential` descriptor, `apiKey` or `apiKeyEnv`), and never written down, logged or shown.
 - **Two snapshots.** `ashby.tasks` is what Ashby says you owe; `ashby.pipeline` counts a job's candidates in every stage.
+- **Explicit consent and bounded params.** All three sources are personal. `ashby.interviews` and `ashby.tasks` are whole-source consent only. `ashby.pipeline` publishes an exact static `job_ids` scope of one to ten ids, which a read may narrow to a granted subset, and binds its `jobIds` param to the host-verified `jobIds` capability. Under explicit whole-source consent, omitting `jobIds` discovers up to ten active jobs; under a restricted `job_ids` selection it inherits the granted set and never widens to all active jobs. More than ten is refused rather than shortening the snapshot.
+- **Truthful signals.** `ashby.interviews` and `ashby.pipeline` advertise a bus nudge after the plugin's own successful writes; provider-side changes are pull-only. `ashby.tasks` is pull-only, and the vendor-owned pass-through tools emit no plugin nudge.
+- **Supported beta host.** OpenCode 2.6.7 is the supported beta target with `tested` empty pending release qualification. Other versions start and report that version as untested, refusing only if a required API is missing.
 - **OpenCode owns sign-in.** OpenCode holds the MCP OAuth sign-in, the MCP transport, permission prompts and limits; the
   plugin holds only the scorecard's workspace key.
 - **No runtime dependencies.** The committed bundle carries the contract and its parser.
-- **Three access levels.** `all`, `ask-changes` and `read-only` set the ceiling for every generated rule.
+- **Three access levels.** `all`, `ask-changes` and `read-only` set the ceiling for every generated rule; every own commit (including the local revoke) and pass-through mutation still asks under `all`.
 - **Metadata-only interviews.** Email addresses and phone numbers are masked; an event never carries feedback, a note
   or a transcript.
 - **Two agent skills.** `ashby` covers reads, and `ashby-write` covers changes, the scorecard included.
 
 ## 30-second start
 
+`v0.0.0-beta` is a beta release for OpenCode 2.6.7. Other versions start and report untested status, refusing only if a required API is missing.
+
 An Org Admin must turn on Ashby's MCP Server (Admin → `Organization Setup` → Opt-In Features) and give each user
 Elevated Access. Then install the plugin and sign in:
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/ashby-plugin#v0.0.10
+opencode plugin add github:we-the-rebel-alliance/ashby-plugin#v0.0.0-beta
 opencode mcp auth ashby
 ```
 
@@ -105,7 +110,7 @@ user** setting. Supply it one of two ways, never in the repository:
 {
   "plugins": [
     {
-      "package": "github:we-the-rebel-alliance/ashby-plugin#v0.0.10",
+      "package": "github:we-the-rebel-alliance/ashby-plugin#v0.0.0-beta",
       "options": {
         "accounts": {
           "work": { "apiKeyEnv": "ASHBY_WORK_API_KEY", "userEmail": "ana@example.com" }
@@ -116,10 +121,13 @@ user** setting. Supply it one of two ways, never in the repository:
 }
 ```
 
-`apiKeyEnv` names an environment variable and never holds the value; `apiKey` pastes a value a host supplies. The plugin
-reads the person from OpenCode's sign-in email for the alias's server, or from `userEmail` when they differ, resolves
-their Ashby user id with `user.search`, and refuses the scorecard rather than credit the workspace. Read the form with
-`feedback_form`, preview with `plan_scorecard`, and commit with `submit_scorecard`.
+`apiKeyEnv` names an environment variable and never holds the value; `apiKey` pastes a value a host supplies; the
+contract `credential` descriptor (`env` or `pasted`) takes precedence over both. The plugin reads the person from the
+host-asserted principal email when present, else `userEmail` when set, else OpenCode's sign-in email for the alias's
+server, resolves their Ashby user id with `user.search`, and refuses the scorecard rather than credit the workspace. Read the form with
+`feedback_form`, preview with `plan_scorecard`, and commit with `submit_scorecard`. The scorecard commit declares an
+explicit ask, so it asks under `all` as well as `ask-changes`; over RPC it needs an answered ask or a verified action
+grant. A declined ask writes nothing, and a commit whose response is uncertain is never retried automatically.
 
 ## Documentation
 
@@ -143,7 +151,7 @@ The declaration below is generated from the manifest.
 | `probe` | read | optional | none |
 | `feedback_form` | read | optional | `feedbackFormDefinition.info` |
 | `plan_scorecard` | read | optional | `feedbackFormDefinition.info`, `user.search` |
-| `submit_scorecard` | write | none | `applicationFeedback.submit` |
+| `submit_scorecard` | write | none | `user.search`, `applicationFeedback.submit` |
 | `tasks_list` | read | optional | `get_pending_tasks` |
 | `pipeline_read` | read | optional | `get_job_pipeline`, `filter_records` |
 | `plan_note` | read | optional | `add_note_to_candidate` |
@@ -181,18 +189,18 @@ The declaration below is generated from the manifest.
 
 ### Sources
 
-| Source | Kind | Reads or output | Method | Cost |
-|---|---|---|---|---|
-| `ashby.interviews` | events | `meeting` | `events_list` | free |
-| `ashby.tasks` | snapshot | `list` | `tasks_list` | free |
-| `ashby.pipeline` | snapshot | `table` | `pipeline_read` | free |
+| Source | Kind | Reads or output | Method | Category | Private | Operations | Cost |
+|---|---|---|---|---|---|---|---|
+| `ashby.interviews` | events | `meeting` | `events_list` | meeting | true | `list_interviews` | free |
+| `ashby.tasks` | snapshot | `list` | `tasks_list` | work | true | `get_pending_tasks` | free |
+| `ashby.pipeline` | snapshot | `table` | `pipeline_read` | work | true | `get_job_pipeline`, `filter_records` | free |
 
 ### Actions
 
-| Action | Effect | Preview | Commit |
+| Action | Effects | Preview | Commit |
 |---|---|---|---|
 | `ashby.scorecard` | notify | `plan_scorecard` | `submit_scorecard` |
-| `ashby.note` | local | `plan_note` | `commit_note` |
+| `ashby.note` | notify | `plan_note` | `commit_note` |
 | `ashby.stage-change` | notify | `plan_stage_change` | `commit_stage_change` |
 | `ashby.candidate-create` | local | `plan_candidate_create` | `commit_candidate_create` |
 | `ashby.candidate-consider` | notify | `plan_candidate_consider` | `commit_candidate_consider` |
