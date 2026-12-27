@@ -8,8 +8,8 @@ Run:
 
 ```sh
 npx plugin-kit check
-git tag -a v0.0.0-beta.5 -m "v0.0.0-beta.5"
-git push origin v0.0.0-beta.5
+git tag -a v0.0.0-beta.6 -m "v0.0.0-beta.6"
+git push origin v0.0.0-beta.6
 ```
 
 `package.json` and `CHANGELOG.md` have to be ready. `package.json` and the tag must name the same version.
@@ -29,7 +29,7 @@ The workflow verifies the files against `SHA256SUMS` before it publishes. There 
 this repository. A consumer installs the tag:
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/ashby-plugin#v0.0.0-beta.5
+opencode plugin add github:we-the-rebel-alliance/ashby-plugin#v0.0.0-beta.6
 ```
 
 ## Before a release
