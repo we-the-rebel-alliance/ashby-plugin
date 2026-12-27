@@ -7,11 +7,12 @@ An annotated tag `v<version>` on a green commit of `master` starts `release.yml`
 Run:
 
 ```sh
-npx plugin-kit release 0.0.0-beta
+npx plugin-kit check
+git tag -a v0.0.0-beta.1 -m "v0.0.0-beta.1"
+git push origin v0.0.0-beta.1
 ```
 
-The command requires `package.json` and `CHANGELOG.md` to be ready, runs the checks and creates the annotated tag.
-`package.json` and the tag must name the same version.
+`package.json` and `CHANGELOG.md` have to be ready. `package.json` and the tag must name the same version.
 
 ## What CI publishes
 
@@ -28,7 +29,7 @@ The workflow verifies the files against `SHA256SUMS` before it publishes. There 
 this repository. A consumer installs the tag:
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/ashby-plugin#v0.0.0-beta
+opencode plugin add github:we-the-rebel-alliance/ashby-plugin#v0.0.0-beta.1
 ```
 
 ## Before a release

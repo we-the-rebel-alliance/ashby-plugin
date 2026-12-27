@@ -21,7 +21,7 @@ const ACCOUNT_KEYS = ["alias", "owner", "reason", "shortfalls", "state"]
 const check = (status: Record<string, unknown>) => {
   expect(Object.keys(status).sort()).toEqual(STATUS_KEYS)
   expect(status["name"]).toBe("ashby")
-  expect(status["version"]).toBe("0.0.0-beta")
+  expect(status["version"]).toBe("0.0.0-beta.1")
   expect(status["host"]).toEqual({
     version: "2.6.7",
     range: "2.6.7",
