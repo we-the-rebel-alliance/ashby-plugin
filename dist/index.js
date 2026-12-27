@@ -29686,7 +29686,10 @@ async function registerAshbyAccounts(context, manifest2, options, serverConfig2,
     }
     const previous = lastState.get(alias);
     lastState.set(alias, { connected: connected2, ...credentialID === void 0 ? {} : { credentialID } });
-    if (previous === void 0) return;
+    if (previous === void 0) {
+      if (connected2) await hooks.onStatusChange?.();
+      return;
+    }
     const disconnected = previous.connected && (entry.status?.status === "needs_auth" || !connected2);
     const credentialDropped = previous.credentialID !== void 0 && credentialID === void 0;
     const credentialReplaced = previous.credentialID !== void 0 && credentialID !== void 0 && previous.credentialID !== credentialID;
@@ -29881,7 +29884,7 @@ function createAccountsRemoveHandler(accountsRemove) {
       if (typeof input !== "object" || input === null || Array.isArray(input)) {
         throw new RegisterError(refusal("INPUT_INVALID", "accounts_remove input must be an object", "Pass { alias } for a dynamic account."));
       }
-      const result = await accountsRemove({ alias: String(input["alias"] ?? "") });
+      const result = await accountsRemove(input);
       if (!result.ok) {
         throw new RegisterError(refusal(dynamicErrorCode(result.code), result.what, result.next));
       }
@@ -31344,6 +31347,17 @@ var SCORECARD_OUTPUT = {
 };
 var record7 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 var text6 = (value) => typeof value === "string" && value.trim() !== "" ? value.trim() : void 0;
+var NO_OWNER = "none";
+var isOwnerDigest = (value) => value === NO_OWNER || /^[0-9a-f]{64}$/.test(value);
+async function currentOwnerDigest(parts, account) {
+  try {
+    const owner = await parts.provider.owner(account);
+    return keyDigest(owner.id);
+  } catch (error2) {
+    if (error2 instanceof RegisterError && error2.refusal.code === "NEEDS_SIGN_IN") return NO_OWNER;
+    throw error2;
+  }
+}
 function planned(value, expectedAccount) {
   const plan = record7(value) ? value : {};
   const output = record7(plan["output"]) ? plan["output"] : {};
@@ -31359,11 +31373,12 @@ function planned(value, expectedAccount) {
   const ratingPath = text6(privateFields["ratingPath"]);
   const personId = text6(privateFields["personId"]);
   const apiKeyDigest = text6(privateFields["apiKeyDigest"]);
+  const ownerDigest = text6(privateFields["ownerDigest"]);
   const interviewEventId = text6(output["interviewEventId"]);
   const score = output["score"];
   const body = output["text"];
   const attributedTo = text6(output["attributedTo"]);
-  if (plan["method"] !== "submit_scorecard" || applicationId === void 0 || applicationId.length !== 36 || formDefinitionId === void 0 || formDefinitionId.length !== 36 || interviewEventId !== void 0 && interviewEventId.length !== 36 || ratingPath === void 0 || attributedTo === void 0 || personId === void 0 || personId.length !== 36 || apiKeyDigest === void 0 || !/^[0-9a-f]{64}$/.test(apiKeyDigest) || !isScore(score) || typeof body !== "string" || body.trim() === "" || body.length > TEXT_MAX) {
+  if (plan["method"] !== "submit_scorecard" || applicationId === void 0 || applicationId.length !== 36 || formDefinitionId === void 0 || formDefinitionId.length !== 36 || interviewEventId !== void 0 && interviewEventId.length !== 36 || ratingPath === void 0 || attributedTo === void 0 || personId === void 0 || personId.length !== 36 || apiKeyDigest === void 0 || !/^[0-9a-f]{64}$/.test(apiKeyDigest) || ownerDigest === void 0 || !isOwnerDigest(ownerDigest) || !isScore(score) || typeof body !== "string" || body.trim() === "" || body.length > TEXT_MAX) {
     throw new RegisterError(
       refusal("PLAN_INVALID", "the stored plan is not the scorecard plan_scorecard answered", "Plan the scorecard again, then commit the new planId.")
     );
@@ -31381,7 +31396,8 @@ function planned(value, expectedAccount) {
     },
     attributedTo,
     personId,
-    apiKeyDigest
+    apiKeyDigest,
+    ownerDigest
   };
 }
 function createPlanScorecardHandler(parts) {
@@ -31393,6 +31409,7 @@ function createPlanScorecardHandler(parts) {
       const request = scorecardRequest(input);
       const secret = call.credential?.secret ?? parts.workspace.key(call.account).secret;
       const apiKeyDigest = keyDigest(secret);
+      const ownerDigest = await currentOwnerDigest(parts, call.account);
       const read = await readForm(parts, call.account, call.signal, request.formDefinitionId, secret);
       const person2 = await parts.workspace.person(call.account, call.signal, call.principal?.onBehalfOf?.id, secret);
       return {
@@ -31412,7 +31429,8 @@ function createPlanScorecardHandler(parts) {
           ratingPath: read.rating.path,
           ...read.text === void 0 ? {} : { textPath: read.text.path },
           personId: person2.id,
-          apiKeyDigest
+          apiKeyDigest,
+          ownerDigest
         },
         changes: [
           changeLine(
@@ -31431,7 +31449,7 @@ function createSubmitScorecardHandler(parts) {
     input: COMMIT_INPUT,
     output: SCORECARD_OUTPUT,
     async run(_input, call) {
-      const { scorecard, attributedTo, personId, apiKeyDigest } = planned(call.plan, call.account);
+      const { scorecard, attributedTo, personId, apiKeyDigest, ownerDigest } = planned(call.plan, call.account);
       const secret = call.credential?.secret ?? parts.workspace.key(call.account).secret;
       if (keyDigest(secret) !== apiKeyDigest) {
         throw new RegisterError(
@@ -31439,6 +31457,15 @@ function createSubmitScorecardHandler(parts) {
             "ACCOUNT_MISMATCH",
             "the scorecard's workspace API key changed since it was previewed",
             "Plan the scorecard again with the current workspace API key, then commit the new planId."
+          )
+        );
+      }
+      if (await currentOwnerDigest(parts, call.account) !== ownerDigest) {
+        throw new RegisterError(
+          refusal(
+            "ACCOUNT_MISMATCH",
+            "the scorecard's signed-in owner changed since it was previewed",
+            "Call probe to confirm who is signed in, then plan the scorecard again."
           )
         );
       }
@@ -32234,7 +32261,7 @@ function createHandlers(parts) {
   const tasks = findSource(parts.manifest, "ashby.tasks");
   const pipeline = findSource(parts.manifest, "ashby.pipeline");
   const now = parts.now ?? Date.now;
-  const scorecard = { api: parts.workspace.api, workspace: parts.workspace };
+  const scorecard = { api: parts.workspace.api, workspace: parts.workspace, provider: parts.provider };
   const tasksSnapshot = { provider: parts.provider, now, maxBytes: tasks === void 0 ? FALLBACK_MAX_BYTES : maxBytesOf(tasks) };
   const pipelineSnapshot = { provider: parts.provider, now, maxBytes: pipeline === void 0 ? FALLBACK_MAX_BYTES : maxBytesOf(pipeline) };
   const actions = { provider: parts.provider, workspace: parts.workspace, revokeAccount: parts.revokeAccount };

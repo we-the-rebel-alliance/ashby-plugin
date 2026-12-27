@@ -179,7 +179,7 @@ export function createAccountsRemoveHandler(
       if (typeof input !== "object" || input === null || Array.isArray(input)) {
         throw new RegisterError(refusal("INPUT_INVALID", "accounts_remove input must be an object", "Pass { alias } for a dynamic account."))
       }
-      const result = await accountsRemove({ alias: String((input as Record<string, unknown>)["alias"] ?? "") })
+      const result = await accountsRemove(input as unknown as DynamicAccountRemoveInput)
       if (!result.ok) {
         throw new RegisterError(refusal(dynamicErrorCode(result.code), result.what, result.next))
       }

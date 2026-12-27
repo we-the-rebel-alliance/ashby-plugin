@@ -415,6 +415,7 @@ describe("accounts", () => {
     }
 
     const revoked: string[] = []
+    let statusChanges = 0
     const options = { accounts: { default: {}, work: {}, personal: {} } }
     const reg = await registerAshbyAccounts(
       ctx,
@@ -423,17 +424,27 @@ describe("accounts", () => {
       (oauth) => ({ type: "remote", url: "https://mcp.ashbyhq.com/mcp/v1", oauth: oauth ?? {} }),
       {
         onRevoke: (alias) => void revoked.push(alias),
+        onStatusChange: () => {
+          statusChanges += 1
+        },
       },
     )
     await new Promise((resolve) => setTimeout(resolve, 10))
+    const initialStatusChanges = statusChanges
+    expect(initialStatusChanges).toBeGreaterThanOrEqual(1)
     activeCreds["ashby-work"] = { type: "credential", id: "cred_b", label: "Work User B" }
     emitEvent?.({ type: "credential.switched" })
     await new Promise((resolve) => setTimeout(resolve, 10))
+    expect(revoked).toEqual(["work"])
+    // After revoke clears lastState, the very next connected event must invoke onStatusChange again.
+    await reg.revoke("work")
+    emitEvent?.({ type: "credential.switched" })
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    expect(statusChanges).toBeGreaterThan(initialStatusChanges)
     closeEvents?.()
     await reg.dispose()
 
     expect([...servers.keys()]).toEqual(["ashby", "ashby-work", "ashby-personal"])
-    expect(revoked).toEqual(["work"])
   })
 
   test("forwards only redirect_uri to Ashby MCP server OAuth config, ignoring clientId even when supplied", async () => {

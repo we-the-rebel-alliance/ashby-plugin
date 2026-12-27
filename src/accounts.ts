@@ -201,7 +201,10 @@ export async function registerAshbyAccounts(
     }
     const previous = lastState.get(alias)
     lastState.set(alias, { connected, ...(credentialID === undefined ? {} : { credentialID }) })
-    if (previous === undefined) return
+    if (previous === undefined) {
+      if (connected) await hooks.onStatusChange?.()
+      return
+    }
     const disconnected = previous.connected && (entry.status?.status === "needs_auth" || !connected)
     const credentialDropped = previous.credentialID !== undefined && credentialID === undefined
     const credentialReplaced = previous.credentialID !== undefined && credentialID !== undefined && previous.credentialID !== credentialID

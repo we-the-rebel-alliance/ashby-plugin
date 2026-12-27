@@ -7,6 +7,7 @@
  */
 import { type MethodHandler, RegisterError, refusal } from "@we-the-rebel-alliance/plugin-contract/register"
 import type { ApiClient } from "../provider/api.ts"
+import type { Provider } from "../provider/index.ts"
 import { formFrom, type ScorecardForm, scorecardForm } from "../provider/scorecard.ts"
 import type { Workspace } from "../workspace.ts"
 
@@ -61,10 +62,11 @@ const FEEDBACK_FORM_OUTPUT = {
   additionalProperties: false,
 } as const
 
-/** The handler's dependencies: the API client and the alias's workspace. */
+/** The handler's dependencies: the API client, the alias's workspace and the provider. */
 export interface ScorecardParts {
   readonly api: ApiClient
   readonly workspace: Workspace
+  readonly provider: Provider
 }
 
 /**

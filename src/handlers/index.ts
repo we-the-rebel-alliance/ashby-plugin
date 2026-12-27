@@ -81,7 +81,7 @@ export function createHandlers(parts: HandlerParts): HandlerTable {
   const tasks = findSource(parts.manifest, "ashby.tasks")
   const pipeline = findSource(parts.manifest, "ashby.pipeline")
   const now = parts.now ?? Date.now
-  const scorecard: ScorecardParts = { api: parts.workspace.api, workspace: parts.workspace }
+  const scorecard: ScorecardParts = { api: parts.workspace.api, workspace: parts.workspace, provider: parts.provider }
   const tasksSnapshot = { provider: parts.provider, now, maxBytes: tasks === undefined ? FALLBACK_MAX_BYTES : maxBytesOf(tasks) }
   const pipelineSnapshot = { provider: parts.provider, now, maxBytes: pipeline === undefined ? FALLBACK_MAX_BYTES : maxBytesOf(pipeline) }
   const actions = { provider: parts.provider, workspace: parts.workspace, revokeAccount: parts.revokeAccount }
