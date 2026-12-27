@@ -55,6 +55,13 @@ describe("the account event envelope", () => {
       await status(harness)
       expect(accountEvents()).toHaveLength(2)
 
+      // A reconnect says nothing about the sign-in: no event now, and none when the server is ready again.
+      for (const next of ["pending", "connected", "pending"] as const) {
+        harness.setServerState("work", next)
+        await status(harness)
+        expect(accountEvents()).toHaveLength(2)
+      }
+
       // A ready account whose sign-in lapses writes its one sign-out, naming the new state.
       harness.setServerState("work", "needs_auth")
       await status(harness)

@@ -66,7 +66,7 @@ that requirement. The plugin never supplies a redirect, secret or deployment bra
 
 ## Sign in per alias
 
-`/connect` lists each server, or sign in from a terminal:
+`/mcps` lists each server, or sign in from a terminal:
 
 ```sh
 opencode mcp auth ashby          # the default account
@@ -82,7 +82,7 @@ workspace, provider, alias and attempt match the original target. A changed alia
 access. Re-signing an alias in with another credential changes the owner digest in its cursors, so an old cursor is
 refused with `ACCOUNT_MISMATCH` rather than read under the new sign-in.
 
-The server name is the account: `ashby` for `default`, `ashby-work` for `work`. `/connect` lists the server under that
+The server name is the account: `ashby` for `default`, `ashby-work` for `work`. `/mcps` lists the server under that
 name. `probe` reports the credential's own label, or `Ashby sign-in` when OpenCode holds none.
 
 ## Picking an account in a call

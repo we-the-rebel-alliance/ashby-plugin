@@ -65,7 +65,7 @@ export interface Provider {
   toolSchema?(account: string, tool: string): Promise<Readonly<Record<string, unknown>> | undefined>
 }
 
-const SIGN_IN_NEXT = "Sign in to that account's Ashby server, then call probe."
+const signInNext = (server: string): string => `Open /mcps, choose ${server} and sign in, or run: opencode mcp auth ${server}`
 
 /** One display line: control characters become spaces and runs of whitespace collapse. */
 const oneLine = (text: string): string =>
@@ -78,7 +78,7 @@ const RETRY_NEXT = "Try again; if it keeps failing, call status."
 
 /** The refusal a server state gives: a needed sign-in is its own code, every other state is unavailable now. */
 function stateRefusal(record: ServerRecord): never {
-  if (record.state === "needs_auth") throw new RegisterError(refusal("NEEDS_SIGN_IN", `the ${record.name} server needs a sign-in`, SIGN_IN_NEXT))
+  if (record.state === "needs_auth") throw new RegisterError(refusal("NEEDS_SIGN_IN", `${record.name} needs a sign-in`, signInNext(record.name)))
   const reason = record.state === "failed" && record.reason !== undefined ? `: ${redactReason(record.reason)}` : ""
   const what =
     record.state === "missing"
@@ -89,7 +89,15 @@ function stateRefusal(record: ServerRecord): never {
           ? `the ${record.name} server is still connecting`
           : `the ${record.name} server could not connect${reason}`
   throw new RegisterError(
-    refusal("UNAVAILABLE", what, record.state === "missing" || record.state === "disabled" ? "Check the plugin's status and restart OpenCode." : RETRY_NEXT),
+    refusal(
+      "UNAVAILABLE",
+      what,
+      record.state === "pending"
+        ? "Ask again in a few seconds."
+        : record.state === "missing" || record.state === "disabled"
+          ? "Check the plugin's status and restart OpenCode."
+          : RETRY_NEXT,
+    ),
   )
 }
 
@@ -200,12 +208,11 @@ export function createProvider(context: ProviderContext, allowance?: McpActionAl
     async owner(account) {
       const record = await probeServer(context, account)
       const integrationID = record.integrationID
-      if (integrationID === undefined) throw new RegisterError(refusal("NEEDS_SIGN_IN", `the ${record.name} server has no signed-in account`, SIGN_IN_NEXT))
+      if (integrationID === undefined) throw new RegisterError(refusal("NEEDS_SIGN_IN", `${record.name} needs a sign-in`, signInNext(record.name)))
       const connection = await context.integration.connection.active(integrationID).catch(() => undefined)
-      if (connection?.type !== "credential")
-        throw new RegisterError(refusal("NEEDS_SIGN_IN", `the ${record.name} server has no signed-in account`, SIGN_IN_NEXT))
+      if (connection?.type !== "credential") throw new RegisterError(refusal("NEEDS_SIGN_IN", `${record.name} needs a sign-in`, signInNext(record.name)))
       const id = String(connection.id).trim()
-      if (id === "") throw new RegisterError(refusal("NEEDS_SIGN_IN", `the ${record.name} server's sign-in carries no id`, SIGN_IN_NEXT))
+      if (id === "") throw new RegisterError(refusal("NEEDS_SIGN_IN", `${record.name} needs a sign-in`, signInNext(record.name)))
       const label = oneLine(String(connection.label ?? "")).slice(0, 200)
       return { id: `ashby:credential:${encodeURIComponent(id)}`, label: label || "Ashby sign-in", verified: false }
     },

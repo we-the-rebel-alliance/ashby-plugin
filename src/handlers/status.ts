@@ -1,9 +1,9 @@
 /**
  * `status` (`contract §11`): the plugin, the host range, and one entry per account alias.
  *
- * The account's state comes from the host's record of that alias's MCP server, never from Ashby: `connected` and
- * `pending` are `ready` (the host is connecting), `needs_auth` is `needs_sign_in`, and `disabled`, `failed` or a server
- * that is not registered is `error` with a redacted reason. `statusAnswer` builds the whole answer, so this handler keeps
+ * The account's state comes from the host's record of that alias's MCP server, never from Ashby: `connected` is
+ * `ready`, `pending` is `error` (`the server is still connecting`), `needs_auth` is `needs_sign_in`, and `disabled`,
+ * `failed` or a server that is not registered is `error` with a redacted reason. `statusAnswer` builds the whole answer, so this handler keeps
  * no state of its own: it passes the versions, the states, the problems setup recorded and what
  * `await call.unguardedAgents()` answered. An unreadable agent list is that call's `{ ok: false, error }`, which
  * `statusAnswer` records as a problem and answers with an empty list, never a zero it did not read.
@@ -39,10 +39,14 @@ function signalOf(record: ServerRecord, shortfall: Shortfall | undefined): Accou
   const shortfalls = shortfall === undefined ? {} : { shortfalls: [shortfall] }
   switch (record.state) {
     case "connected":
-    case "pending":
       return { state: "ready", ...shortfalls }
+    case "pending":
+      return { state: "error", reason: "the server is still connecting" }
     case "needs_auth":
-      return { state: "needs_sign_in" }
+      return {
+        state: "needs_sign_in",
+        reason: `${record.name} needs a sign-in. Open /mcps, choose ${record.name} and sign in, or run: opencode mcp auth ${record.name}`,
+      }
     case "disabled":
       return { state: "error", reason: `the ${record.name} server is disabled` }
     case "failed":
@@ -84,6 +88,7 @@ export function createStatusHandler(parts: StatusParts): MethodHandler {
           unguardedAgents: await call.unguardedAgents(),
         })
       }
+      const problems = [...parts.accountProblems]
       const signals: Record<string, AccountSignal> = {}
       for (const account of plan.value.accounts) {
         const workspace = parts.workspace.describe(account.alias)
@@ -94,16 +99,23 @@ export function createStatusHandler(parts: StatusParts): MethodHandler {
                 what: `Ashby: submit a scorecard (${workspace.problem ?? "no workspace API key"})`,
                 fix: "settings",
               }
-        signals[account.alias] = signalOf(await serverRecord(parts.context, account.alias), shortfall)
+        const record = await serverRecord(parts.context, account.alias)
+        const signal = signalOf(record, shortfall)
+        signals[account.alias] = signal
+        if (record.state === "pending") problems.push(`${account.alias}: the server is still connecting. Ask again in a few seconds.`)
       }
       const statuses: readonly AccountStatus[] = plan.value.accounts.length === 0 ? [] : accountStatuses(plan.value.accounts, signals)
-      accountEvents.record(statuses, { traceparent: call.traceparent, tracestate: call.tracestate })
+      // A server that is still connecting says nothing about the sign-in, so the recorder keeps the last state it knew.
+      accountEvents.record(
+        statuses.filter((status) => status.reason !== "the server is still connecting"),
+        { traceparent: call.traceparent, tracestate: call.tracestate },
+      )
       return statusAnswer({
         manifest: parts.manifest,
         version: parts.version,
         hostVersion: parts.hostVersion,
         accounts: statuses,
-        problems: [...parts.accountProblems],
+        problems,
         unguardedAgents: await call.unguardedAgents(),
       })
     },

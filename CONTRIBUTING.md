@@ -84,13 +84,13 @@ Conventional commits (`feat:`, `fix:`, `docs:`, `test:`, `chore:`). One pull req
 
 ## Release
 
-`v0.0.0-beta.1` is a beta release for OpenCode 2.6.7. An annotated tag `v<version>` on a green commit of `master` starts
+`v0.0.0-beta.2` is a beta release for OpenCode 2.6.7. An annotated tag `v<version>` on a green commit of `master` starts
 `release.yml`:
 
 ```sh
 npx plugin-kit check
-git tag -a v0.0.0-beta.1 -m "v0.0.0-beta.1"
-git push origin v0.0.0-beta.1
+git tag -a v0.0.0-beta.2 -m "v0.0.0-beta.2"
+git push origin v0.0.0-beta.2
 ```
 
 `package.json` and `CHANGELOG.md` have to be ready, and the tag names the version in `package.json`. CI's
