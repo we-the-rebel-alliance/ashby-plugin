@@ -6,7 +6,7 @@ Admin step in [Installation](installation.md) is done.
 ## 1. Install and sign in
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/ashby-plugin#v0.0.10
+opencode plugin add github:we-the-rebel-alliance/ashby-plugin#v0.0.0-beta
 opencode mcp auth ashby
 ```
 
@@ -47,8 +47,9 @@ Ask the agent:
 Read the Ashby candidate behind the interview that just started.
 ```
 
-The agent uses `get_candidate` or `get_interview_details` from Ashby's own MCP tools. Each tool keeps the class the
-plugin declares: a read runs, a write asks under `ask-changes` and is off under `read-only`.
+The agent uses `ashby_get_candidate` or `ashby_get_interview_details` from Ashby's own MCP tools. Each tool keeps the
+class the plugin declares: a read runs, every non-read asks under both `all` and `ask-changes`, and `read-only` turns it
+off.
 
 ## 5. Add a second account
 
@@ -58,7 +59,7 @@ Add an alias, then sign in to its own server:
 {
   "plugins": [
     {
-      "package": "github:we-the-rebel-alliance/ashby-plugin#v0.0.10",
+      "package": "github:we-the-rebel-alliance/ashby-plugin#v0.0.0-beta",
       "options": { "accounts": { "work": {}, "personal": {} } }
     }
   ]
@@ -69,6 +70,9 @@ Add an alias, then sign in to its own server:
 opencode mcp auth ashby-work
 opencode mcp auth ashby-personal
 ```
+
+Signing in to `ashby-work` again with another credential changes its owner binding: old cursors are refused with
+`ACCOUNT_MISMATCH` and an old scorecard plan is refused rather than credited to the wrong person.
 
 Every method that takes an account now needs one; leaving it out is `ACCOUNT_REQUIRED`. See
 [Accounts](../accounts.md) and [Configuration](../configuration.md).

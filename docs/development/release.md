@@ -1,14 +1,13 @@
 # Release
 
-A release is an annotated tag `v<version>` on a `master` commit whose CI passed. Only the owner decides a release; an
-agent never pushes a tag on its own.
+An annotated tag `v<version>` on a green commit of `master` starts `release.yml`.
 
 ## Cut a release
 
-The maintainer runs:
+Run:
 
 ```sh
-npx plugin-kit release 0.0.7
+npx plugin-kit release 0.0.0-beta
 ```
 
 The command requires `package.json` and `CHANGELOG.md` to be ready, runs the checks and creates the annotated tag.
@@ -29,7 +28,7 @@ The workflow verifies the files against `SHA256SUMS` before it publishes. There 
 this repository. A consumer installs the tag:
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/ashby-plugin#v<version>
+opencode plugin add github:we-the-rebel-alliance/ashby-plugin#v0.0.0-beta
 ```
 
 ## Before a release

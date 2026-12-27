@@ -6,7 +6,7 @@
 import { encodeBoundCursor } from "@we-the-rebel-alliance/plugin-contract/cursor"
 import { eventHash, resultProblems, type SourceEvent } from "@we-the-rebel-alliance/plugin-contract/events"
 import { describe, expect, test } from "vitest"
-import { packageName } from "../../src/manifest.ts"
+import { manifest, packageName } from "../../src/manifest.ts"
 import { MAX_SEEN, MAX_WINDOWS, SETTLE_MS, WINDOW_MS } from "../../src/provider/interviews.ts"
 import { type CallAnswer, type Harness, type InterviewRecord, startHarness } from "../support/harness.ts"
 
@@ -73,6 +73,37 @@ describe("events_list", () => {
     }
   })
 
+  test("emits meeting events with the candidate, application and interview ids their actions need", async () => {
+    const harness = await two([
+      record("iv-ids", "2026-11-18T10:00:00.000Z", {
+        applicationId: "app-1",
+        candidate: { id: "cand-ids", name: "Casey Example" },
+      }),
+    ])
+    try {
+      const answer = page(await read(harness, { since: SINCE }))
+      expect(resultProblems(answer, 100, 65_536)).toEqual([])
+      const [event] = answer["events"] as SourceEvent[]
+      expect(event?.kind).toBe("meeting")
+      expect(event?.ids).toEqual({
+        interviewEventId: "iv-ids",
+        candidateId: "cand-ids",
+        applicationId: "app-1",
+      })
+      const byId = Object.fromEntries(manifest.actions.map((action) => [action.id, action]))
+      expect(byId["ashby.note"]?.appliesTo?.events).toEqual([{ kind: "meeting", input: { candidateId: "ids.candidateId" }, promptField: "note" }])
+      expect(byId["ashby.scorecard"]?.appliesTo?.events).toEqual([
+        {
+          kind: "meeting",
+          input: { applicationId: "ids.applicationId", interviewEventId: "ids.interviewEventId" },
+          promptField: "text",
+        },
+      ])
+    } finally {
+      await harness.dispose()
+    }
+  })
+
   test("carries metadata only: no contact details, feedback, transcript or meeting link, and masks a title that has one", async () => {
     const harness = await two([
       record("iv-1", "2026-11-18T10:00:00.000Z", {
@@ -94,7 +125,7 @@ describe("events_list", () => {
         actors: { role: string; id: string; name: string }[]
       }[]
       expect(event).toMatchObject({
-        title: "Screen with [email] — Call [phone]",
+        title: "Screen with [email] - Call [phone]",
         url: "https://app.ashbyhq.com/interviews/iv-1",
         text: "",
         actors: [

@@ -1,36 +1,52 @@
 ---
 
 name: ashby-write
-description: "Before any Ashby change: create a candidate, add a note, add to a job, move or archive an application, submit an interview scorecard, edit an AI screening draft, or report a problem to Ashby. Not for reads."
+description: "Before any Ashby change: create a candidate, add a note, add to a job, move or archive an application, submit an interview scorecard, edit an AI screening draft, or report a problem to Ashby. Confirm the reviewed change; not for reads."
 ---
 
 # Changes in Ashby
 
 Make an Ashby change only when the person asked for it. Before each write call, write one sentence in your reply on what
 the call does and **whom it reaches** (the candidate and the hiring team), then make the call in the same turn. That
-sentence is chat text, not a question: by default the call runs at once. With `access: "ask-changes"` the permission
-prompt is the person's yes, and `read-only` denies the call. Ask in chat first only when something must be chosen: which
-candidate, which job. Declined: say nothing changed and whom it would have reached, and offer your drafted text or a
-retry, never a workaround.
+sentence is chat text, not a question: every own commit (including the local revoke) and every pass-through MCP
+mutation has an explicit ask, so it shows the permission prompt even under `access: "all"` and `ask-changes`, while
+`read-only` denies it before any provider call. Over RPC every non-read needs an answered ask or a verified action
+grant. Ask in chat first only when something must be chosen: which candidate, which job. If the ask is declined, say
+nothing changed and whom it would have reached, do not ask again or route around it, and offer your drafted text or a
+retry after the person decides.
 
 If Ashby's tools are absent, or a call answers `NEEDS_SIGN_IN`, sign in to that account's server: `/connect` and choose
 it, or `opencode mcp auth ashby` (and `opencode mcp auth ashby-<alias>` for another alias). With more than one alias,
-the tool is the alias's server: `ashby-<alias>_<tool>`. The scorecard methods are the one exception: they take `account`
-and need the alias's workspace API key, which the organisation sets in the plugin's setup.
+pass `account` to the plugin's own reads and plans; commits take only `planId`. Pass-through tools take no `account`:
+the alias is the server, `ashby-<alias>_<tool>`. The scorecard methods also need the alias's workspace API key
+(`credential`, `apiKey` or `apiKeyEnv`), which the organisation sets in the plugin's setup. The host owns sign-in:
+requested scopes are shown at review, only verified granted scopes are shown after a fresh probe, and a wrong alias,
+workspace or revoked grant fails closed. Never ask for a password or API key in chat.
 
 ## Whom each change reaches
 
 Each bullet ends with the sentence to write before the call; name the real candidate, job and stage in it.
 
-Two ways to make the same change exist for five of these, and both are safe: a typed action, `plan_*` then its commit,
-which previews the exact call and takes only the `planId` on the second call; and the pass-through tool itself. Prefer
-the typed pair when the tool list shows it, because its preview names whom the change reaches. Never do both for one
-request.
+Four of these changes have a typed action, `plan_*` then its commit, which previews the exact call and takes only the
+`planId` on the second call. The four matching raw pass-through tools ask every time; the typed pair shows more before
+the person decides, so use it:
 
-- The typed pairs are `tools.ashby.plan_note`/`commit_note`, `plan_stage_change`/`commit_stage_change`,
-  `plan_candidate_create`/`commit_candidate_create`, `plan_candidate_consider`/`commit_candidate_consider` and
-  `plan_scorecard`/`submit_scorecard`. Each commit takes only `planId`. `plan_revoke`/`revoke` revokes one alias's
-  sign-in and touches no Ashby record.
+- The four typed pairs beside their pass-through equivalents are `tools.ashby.plan_note`/`commit_note` beside
+  `ashby_add_note_to_candidate`, `plan_stage_change`/`commit_stage_change` beside `ashby_change_application_stage`,
+  `plan_candidate_create`/`commit_candidate_create` beside `ashby_create_candidate`, and
+  `plan_candidate_consider`/`commit_candidate_consider` beside `ashby_consider_candidate_for_job`. Pass-through tools
+  for other operations take no `account`: they act on the alias whose server names them, `ashby_<tool>` for the default
+  account or `ashby-<alias>_<tool>` for another.
+- The scorecard has no pass-through tool: use `tools.ashby.plan_scorecard` and `submit_scorecard` only. Its plan is
+  bound to both its alias and the person named at preview; passing another `account` to the commit or resolving
+  another person is `PLAN_INVALID`, so plan again under the right account and person.
+- Every typed commit takes only `planId`, and the register runs it on the alias its plan recorded; adding `account` to
+  a commit is `PLAN_INVALID`. The other typed plans are bound to that alias and run as its signed-in Ashby user, not as
+  a separately named person. `plan_revoke`/`revoke` revokes one alias's sign-in and touches no Ashby record.
+- A completed plan replayed with the same `planId` returns its first result without a second write. A commit that fails
+  after dispatch, such as an accepted scorecard whose answer names no form instance, is `UNAVAILABLE` with an uncertain
+  outcome: its plan is consumed, a retry is `PLAN_USED`, and you must check Ashby's web app before planning a new one.
+  Never automatically retry or replan an uncertain write.
 
 - `ashby_create_candidate`: a new person record everyone with access to candidates sees. First run
   `ashby_search_records_by_name` on the name, and on the email if the person gave one; with a match, say so and do not
@@ -45,12 +61,14 @@ request.
   draft option. Everyone with access to the profile sees it, people following the candidate may be notified, and so may
   a colleague you @-mention; the candidate is not emailed. Show the note text before the call. "This adds the note
   '[text]' to [name]'s profile, which everyone with access sees, and may notify people following [name]."
-- `ashby_change_application_stage`: moves an application to another stage, or archives it. Both change what the hiring
-  team sees, and either can start that stage's automatic activities: archiving runs the Archived stage's, so the
-  candidate still gets any automated archive email, and an archive closes interview requests that are not scheduled yet
-  (the scheduled ones stay). Make that call only when the person asked for that exact move, never to record a note.
-  "This moves [name]'s application for [job] to [stage]/archives it, which the hiring team sees, and its automations may
-  email [name]."
+- `ashby_change_application_stage` (use `plan_stage_change`/`commit_stage_change`): moves an application to another stage,
+  or archives it. Both change what the hiring team sees, and either can start that stage's automatic activities:
+  archiving runs the Archived stage's, so the candidate still gets any automated archive email, and archiving cancels
+  upcoming scheduled interviews by default. When Ashby's live tool accepts an additional field (such as keeping upcoming
+  interviews), pass it through `extra` on `plan_stage_change`; the preview checks it against the live tool schema when
+  available and shows it word by word. Make that call only when the person asked for that exact move, never to record a
+  note. "This moves [name]'s application for [job] to [stage]/archives it, which the hiring team sees, cancels upcoming
+  scheduled interviews when archived, and its automations may email [name]."
 - `ashby_create_ai_interviewer`, `ashby_create_ai_interviewer_version` and `ashby_update_ai_interviewer_outline`: a
   screening interviewer's draft definition. They change only a **draft**: nothing reaches a candidate until someone
   publishes it and assigns it to a job in Ashby's web app, and no tool here does either. Say that before the call.
@@ -58,14 +76,16 @@ request.
 - `ashby_submit_mcp_feedback`: sends text to Ashby's team. Offer it only when the person wants to report something, and
   show the text first; text written after a failed lookup can carry candidate data. Write it for an engineer (the tool,
   the inputs and the result, with no candidate names, emails or record content). "This sends [text] to Ashby's team."
-- `ashby_plan_scorecard` then `ashby_submit_scorecard`: an interview scorecard with a rating and text, submitted through
-  Ashby's public API. Read the form with `tools.ashby.feedback_form` first, so the rating and the text go to the fields
-  the form has. The preview writes nothing and names the person Ashby will credit; the commit takes only its `planId`
-  and submits as that person, never as the workspace. Show the rating and the text before the commit. "This submits
-  [rating] and the scorecard text for [candidate]'s [interview], credited to you in Ashby."
-- A scorecard needs the alias's workspace API key. If a call answers `NEEDS_SIGN_IN` naming `accounts.<alias>.apiKey` or
-  an environment variable, say the key is not set and how to set it; never ask for the key in chat, never paste one, and
-  never look for another way to submit the scorecard.
+- `tools.ashby.plan_scorecard` then `tools.ashby.submit_scorecard`: an interview scorecard with a rating and text,
+  submitted through Ashby's public API. Read the form with `tools.ashby.feedback_form` first, so the rating and the text
+  go to the fields the form has. The preview writes nothing and names the person Ashby will credit; the commit takes
+  only its `planId` and submits as that person, never as the workspace. Show the rating and the text before the commit.
+  "This submits [rating] and the scorecard text for [candidate]'s [interview], credited to you in Ashby."
+- A scorecard needs the alias's workspace API key. If a call answers `NEEDS_SIGN_IN` naming
+  `accounts.<alias>.credential`, `accounts.<alias>.apiKey` or an environment variable, say the key is not set and how
+  to set it; never ask for the key in chat, never paste one, and never look for another way to submit the scorecard. If
+  Ashby accepts the submission but names no form instance, tell the person the outcome is uncertain and to check
+  Ashby's web app; do not resubmit.
 
 ## AI screening drafts
 
@@ -87,8 +107,11 @@ app. Rejecting is an archive, so it uses the stage tool above. Scheduling or res
 app too.
 
 If a change is refused or asks, that is the person's own configuration: do not edit it, and never work around a refusal
-(no other tool, script, note or route to the same effect). Do not suggest "allow" or "Always allow". Say exactly what to
-change in Ashby's web app: the candidate, the job, the stage, and for an archive the reason the person gives.
+(no other tool, script, note or route to the same effect). Do not suggest "allow" or "Always allow". For a declined
+`PERMISSION_DENIED`, say the change was not made and stop; do not ask again in the same run. For a wrong alias use
+`ACCOUNT_UNKNOWN` or `PLAN_INVALID` recovery: report the real aliases from `status`, then plan under the right one. Say
+exactly what to change in Ashby's web app: the candidate, the job, the stage, and for an archive the reason the person
+gives.
 
 ## Decisions on candidates are the person's
 

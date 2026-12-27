@@ -159,8 +159,6 @@ describe("the tasks snapshot", () => {
   })
 
   test("refuses an answer over the source's maxBytes rather than shortening it", async () => {
-    // The reader keeps at most fifty tasks, so a bound trip is proved on a pipeline of many wide rows, where a full
-    // table can exceed the bound while still being a table the reader understands.
     const stages = Array.from({ length: 30 }, (_, index) => ({ stageId: `stage-${index}`, stageName: `Stage ${index} ${"s".repeat(120)}` }))
     const counts = Object.fromEntries(stages.map((stage) => [stage.stageId, 1]))
     const jobs = Array.from({ length: 10 }, (_, index) => ({ jobId: `job-${index}`, jobTitle: `Job ${index} ${"j".repeat(170)}`, stageCounts: counts }))
@@ -172,6 +170,90 @@ describe("the tasks snapshot", () => {
       expect(answer.message).toContain("65536")
     } finally {
       await run.dispose()
+    }
+  })
+
+  test("accepts fifty tasks and refuses a fifty-first or an incomplete answer rather than truncating", async () => {
+    const tasks = Array.from({ length: 50 }, (_, index) => ({ taskId: `task-${index}`, title: `Task ${index}` }))
+    const atBound = await harness({ tools: { get_pending_tasks: { tasks } } })
+    try {
+      const data = page(await atBound.callTool("tasks_list", {}))["data"] as { items: unknown[] }
+      expect(data.items).toHaveLength(50)
+    } finally {
+      await atBound.dispose()
+    }
+    const overBound = await harness({
+      tools: { get_pending_tasks: { tasks: [...tasks, { taskId: "task-50", title: "Task 50" }] } },
+    })
+    try {
+      const answer = refusal(await overBound.callTool("tasks_list", {}))
+      expect(answer.code).toBe("TOO_LARGE")
+      expect(answer.message).toContain("50")
+      expect(answer.message).toContain("Next step: ")
+    } finally {
+      await overBound.dispose()
+    }
+    for (const incomplete of [
+      { tasks: tasks.slice(0, 2), truncated: true },
+      { tasks: tasks.slice(0, 2), hasMore: true },
+      { tasks: tasks.slice(0, 2), isTruncated: true },
+      { tasks: tasks.slice(0, 2), incomplete: true },
+      { tasks: tasks.slice(0, 2), nextCursor: "cursor-next" },
+      { tasks: tasks.slice(0, 2), total: 3 },
+      { tasks: tasks.slice(0, 2), total: 0 },
+      { tasks: tasks.slice(0, 2), total: "3" },
+      { tasks: tasks.slice(0, 2), truncated: "yes" },
+      { tasks: tasks.slice(0, 2), hasMore: "yes" },
+      { tasks: tasks.slice(0, 2), nextCursor: 7 },
+      { tasks: tasks.slice(0, 2), returnedCount: null },
+    ]) {
+      const marked = await harness({ tools: { get_pending_tasks: incomplete } })
+      try {
+        expect(refusal(await marked.callTool("tasks_list", {})).code).toBe("UNAVAILABLE")
+      } finally {
+        await marked.dispose()
+      }
+    }
+    const complete = await harness({
+      tools: { get_pending_tasks: { tasks: tasks.slice(0, 2), total: 2, totalCount: 2, matchedCount: 2, returnedCount: 2, truncated: false } },
+    })
+    try {
+      const data = page(await complete.callTool("tasks_list", {}))["data"] as { items: unknown[] }
+      expect(data.items).toHaveLength(2)
+    } finally {
+      await complete.dispose()
+    }
+  })
+
+  test("validates nested task groups against their own completion markers and task counts", async () => {
+    const group = { category: "Scorecards", tasks: [{ taskId: "task-1", title: "One task" }] }
+    const complete = await harness({
+      tools: { get_pending_tasks: { groups: [{ ...group, total: 1, returnedCount: 1, truncated: false }] } },
+    })
+    try {
+      const data = page(await complete.callTool("tasks_list", {}))["data"] as { items: unknown[] }
+      expect(data.items).toHaveLength(1)
+    } finally {
+      await complete.dispose()
+    }
+    for (const marker of [
+      { total: 2 },
+      { total: 0 },
+      { totalCount: 0 },
+      { returnedCount: 0 },
+      { truncated: true },
+      { hasMore: true },
+      { nextCursor: "more" },
+      { truncated: "yes" },
+      { hasMore: 0 },
+      { nextCursor: 7 },
+    ]) {
+      const marked = await harness({ tools: { get_pending_tasks: { groups: [{ ...group, ...marker }] } } })
+      try {
+        expect(refusal(await marked.callTool("tasks_list", {})).code).toBe("UNAVAILABLE")
+      } finally {
+        await marked.dispose()
+      }
     }
   })
 })
@@ -250,6 +332,9 @@ describe("the pipeline snapshot", () => {
       expect(refusal(await wrong.callTool("pipeline_read", { jobIds: [] })).code).toBe("INPUT_INVALID")
       expect(refusal(await wrong.callTool("pipeline_read", { jobIds: Array.from({ length: 11 }, (_, index) => `job-${index}`) })).code).toBe("INPUT_INVALID")
       expect(refusal(await wrong.callTool("pipeline_read", { jobIds: ["  "] })).code).toBe("INPUT_INVALID")
+      expect(refusal(await wrong.callTool("pipeline_read", { jobIds: [" job-platform "] })).code).toBe("INPUT_INVALID")
+      expect(refusal(await wrong.callTool("pipeline_read", { jobIds: ["job/1"] })).code).toBe("INPUT_INVALID")
+      expect(wrong.callsOf("work")).toEqual([])
     } finally {
       await wrong.dispose()
     }
@@ -258,6 +343,52 @@ describe("the pipeline snapshot", () => {
       expect(refusal(await broken.callTool("pipeline_read", {})).code).toBe("UNAVAILABLE")
     } finally {
       await broken.dispose()
+    }
+  })
+
+  test("honours a restricted job_ids scope without widening, and refuses requested jobs outside it", async () => {
+    const pipelineOf = (input: Readonly<Record<string, unknown>>) => ({
+      rows: ((input["jobIds"] as readonly string[] | undefined) ?? []).map((id) => ({ job: id, stage: "Screen", count: 1 })),
+    })
+    const run = await harness({
+      tools: { filter_records: { results: [{ id: "job-platform" }, { id: "job-data" }] }, get_job_pipeline: pipelineOf },
+    })
+    try {
+      const scope = { job_ids: ["job-platform", "job-data"] }
+      // Omitted jobIds under a restricted scope inherits the granted set; it never discovers active jobs.
+      const inherited = page(await run.callTool("pipeline_read", { account: "work", scope }))
+      expect((inherited["data"] as { rows: { job: string }[] }).rows.map((row) => row.job)).toEqual(["job-platform", "job-data"])
+      expect(run.callsOf("work").map((call) => call.tool)).toEqual(["get_job_pipeline"])
+      expect(run.callsOf("work")[0]?.input["jobIds"]).toEqual(["job-platform", "job-data"])
+      // An explicit jobIds inside the scope narrows the read to those jobs, with no discovery.
+      const narrowed = page(await run.callTool("pipeline_read", { account: "work", jobIds: ["job-data"], scope }))
+      expect((narrowed["data"] as { rows: { job: string }[] }).rows.map((row) => row.job)).toEqual(["job-data"])
+      expect(run.callsOf("work").map((call) => call.tool)).toEqual(["get_job_pipeline", "get_job_pipeline"])
+      expect(run.callsOf("work")[1]?.input["jobIds"]).toEqual(["job-data"])
+      // A requested job outside the scope is refused before any provider call.
+      const outside = refusal(await run.callTool("pipeline_read", { account: "work", jobIds: ["job-other"], scope }))
+      expect(outside.code).toBe("PERMISSION_DENIED")
+      expect(outside.message).toContain("Next step: ")
+      expect(run.callsOf("work")).toHaveLength(2)
+      // Malformed scope shapes are refused by the method schema before any provider call.
+      for (const badScope of [
+        null,
+        [],
+        {},
+        { job_ids: [] },
+        { job_ids: "job-platform" },
+        { job_ids: ["job/1"] },
+        { job_ids: ["job-platform"], other: ["x"] },
+      ]) {
+        expect(refusal(await run.callTool("pipeline_read", { account: "work", scope: badScope })).code, JSON.stringify(badScope)).toBe("INPUT_INVALID")
+      }
+      expect(refusal(await run.callTool("pipeline_read", { account: "work", jobIds: [], scope })).code).toBe("INPUT_INVALID")
+      expect(run.callsOf("work")).toHaveLength(2)
+      // An ordinary whole-source call with no scope and no jobIds still discovers active jobs.
+      page(await run.callTool("pipeline_read", { account: "work" }))
+      expect(run.callsOf("work").map((call) => call.tool)).toEqual(["get_job_pipeline", "get_job_pipeline", "filter_records", "get_job_pipeline"])
+    } finally {
+      await run.dispose()
     }
   })
 
@@ -271,6 +402,346 @@ describe("the pipeline snapshot", () => {
       await run.dispose()
     }
   })
+
+  test("accepts five hundred pipeline rows and refuses the five hundred and first or an incomplete answer", async () => {
+    const row = (index: number) => ({ job: "Job", stage: `Stage-${index}`, candidates: 0 })
+    const atBound = await harness({
+      tools: { filter_records: JOBS, get_job_pipeline: { rows: Array.from({ length: 500 }, (_, index) => row(index)) } },
+    })
+    try {
+      const data = page(await atBound.callTool("pipeline_read", { jobIds: ["job-a"] }))["data"] as { rows: unknown[] }
+      expect(data.rows).toHaveLength(500)
+      expect(checkOutput("table", data).ok).toBe(true)
+    } finally {
+      await atBound.dispose()
+    }
+    const overBound = await harness({
+      tools: { filter_records: JOBS, get_job_pipeline: { rows: Array.from({ length: 501 }, (_, index) => row(index)) } },
+    })
+    try {
+      const answer = refusal(await overBound.callTool("pipeline_read", { jobIds: ["job-a"] }))
+      expect(answer.code).toBe("TOO_LARGE")
+      expect(answer.message).toContain("500")
+      expect(answer.message).toContain("Next step: ")
+    } finally {
+      await overBound.dispose()
+    }
+    for (const incomplete of [
+      { rows: [row(0)], truncated: true },
+      { rows: [row(0)], hasMore: true },
+      { rows: [row(0)], nextCursor: "cursor-next" },
+    ]) {
+      const marked = await harness({ tools: { filter_records: JOBS, get_job_pipeline: incomplete } })
+      try {
+        expect(refusal(await marked.callTool("pipeline_read", { jobIds: ["job-a"] })).code).toBe("UNAVAILABLE")
+      } finally {
+        await marked.dispose()
+      }
+    }
+  })
+
+  test("guards flat and grouped pipeline counts and malformed envelopes, preserving complete yields", async () => {
+    const row = (stage: string) => ({ job: "Job", stage, candidates: 0 })
+    const flatRows = [row("Screen"), row("Onsite")]
+    for (const key of ["total", "totalCount", "matchedCount", "returnedCount"]) {
+      const overFlat = await harness({ tools: { filter_records: JOBS, get_job_pipeline: { rows: flatRows, [key]: 3 } } })
+      try {
+        const answer = refusal(await overFlat.callTool("pipeline_read", { jobIds: ["job-a"] }))
+        expect(answer.code).toBe("UNAVAILABLE")
+        expect(answer.message).toContain("Next step: ")
+      } finally {
+        await overFlat.dispose()
+      }
+      // One distinct job or two returned rows is a complete yield for these flat rows sharing one job.
+      for (const completeCount of [1, 2]) {
+        const completeFlat = await harness({
+          tools: { filter_records: JOBS, get_job_pipeline: { rows: flatRows, [key]: completeCount, truncated: false } },
+        })
+        try {
+          const data = page(await completeFlat.callTool("pipeline_read", { jobIds: ["job-a"] }))["data"] as { rows: unknown[] }
+          expect(data.rows).toHaveLength(2)
+        } finally {
+          await completeFlat.dispose()
+        }
+      }
+      const zeroFlat = await harness({
+        tools: { filter_records: JOBS, get_job_pipeline: { rows: flatRows, [key]: 0 } },
+      })
+      try {
+        expect(refusal(await zeroFlat.callTool("pipeline_read", { jobIds: ["job-a"] })).code).toBe("UNAVAILABLE")
+      } finally {
+        await zeroFlat.dispose()
+      }
+      const nestedOver = await harness({
+        tools: { filter_records: JOBS, get_job_pipeline: { data: { rows: flatRows, [key]: 3 } } },
+      })
+      try {
+        expect(refusal(await nestedOver.callTool("pipeline_read", { jobIds: ["job-a"] })).code).toBe("UNAVAILABLE")
+      } finally {
+        await nestedOver.dispose()
+      }
+      const overGrouped = await harness({
+        tools: { filter_records: JOBS, get_job_pipeline: { interviewPlans: PIPELINE.interviewPlans, [key]: 3 } },
+      })
+      try {
+        expect(refusal(await overGrouped.callTool("pipeline_read", { jobIds: ["job-a"] })).code).toBe("UNAVAILABLE")
+      } finally {
+        await overGrouped.dispose()
+      }
+      // One returned group or job, or two returned rows, is a complete yield for a grouped answer.
+      for (const completeCount of [1, 2]) {
+        const completeGrouped = await harness({
+          tools: { filter_records: JOBS, get_job_pipeline: { interviewPlans: PIPELINE.interviewPlans, [key]: completeCount } },
+        })
+        try {
+          const data = page(await completeGrouped.callTool("pipeline_read", { jobIds: ["job-a"] }))["data"] as { rows: unknown[] }
+          expect(data.rows).toHaveLength(2)
+        } finally {
+          await completeGrouped.dispose()
+        }
+      }
+    }
+    for (const malformed of [
+      { rows: flatRows, total: "3" },
+      { rows: flatRows, total: 3 },
+      { rows: flatRows, total: -1 },
+      { rows: flatRows, total: 1.5 },
+      { rows: flatRows, returnedCount: null },
+      { rows: flatRows, truncated: "yes" },
+      { rows: flatRows, hasMore: 1 },
+      { rows: flatRows, nextCursor: 7 },
+      { data: { interviewPlans: PIPELINE.interviewPlans, total: 3 } },
+    ]) {
+      const marked = await harness({ tools: { filter_records: JOBS, get_job_pipeline: malformed } })
+      try {
+        const answer = refusal(await marked.callTool("pipeline_read", { jobIds: ["job-a"] }))
+        expect(answer.code).toBe("UNAVAILABLE")
+        expect(answer.message).toContain("Next step: ")
+      } finally {
+        await marked.dispose()
+      }
+    }
+    // A valid first group followed by a malformed group refuses the whole table, never returning a partial one.
+    const partial = await harness({
+      tools: {
+        filter_records: JOBS,
+        get_job_pipeline: { interviewPlans: [PIPELINE.interviewPlans[0], { stages: [{ stageId: "s" }], jobs: [] }] },
+      },
+    })
+    try {
+      expect(refusal(await partial.callTool("pipeline_read", { jobIds: ["job-a"] })).code).toBe("UNAVAILABLE")
+    } finally {
+      await partial.dispose()
+    }
+    // A flat row's own `total` is its candidate count, not an envelope count, so a complete row still answers.
+    for (const flatCandidateTotalAnswer of [
+      { rows: [{ job: "Job", stage: "Screen", total: 42 }] },
+      { rows: [{ job: "Job", stage: "Screen", total: 42 }], total: 1 },
+    ]) {
+      const flatCandidateTotal = await harness({
+        tools: { filter_records: JOBS, get_job_pipeline: flatCandidateTotalAnswer },
+      })
+      try {
+        const data = page(await flatCandidateTotal.callTool("pipeline_read", { jobIds: ["job-a"] }))["data"] as { rows: unknown[] }
+        expect(data.rows).toEqual([{ job: "Job", stage: "Screen", candidates: 42 }])
+      } finally {
+        await flatCandidateTotal.dispose()
+      }
+    }
+    // An empty plan group with one returned group is complete and yields an empty table.
+    const emptyGroup = await harness({
+      tools: { filter_records: JOBS, get_job_pipeline: { interviewPlans: [{ stages: [], jobs: [] }], total: 1 } },
+    })
+    try {
+      const data = page(await emptyGroup.callTool("pipeline_read", { jobIds: ["job-a"] }))["data"] as { rows: unknown[] }
+      expect(data.rows).toEqual([])
+    } finally {
+      await emptyGroup.dispose()
+    }
+  })
+
+  test("counts distinct jobs for flat rows sharing one job and rejects an impossible zero total", async () => {
+    const sharedJobRows = [
+      { job: "Platform Engineer", stage: "Screen", candidates: 0 },
+      { job: "Platform Engineer", stage: "Onsite", candidates: 0 },
+    ]
+    for (const key of ["total", "totalCount", "matchedCount", "returnedCount"]) {
+      const complete = await harness({
+        tools: { filter_records: JOBS, get_job_pipeline: { rows: sharedJobRows, [key]: 1 } },
+      })
+      try {
+        const data = page(await complete.callTool("pipeline_read", { jobIds: ["job-a"] }))["data"] as { rows: unknown[] }
+        expect(data.rows).toHaveLength(2)
+      } finally {
+        await complete.dispose()
+      }
+      const zero = await harness({
+        tools: { filter_records: JOBS, get_job_pipeline: { rows: sharedJobRows, [key]: 0 } },
+      })
+      try {
+        expect(refusal(await zero.callTool("pipeline_read", { jobIds: ["job-a"] })).code).toBe("UNAVAILABLE")
+      } finally {
+        await zero.dispose()
+      }
+    }
+    const twoJobs = [
+      { job: "Job A", stage: "Screen", candidates: 0 },
+      { job: "Job B", stage: "Screen", candidates: 0 },
+    ]
+    const twoJobsComplete = await harness({
+      tools: { filter_records: JOBS, get_job_pipeline: { rows: twoJobs, total: 2 } },
+    })
+    try {
+      const data = page(await twoJobsComplete.callTool("pipeline_read", { jobIds: ["job-a"] }))["data"] as { rows: unknown[] }
+      expect(data.rows).toHaveLength(2)
+    } finally {
+      await twoJobsComplete.dispose()
+    }
+    const twoJobsWrong = await harness({
+      tools: { filter_records: JOBS, get_job_pipeline: { rows: twoJobs, total: 1 } },
+    })
+    try {
+      expect(refusal(await twoJobsWrong.callTool("pipeline_read", { jobIds: ["job-a"] })).code).toBe("UNAVAILABLE")
+    } finally {
+      await twoJobsWrong.dispose()
+    }
+  })
+
+  test("validates each pipeline group's own flags, cursors and counts against its own returned facts", async () => {
+    const group = PIPELINE.interviewPlans[0]! // two rows, one distinct job, two stage definitions
+    for (const key of ["total", "totalCount", "matchedCount", "returnedCount"]) {
+      for (const completeCount of [1, 2]) {
+        const complete = await harness({
+          tools: { filter_records: JOBS, get_job_pipeline: { interviewPlans: [{ ...group, [key]: completeCount }] } },
+        })
+        try {
+          const data = page(await complete.callTool("pipeline_read", { jobIds: ["job-a"] }))["data"] as { rows: unknown[] }
+          expect(data.rows).toHaveLength(2)
+        } finally {
+          await complete.dispose()
+        }
+      }
+      for (const badCount of [0, 3]) {
+        const bad = await harness({
+          tools: { filter_records: JOBS, get_job_pipeline: { interviewPlans: [{ ...group, [key]: badCount }] } },
+        })
+        try {
+          expect(refusal(await bad.callTool("pipeline_read", { jobIds: ["job-a"] })).code).toBe("UNAVAILABLE")
+        } finally {
+          await bad.dispose()
+        }
+      }
+    }
+    for (const marker of [
+      { truncated: true },
+      { hasMore: true },
+      { isTruncated: true },
+      { incomplete: true },
+      { nextCursor: "more" },
+      { truncated: "yes" },
+      { hasMore: 0 },
+      { nextCursor: 7 },
+      { total: "1" },
+      { total: -1 },
+    ]) {
+      const marked = await harness({
+        tools: { filter_records: JOBS, get_job_pipeline: { interviewPlans: [{ ...group, ...marker }] } },
+      })
+      try {
+        expect(refusal(await marked.callTool("pipeline_read", { jobIds: ["job-a"] })).code).toBe("UNAVAILABLE")
+      } finally {
+        await marked.dispose()
+      }
+    }
+    const small = {
+      interviewPlanName: "Data plan",
+      stages: [{ stageId: "stage-offer", stageName: "Offer" }],
+      jobs: [{ jobId: "job-data", jobTitle: "Data Analyst", stageCounts: { "stage-offer": 1 } }],
+    }
+    const completeGroups = await harness({
+      tools: { filter_records: JOBS, get_job_pipeline: { interviewPlans: [group, { ...small, total: 1 }] } },
+    })
+    try {
+      const data = page(await completeGroups.callTool("pipeline_read", { jobIds: ["job-a"] }))["data"] as { rows: unknown[] }
+      expect(data.rows).toHaveLength(3)
+    } finally {
+      await completeGroups.dispose()
+    }
+    const truncatedSecond = await harness({
+      tools: { filter_records: JOBS, get_job_pipeline: { interviewPlans: [group, { ...small, total: 2 }] } },
+    })
+    try {
+      expect(refusal(await truncatedSecond.callTool("pipeline_read", { jobIds: ["job-a"] })).code).toBe("UNAVAILABLE")
+    } finally {
+      await truncatedSecond.dispose()
+    }
+  })
+
+  test("discovers ten jobs, refuses eleven explicitly, and counts all jobs through jobIds batches", async () => {
+    const pipelineOf = (input: Readonly<Record<string, unknown>>) => {
+      const ids = (input["jobIds"] as readonly string[] | undefined) ?? []
+      return { rows: ids.map((id) => ({ job: id, stage: "Screen", count: 1 })) }
+    }
+    const ten = Array.from({ length: 10 }, (_, index) => ({ id: `job-${index}` }))
+    const atBound = await harness({ tools: { filter_records: { results: ten }, get_job_pipeline: pipelineOf } })
+    try {
+      const data = page(await atBound.callTool("pipeline_read", {}))["data"] as { rows: unknown[] }
+      expect(data.rows).toHaveLength(10)
+      expect(atBound.callsOf("work").map((call) => call.tool)).toEqual(["filter_records", "get_job_pipeline"])
+      expect(atBound.callsOf("work")[1]?.input["jobIds"]).toEqual(ten.map((job) => job.id))
+    } finally {
+      await atBound.dispose()
+    }
+    const twelve = Array.from({ length: 12 }, (_, index) => ({ id: `job-${index}` }))
+    const overBound = await harness({ tools: { filter_records: { results: twelve }, get_job_pipeline: pipelineOf } })
+    try {
+      const answer = refusal(await overBound.callTool("pipeline_read", {}))
+      expect(answer.code).toBe("TOO_LARGE")
+      expect(answer.message).toContain("10")
+      expect(answer.message).toContain("batches")
+      expect(overBound.callsOf("work").map((call) => call.tool)).toEqual(["filter_records"])
+    } finally {
+      await overBound.dispose()
+    }
+    const paged = await harness({ tools: { filter_records: { results: twelve }, get_job_pipeline: pipelineOf } })
+    try {
+      const first = page(await paged.callTool("pipeline_read", { jobIds: twelve.slice(0, 10).map((job) => job.id) }))
+      const second = page(await paged.callTool("pipeline_read", { jobIds: twelve.slice(10).map((job) => job.id) }))
+      const rows = [...(first["data"] as { rows: { job: string }[] }).rows, ...(second["data"] as { rows: { job: string }[] }).rows]
+      expect(rows.map((row) => row.job)).toEqual(twelve.map((job) => job.id))
+      expect(paged.callsOf("work").map((call) => call.tool)).toEqual(["get_job_pipeline", "get_job_pipeline"])
+    } finally {
+      await paged.dispose()
+    }
+  })
+
+  test("refuses an incomplete or malformed filter_records answer before counting any job", async () => {
+    for (const filter_records of [
+      { results: [{ id: "job-a" }], hasMore: true },
+      { results: [{ id: "job-a" }], truncated: true },
+      { results: [{ id: "job-a" }], isTruncated: true },
+      { results: [{ id: "job-a" }], incomplete: true },
+      { results: [{ id: "job-a" }], nextCursor: "more" },
+      { results: [{ id: "job-a" }], total: 2 },
+      { results: [{ id: "job-a" }], total: 0 },
+      { results: [{ id: "job-a" }], total: "2" },
+      { results: [{ id: "job-a" }], total: -1 },
+      { results: [{ id: "job-a" }], truncated: "yes" },
+      { results: [{ id: "job-a" }], hasMore: "yes" },
+      { results: [{ id: "job-a" }], nextCursor: 7 },
+      { results: [{ id: "job-a" }], returnedCount: null },
+      { results: [{ id: "job-a" }, { nope: true }] },
+      { results: [{ id: "job-a" }, { id: "x".repeat(200) }] },
+    ]) {
+      const run = await harness({ tools: { filter_records, get_job_pipeline: PIPELINE } })
+      try {
+        expect(refusal(await run.callTool("pipeline_read", {})).code).toBe("UNAVAILABLE")
+        expect(run.callsOf("work").map((call) => call.tool)).toEqual(["filter_records"])
+      } finally {
+        await run.dispose()
+      }
+    }
+  })
 })
 
 /** Plan one action, commit it, and answer both. */
@@ -282,7 +753,7 @@ async function planCommit(run: Awaited<ReturnType<typeof harness>>, preview: str
 
 describe("the typed writes", () => {
   test("a note is previewed, then added with add_note_to_candidate", async () => {
-    const run = await harness()
+    const run = await harness({}, true)
     try {
       const { planned, committed } = await planCommit(run, "plan_note", { candidateId: CANDIDATE, note: "Strong systems background." }, "commit_note")
       expect(planned["method"]).toBe("commit_note")
@@ -298,7 +769,7 @@ describe("the typed writes", () => {
   })
 
   test("a stage change is previewed, then moved with change_application_stage", async () => {
-    const run = await harness()
+    const run = await harness({}, true)
     try {
       const { planned, committed } = await planCommit(
         run,
@@ -308,6 +779,7 @@ describe("the typed writes", () => {
       )
       expect(planned["method"]).toBe("commit_stage_change")
       expect(planned["output"]).toMatchObject({ applicationId: APPLICATION, stageId: "stage-onsite-01", moved: true })
+      expect((planned["changes"] as string[])[0]).toMatch(/^May email the candidate\./)
       expect(committed).toMatchObject({ applicationId: APPLICATION, stageId: "stage-onsite-01", moved: true, trust: "untrusted" })
       expect(run.callsOf("work").map((call) => call.tool)).toEqual(["change_application_stage"])
     } finally {
@@ -315,8 +787,116 @@ describe("the typed writes", () => {
     }
   })
 
+  test("an archive preview states mail first and that upcoming scheduled interviews are cancelled, even with UUIDs", async () => {
+    const reasonId = "bbc1f83d-10b5-44d9-90f1-9de5749a8a0f"
+    const run = await harness({}, true)
+    try {
+      const planned = page(await run.callTool("plan_stage_change", { account: "work", applicationId: APPLICATION, stageId: JOB, archiveReasonId: reasonId }))
+      const changes = planned["changes"] as string[]
+      expect(changes[0]).toBe("May email the candidate. Upcoming scheduled interviews are cancelled.")
+      expect(changes[0]?.length).toBeLessThan(160)
+      expect(changes[1]).toContain(APPLICATION)
+      expect(changes[1]).toContain(reasonId)
+      expect(run.callsOf("work")).toEqual([])
+    } finally {
+      await run.dispose()
+    }
+  })
+
+  test("stage change forwards extra vendor fields, shows them word by word, and validates them against the live tool schema", async () => {
+    const liveSchema = {
+      type: "object",
+      properties: {
+        applicationId: { type: "string" },
+        stageId: { type: "string" },
+        archiveReasonId: { type: "string" },
+        reason: { type: "string" },
+        keepScheduledInterviews: { type: "boolean" },
+      },
+      required: ["applicationId", "stageId"],
+      additionalProperties: false,
+    }
+    const run = await harness({ toolSchemas: { change_application_stage: liveSchema } }, true)
+    try {
+      const reasonId = "bbc1f83d-10b5-44d9-90f1-9de5749a8a0f"
+      const { planned, committed } = await planCommit(
+        run,
+        "plan_stage_change",
+        {
+          applicationId: APPLICATION,
+          stageId: JOB,
+          archiveReasonId: reasonId,
+          extra: { keepScheduledInterviews: true },
+        },
+        "commit_stage_change",
+      )
+      const changes = planned["changes"] as string[]
+      expect(changes[0]).toContain("May email the candidate.")
+      expect(changes[0]).toContain("Upcoming scheduled interviews are cancelled by default")
+      expect(changes).toContain("Extra keepScheduledInterviews: true")
+      expect(planned["output"]).toMatchObject({ extra: { keepScheduledInterviews: true } })
+      expect(committed).toMatchObject({ extra: { keepScheduledInterviews: true } })
+      expect(run.callsOf("work")[0]?.input).toMatchObject({
+        applicationId: APPLICATION,
+        stageId: JOB,
+        archiveReasonId: reasonId,
+        keepScheduledInterviews: true,
+      })
+
+      // Unknown extra field rejected by live schema.
+      expect(
+        refusal(
+          await run.callTool("plan_stage_change", {
+            account: "work",
+            applicationId: APPLICATION,
+            stageId: JOB,
+            extra: { bogusField: true },
+          }),
+        ).code,
+      ).toBe("INPUT_INVALID")
+
+      // Wrong type rejected by live schema.
+      expect(
+        refusal(
+          await run.callTool("plan_stage_change", {
+            account: "work",
+            applicationId: APPLICATION,
+            stageId: JOB,
+            extra: { keepScheduledInterviews: "yes" },
+          }),
+        ).code,
+      ).toBe("INPUT_INVALID")
+
+      // Reserved top-level field cannot be overridden through extra.
+      expect(
+        refusal(
+          await run.callTool("plan_stage_change", {
+            account: "work",
+            applicationId: APPLICATION,
+            stageId: JOB,
+            extra: { stageId: "other" },
+          }),
+        ).code,
+      ).toBe("INPUT_INVALID")
+
+      // Over-long extra field value is refused instead of truncated.
+      expect(
+        refusal(
+          await run.callTool("plan_stage_change", {
+            account: "work",
+            applicationId: APPLICATION,
+            stageId: JOB,
+            extra: { keepScheduledInterviews: "x".repeat(600) },
+          }),
+        ).code,
+      ).toBe("INPUT_INVALID")
+    } finally {
+      await run.dispose()
+    }
+  })
+
   test("a candidate is previewed, then created with create_candidate", async () => {
-    const run = await harness()
+    const run = await harness({}, true)
     try {
       const { planned, committed } = await planCommit(
         run,
@@ -335,9 +915,11 @@ describe("the typed writes", () => {
   })
 
   test("a candidate is considered for a job with consider_candidate_for_job", async () => {
-    const run = await harness()
+    const run = await harness({}, true)
     try {
-      const { committed } = await planCommit(run, "plan_candidate_consider", { candidateId: CANDIDATE, jobId: JOB }, "commit_candidate_consider")
+      const { planned, committed } = await planCommit(run, "plan_candidate_consider", { candidateId: CANDIDATE, jobId: JOB }, "commit_candidate_consider")
+      expect((planned["changes"] as string[])[0]).toMatch(/^May email the candidate\./)
+      expect((planned["changes"] as string[])[0]?.slice(0, 160)).toContain("May email the candidate.")
       expect(committed).toEqual({ account: "work", candidateId: CANDIDATE, jobId: JOB, applied: true, trust: "untrusted" })
       expect(run.callsOf("work").map((call) => call.tool)).toEqual(["consider_candidate_for_job"])
     } finally {
@@ -346,7 +928,7 @@ describe("the typed writes", () => {
   })
 
   test("a revoke is previewed, then revoked without reaching Ashby", async () => {
-    // `revoke` narrows the access setting to an ask of its own, so the harness answers the ask the person was shown.
+    // Every commit asks under access all, so the harness answers the ask the person was shown.
     const run = await harness({}, true)
     try {
       const { planned, committed } = await planCommit(run, "plan_revoke", {}, "revoke")
@@ -367,6 +949,28 @@ describe("the typed writes", () => {
       expect(declined.callsOf("work")).toEqual([])
       // The alias stays signed in when the ask is declined.
       expect(page(await declined.callTool("status", {}))["accounts"]).toEqual([expect.objectContaining({ alias: "work", state: "ready" })])
+    } finally {
+      await declined.dispose()
+    }
+  })
+
+  test("every typed remote commit asks under access all; a declined ask leaves Ashby untouched", async () => {
+    const declined = await harness()
+    try {
+      const cases: readonly [string, Record<string, unknown>, string][] = [
+        ["plan_note", { candidateId: CANDIDATE, note: "A note." }, "commit_note"],
+        ["plan_stage_change", { applicationId: APPLICATION, stageId: "stage-onsite-01" }, "commit_stage_change"],
+        ["plan_candidate_create", { name: "Robin Example" }, "commit_candidate_create"],
+        ["plan_candidate_consider", { candidateId: CANDIDATE, jobId: JOB }, "commit_candidate_consider"],
+      ]
+      for (const [preview, input, commit] of cases) {
+        const planned = page(await declined.callTool(preview, { account: "work", ...input }))
+        const answer = refusal(await declined.callTool(commit, { planId: planned["planId"] }))
+        expect({ commit, code: answer.code }).toEqual({ commit, code: "PERMISSION_DENIED" })
+        expect(answer.message).toContain("Do not ask again")
+      }
+      expect(declined.callsOf("work")).toEqual([])
+      expect(declined.emitted).toEqual([])
     } finally {
       await declined.dispose()
     }

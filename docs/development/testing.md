@@ -1,10 +1,10 @@
 # Testing and checks
 
-CI has six jobs on the `boxd-public` runner. `plugin` calls the organisation's reusable plugin CI (lint, typecheck, the
-committed bundle, the tests, `plugin-kit check` and the generated docs), and `pack` imports the packed entry. `docs`
-builds this site with `mkdocs build --strict` and proves it carries the self-hosted faces and asks no font host.
-`actionlint` lints every workflow with the organisation's runner labels, and `brand` runs the repository's brand guard.
-The required status check is `ci`, and it needs every one of them.
+CI has six check jobs on the `boxd-public` runner plus the aggregate `ci` job. `plugin` calls the organisation's
+reusable plugin CI (lint, typecheck, the committed bundle, the tests, `plugin-kit check` and the generated docs), and
+`pack` imports the packed entry. `docs` builds this site with `mkdocs build --strict` and proves it carries the
+self-hosted faces and asks no font host. `actionlint` lints every workflow with the organisation's runner labels, and
+`brand` runs the repository's brand guard. The required status check is `ci`, and it needs every one of them.
 
 ## Locally
 
@@ -17,12 +17,14 @@ python3 -m venv .venv && .venv/bin/pip install -r docs/requirements.txt
 bash scripts/brand-guard.sh
 ```
 
+The plugin supports OpenCode `2.6.7` and claims no tested stock release. No test uses a real Ashby account, credential or paid call; provider doubles are local and synthetic.
+
 `npm run check` runs, in order:
 
 1. `biome check .` for lint and format;
 2. `tsc --noEmit`;
 3. `npm run bundle` and a diff of the committed `dist/`;
-4. `vitest run`, the unit, conformance and real 2.5.1 host tests;
+4. `vitest run`, the unit, conformance and embedded 2.6.7 host tests (no stock binary claim);
 5. `plugin-kit check`, the T0, declaration, recordings, T1 and unsupported-host cases;
 6. `npm pack` and an import of the packed entry.
 
@@ -55,8 +57,31 @@ synthetic aliases. Regenerate it after changing an answer:
 UPDATE_FIXTURES=1 npx vitest run test/conformance/fixture.test.ts
 ```
 
-Every person, job, id and link in it is invented. For a real-account recording, use
-`npx plugin-kit record --account <alias>`; it redacts secrets and personal data before writing.
+Every person, job, id and link in it is invented. `fixtures/sign-in.json` supplies neutral and alternate-brand
+connection-screen cases plus wrong-account, workspace, revoked, callback and scope cases. `test/unit/beta-scenario.test.ts`
+exercises the synthetic interview, review, scorecard, declined stage change, pipeline, signal, auth and uncertain-outcome
+paths. For a real-account recording in a separate authorised environment, `npx plugin-kit record --account <alias>`
+redacts secrets and personal data before writing.
+
+## Limits
+
+- The embedded conformance host supplies empty account profiles, so its live RPC confirmation check cannot plan
+  `plan_scorecard`: planning reads the feedback form and resolves the person with the alias's workspace API key. The kit
+  therefore reports one `T1.rpc-confirmation` warning for `submit_scorecard`; the recorded RPC refusal and
+  `test/unit/beta-scenario.test.ts` prove refusal with a valid synthetic plan and approved execution. Wiring a synthetic
+  workspace credential into the live host check belongs to the upstream contract host work (#230/#231).
+- The repository contract pin is `@we-the-rebel-alliance/plugin-contract` v0.0.0-beta.1, at commit `db6f0b6c3d407022e0ec8527df9063589a33fc10`; never
+  commit a local dependency path.
+- `test/unit/read-policy.test.ts` checks the installed `ashby.pipeline` declaration through `checkManifest`,
+  `compileReadPolicySource`, `resolveSelection` and `resolveReadPolicyParams`; the handler tests cover its accepted
+  `jobIds` and restricted `scope.job_ids` input. The kit's authority binding checks that the named `jobIds` capability
+  is present and that its authorised value equals the requested `jobIds`; the account, scope and destination check
+  remains a host requirement. The plugin handler enforces the supplied restricted `scope.job_ids`
+  locally, and this version installs no production host grant route.
+- This version claims no tested stock OpenCode binary (`tested: []`). Passing these checks proves only the
+  implementation and scripted fixtures.
+- Provider calls in tests use local synthetic doubles, not real Ashby
+  compatibility.
 
 ## More
 

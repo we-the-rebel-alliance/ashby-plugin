@@ -46,11 +46,12 @@ export async function serverRecord(context: HostContext, alias: string): Promise
   const name = serverName(alias)
   const server = (await context.mcp.list()).data.find((entry) => entry.name === name)
   if (server === undefined) return { name, state: "missing" }
-  const state = server.status.status
+  const status: { readonly status?: ServerState; readonly error?: string } | undefined = server.status
+  const state = status?.status ?? "pending"
   return {
     name,
     state,
-    ...(state === "failed" ? { reason: server.status.error } : {}),
+    ...(state === "failed" ? { reason: status?.error ?? "the server failed" } : {}),
     ...(server.integrationID === undefined ? {} : { integrationID: server.integrationID }),
   }
 }
@@ -79,9 +80,6 @@ export interface AccountsContext {
     | undefined
 }
 
-const hostContextIsAccountsContext = (context: Pick<Plugin.Context, "integration" | "mcp" | "event">): AccountsContext => context
-void hostContextIsAccountsContext
-
 /** Non-secret per-alias summary returned by `accounts_list`. */
 export interface AccountListEntry {
   readonly account: string
@@ -93,7 +91,7 @@ export interface AccountListEntry {
 }
 
 /** Account registration result with per-alias revoke cleanup and watcher disposal. */
-export interface AshbyAccountsRegistration extends AccountsRegistration {
+interface AshbyAccountsRegistration extends AccountsRegistration {
   revoke(alias: string): Promise<void>
   dispose(): Promise<void>
 }
@@ -130,7 +128,7 @@ export async function accountDetailsFor(context: AccountsContext, alias: string)
     ...(integrationID === undefined ? {} : { integrationID }),
     ...(credentialID === undefined ? {} : { credentialID }),
     ...(label === undefined ? {} : { label }),
-    active: entry?.status.status === "connected",
+    active: entry?.status?.status === "connected",
   }
 }
 
@@ -164,7 +162,7 @@ export async function registerAshbyAccounts(
     const name = serverName(alias)
     const entry = (await context.mcp.list().catch(() => undefined))?.data.find((item) => item.name === name)
     if (entry === undefined) return
-    const connected = entry.status.status === "connected"
+    const connected = entry.status?.status === "connected"
     let credentialID: string | undefined
     if (entry.integrationID !== undefined && context.integration.connection !== undefined) {
       const active = await context.integration.connection.active(entry.integrationID).catch(() => undefined)
@@ -175,7 +173,7 @@ export async function registerAshbyAccounts(
     const previous = lastState.get(alias)
     lastState.set(alias, { connected, ...(credentialID === undefined ? {} : { credentialID }) })
     if (previous === undefined) return
-    const disconnected = previous.connected && (entry.status.status === "needs_auth" || !connected)
+    const disconnected = previous.connected && (entry.status?.status === "needs_auth" || !connected)
     const credentialDropped = previous.credentialID !== undefined && credentialID === undefined
     const credentialReplaced = previous.credentialID !== undefined && credentialID !== undefined && previous.credentialID !== credentialID
     if (disconnected || credentialDropped || credentialReplaced) {

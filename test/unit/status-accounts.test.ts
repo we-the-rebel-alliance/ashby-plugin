@@ -39,8 +39,8 @@ describe("status", () => {
         expect(Object.keys(answer).sort()).toEqual(["accounts", "host", "name", "nextStep", "state", "unguardedAgents", "version"])
         expect(answer).toMatchObject({
           name: "ashby",
-          version: "0.0.10",
-          host: { version: "2.6.4", range: ">=2.5.1 <2.7.0", tested: ["2.6.4"] },
+          version: "0.0.0-beta",
+          host: { version: "2.6.7", range: "2.6.7", tested: [] },
           state: "ready",
           accounts: [{ alias: "default", state: "ready" }],
           unguardedAgents: [],
@@ -182,12 +182,6 @@ describe("accounts", () => {
   })
 
   test("registers, lists, resolves and revokes default, work and personal independently without mutating active credentials", async () => {
-    let activateCalls = 0
-    const unusedActivate = async () => {
-      activateCalls += 1
-    }
-    void unusedActivate
-
     const harness = await startHarness({
       accounts: {
         default: { interviews: WORK },
@@ -205,7 +199,6 @@ describe("accounts", () => {
       const compiled = inlineOutputSchema(ACCOUNTS_SCHEMA)
       expect(compiled.problem).toBeUndefined()
       expect(compiled.check?.(listed).ok).toBe(true)
-      expect(activateCalls).toBe(0)
       expect(listed).toEqual({
         accounts: [
           { account: "default", server: "ashby", integrationID: "ashby", credentialID: "cred-default", label: "Ashby sign-in", active: true },

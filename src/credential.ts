@@ -1,28 +1,30 @@
 /**
  * The workspace credential and the person a call acts as (`contract §5`): one Ashby API key per alias, read from the
- * hosted setup or a named environment variable, and the Ashby user id every write is attributed to.
+ * contract `credential` descriptor, the hosted `apiKey` or a named environment variable, and the Ashby user id every
+ * write is attributed to.
  *
  * Two values matter here and nothing else stores them:
  *
  * - **The key.** Ashby's public API accepts only HTTP Basic auth with a workspace API key, so the plugin must hold one
- *   per alias to read a feedback form or submit a scorecard. It comes from `accounts.<alias>.apiKey`, which a host may
- *   fill from its own setup, or from `accounts.<alias>.apiKeyEnv`, which names an environment variable and never holds
- *   a value. A key is never written to a log, a status line, an answer, an error or a fixture: `maskSecret` removes it
- *   from any line that carries one, and this module is the only place the value is read.
+ *   per alias to read a feedback form or submit a scorecard. It comes from `accounts.<alias>.credential` (an `env` or
+ *   `pasted` contract descriptor), `accounts.<alias>.apiKey`, which a host may fill from its own setup, or from
+ *   `accounts.<alias>.apiKeyEnv`, which names an environment variable and never holds a value. A key is never written
+ *   to a log, a status line, an answer, an error or a fixture: `maskSecret` removes it from any line that carries one,
+ *   and this module is the only place the value is read.
  * - **The person.** Ashby attributes a write to the API key's service user unless the request carries
- *   `X-On-Behalf-Of: <userId>` and a `userId`. The address is `accounts.<alias>.userEmail` when set, else the email that
- *   OpenCode's sign-in for the alias's MCP server reports; the id is resolved with `user.search` and cached in memory
- *   for the process, never on disk.
+ *   `X-On-Behalf-Of: <userId>` and a `userId`. The address is the host-asserted principal email when present, else
+ *   `accounts.<alias>.userEmail` when set, else the email that OpenCode's sign-in for the alias's MCP server reports;
+ *   the id is resolved with `user.search` and cached in memory for the process, never on disk.
  *
- * This module is the seam for `plugin-contract#172`: once the contract declares an alias's organisation credential and
- * the person on `MethodCall`, `readWorkspaceKey` and `actingAddress` read those instead, and every other module keeps
- * its shape.
+ * `readWorkspaceKey` prefers the contract's `credential` descriptor, then `apiKey`, then `apiKeyEnv`; `actingAddress`
+ * prefers a host-asserted principal email, then `userEmail`, then the sign-in address. Every other module keeps its
+ * shape over those two values.
  */
 import type { AccountProfile } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import { resolveCredential } from "@we-the-rebel-alliance/plugin-contract/credentials"
 
 /** Ashby's own id for a person, as `user.search` returns it. */
-export type AshbyUserId = string
+type AshbyUserId = string
 
 /** A resolved workspace key: the alias it belongs to, its value, and where it came from. */
 export interface WorkspaceKey {
@@ -72,10 +74,10 @@ export function workspaceProfile(profile: AccountProfile | undefined): Workspace
 
 /**
  * A key's value, or one of the reasons it cannot be used. `env` names a variable and is read from the environment at
- * call time; a blank value, a value with surrounding spaces, or a variable that is not set is a problem with a next step.
- * The message never repeats the value.
+ * call time; a blank value or a variable that is not set is a problem with a next step. The message never repeats the
+ * value.
  */
-export type KeyProblem = { readonly problem: string; readonly next: string }
+type KeyProblem = { readonly problem: string; readonly next: string }
 
 /** The alias's workspace key, from contract `resolveCredential` first, then `apiKey` / `apiKeyEnv`. */
 export function readWorkspaceKey(
@@ -109,7 +111,7 @@ export function readWorkspaceKey(
     if (secret === "")
       return {
         problem: `accounts.${alias}.apiKey is blank`,
-        next: `Set accounts.${alias}.apiKey to the workspace API key, or use accounts.${alias}.apiKeyEnv and set that variable.`,
+        next: `Set accounts.${alias}.apiKey to the workspace API key, use a credential descriptor, or use accounts.${alias}.apiKeyEnv and set that variable.`,
       }
     return { alias, secret, source: "pasted" }
   }
@@ -157,11 +159,10 @@ export function actingAddress(profile: AccountProfile | undefined, signInEmail: 
  * A cache of resolved people, one per alias and address, in memory only. `user.search` is a read that costs a call, and
  * an alias's person does not change inside a process; a failed lookup is not cached, so a fixed address is asked again.
  */
-export interface PersonCache {
+interface PersonCache {
   get(alias: string, email: string): Person | undefined
   set(alias: string, person: Person): void
   delete(alias: string): void
-  clear(): void
 }
 
 export function personCache(): PersonCache {
@@ -178,17 +179,5 @@ export function personCache(): PersonCache {
         if (entry.startsWith(prefix)) held.delete(entry)
       }
     },
-    clear: () => held.clear(),
   }
-}
-
-/** The person's name from a `user.search` result, when it carries one. */
-export function personFrom(entry: Record<string, unknown>): Person | undefined {
-  const id = typeof entry["id"] === "string" ? entry["id"].trim() : ""
-  const email = typeof entry["email"] === "string" ? entry["email"].trim() : ""
-  if (id === "" || !isEmail(email)) return undefined
-  const first = typeof entry["firstName"] === "string" ? entry["firstName"].trim() : ""
-  const last = typeof entry["lastName"] === "string" ? entry["lastName"].trim() : ""
-  const name = [first, last].filter((part) => part !== "").join(" ")
-  return { id, email, ...(name === "" ? {} : { name }) }
 }

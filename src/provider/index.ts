@@ -10,10 +10,11 @@
  * `list_interviews` is the plugin's one direct Ashby read. `owner` reads OpenCode's sign-in for the alias's server and
  * calls Ashby for nothing: Ashby has no tool that names the signed-in user.
  */
+import { randomUUID } from "node:crypto"
 import type { Plugin } from "@opencode/plugin"
 import { toolAction } from "@we-the-rebel-alliance/plugin-contract/access"
 import { redactReason } from "@we-the-rebel-alliance/plugin-contract/accounts"
-import { RegisterError, refusal } from "@we-the-rebel-alliance/plugin-contract/register"
+import { type McpActionAllowance, RegisterError, refusal } from "@we-the-rebel-alliance/plugin-contract/register"
 import { type HostContext, type ServerRecord, serverRecord } from "../accounts.ts"
 import { LIST_TOOL } from "./interviews.ts"
 
@@ -60,6 +61,8 @@ export interface Provider {
   listInterviews(call: ProviderCall, input: Readonly<Record<string, unknown>>): Promise<unknown>
   /** One call of any of the alias's Ashby MCP tools, by the tool's own name. */
   tool(call: ProviderCall, tool: string, input: Readonly<Record<string, unknown>>): Promise<unknown>
+  /** The live input schema an alias's MCP tool advertises, if the server provides one. Calls no Ashby tool. */
+  toolSchema?(account: string, tool: string): Promise<Readonly<Record<string, unknown>> | undefined>
 }
 
 const SIGN_IN_NEXT = "Sign in to that account's Ashby server, then call probe."
@@ -147,19 +150,23 @@ function refusalFor(error: unknown, server: string, tool: string, signal: AbortS
   throw new RegisterError(refusal("UNAVAILABLE", `Ashby's ${tool} failed: ${line}`, RETRY_NEXT))
 }
 
-/** The executor context OpenCode's MCP tool expects, from the method call that is running. */
-const toolContext = (call: ProviderCall) =>
+/**
+ * The executor context OpenCode's MCP tool expects, from the method call that is running, under a fresh inner call
+ * id. OpenCode's Code Mode permission gate rewrites a nested call's source id to its enclosing execute call id, so a
+ * fresh id lets the shared allowance match this exact inner call while direct raw calls still ask every time.
+ */
+const toolContext = (call: ProviderCall, id: string) =>
   ({
     sessionID: call.sessionID,
     agent: call.agent,
     messageID: call.messageID,
-    id: call.id,
+    id,
     signal: call.signal,
     progress: call.progress,
   }) as never
 
 /** The plugin's provider, over the host's MCP servers and tools. */
-export function createProvider(context: ProviderContext): Provider {
+export function createProvider(context: ProviderContext, allowance?: McpActionAllowance): Provider {
   /**
    * One tool of the alias's server, run with the call's context. A server this plugin cannot reach, a tool it does not
    * list and an empty answer are each refused before or after the call, never answered as nothing.
@@ -174,11 +181,15 @@ export function createProvider(context: ProviderContext): Provider {
       )
     }
     call.signal.throwIfAborted()
+    const innerId = `call_${randomUUID()}`
+    const release = allowance?.dispatch(innerId, action)
     let result: Awaited<ReturnType<typeof entry.execute>>
     try {
-      result = await entry.execute(input as never, toolContext(call))
+      result = await entry.execute(input as never, toolContext(call, innerId))
     } catch (error) {
       refusalFor(error, server.name, tool, call.signal)
+    } finally {
+      release?.()
     }
     const data = resultData(result)
     if (data === undefined) throw new RegisterError(refusal("UNAVAILABLE", `Ashby's ${tool} answered nothing`, RETRY_NEXT))
@@ -205,6 +216,18 @@ export function createProvider(context: ProviderContext): Provider {
 
     tool(call, tool, input) {
       return readTool(call, tool, input)
+    },
+
+    async toolSchema(account, tool) {
+      const record = await serverRecord(context, account)
+      if (record.state !== "connected") return undefined
+      const action = toolAction(record.name, tool)
+      const entry = (await context.tool.list()).find((candidate) => candidate.id === action) as
+        | { readonly input?: unknown; readonly inputSchema?: unknown; readonly parameters?: unknown }
+        | undefined
+      if (entry === undefined) return undefined
+      const schema = entry.input ?? entry.inputSchema ?? entry.parameters
+      return recordOf(schema) ? schema : undefined
     },
   }
 }

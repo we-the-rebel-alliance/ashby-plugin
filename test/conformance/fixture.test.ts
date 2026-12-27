@@ -227,7 +227,7 @@ const refusal = (answer: { ok: true } | { ok: false; code: string; message: stri
 }
 
 describe("the conformance recording", () => {
-  test("records two aliases, their pages, probe, status and no bus event, and matches the committed fixture", async () => {
+  test("records two aliases, their pages, probe, status and bus event, and matches the committed fixture", async () => {
     const harness = await startHarness({
       accounts: {
         work: { interviews: WORK, tools: { get_pending_tasks: TASKS_ANSWER, get_job_pipeline: PIPELINE_ANSWER, filter_records: JOBS_ANSWER } },
@@ -267,7 +267,7 @@ describe("the conformance recording", () => {
       expect(resultProblems(full, 100, 65_536)).toEqual([])
       expect((full["events"] as { external_id: string }[]).map((event) => event.external_id)).toEqual(["iv-1005", "iv-1001", "iv-1002"])
       expect((full["events"] as { text: string }[]).every((event) => event.text === "")).toBe(true)
-      expect((full["events"] as { title: string }[])[0]!.title).toBe("Screen with [email] — Call [phone]")
+      expect((full["events"] as { title: string }[])[0]!.title).toBe("Screen with [email] - Call [phone]")
       expect((full["events"] as { url: string | null }[])[1]!.url).toBe("https://app.ashbyhq.com/interviews/iv-1001")
       const text = JSON.stringify(full)
       for (const absent of ["ana@example.test", "eli@example.test", "415", "555-0100", "strong hire", "a transcript", "SECRET-1", "utm_source"]) {
@@ -360,6 +360,18 @@ describe("the conformance recording", () => {
           .filter((call) => call.tool === "get_job_pipeline")
           .at(-1)?.input["jobIds"],
       ).toEqual(["job-platform"])
+      // A restricted read inherits its granted job_ids scope instead of discovering active jobs, and refuses a job
+      // outside that scope before any provider call.
+      const scoped = page(await harness.callTool("pipeline_read", { account: "work", scope: { job_ids: ["job-platform"] } }))
+      expect((scoped["data"] as { rows: unknown[] }).rows.length).toBeGreaterThan(0)
+      expect(
+        harness
+          .callsOf("work")
+          .filter((call) => call.tool === "get_job_pipeline")
+          .at(-1)?.input["jobIds"],
+      ).toEqual(["job-platform"])
+      const outside = refusal(await harness.callTool("pipeline_read", { account: "work", jobIds: ["job-data"], scope: { job_ids: ["job-platform"] } }))
+      expect(outside.code).toBe("PERMISSION_DENIED")
       // An empty jobIds, or more than ten, is refused before any read.
       expect(refusal(await harness.callTool("pipeline_read", { account: "work", jobIds: [] })).code).toBe("INPUT_INVALID")
       expect(refusal(await harness.callTool("pipeline_read", { account: "work", jobIds: Array.from({ length: 11 }, (_, index) => `job-${index}`) })).code).toBe(
@@ -443,6 +455,8 @@ describe("the conformance recording", () => {
             // The discovery read, recorded beside the snapshot: with no jobIds, the source finds the active jobs through
             // filter_records first, which is the read the `get_job_pipeline` call depends on.
             discovery: { input: { source: "pipeline", account: "work" }, answer: named },
+            // The restricted scope read inherits its granted job_ids set and never widens to the active-job discovery.
+            scoped: { input: { source: "pipeline", account: "work", scope: { job_ids: ["job-platform"] } }, answer: scoped },
             probe: { input: { source: "pipeline", account: "work" }, answer: pipelineProbe },
           },
         },

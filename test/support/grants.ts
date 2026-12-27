@@ -5,7 +5,7 @@
  * wiring, and the key here is a test key that signs nothing but the fixture's recorded cases. The seed is fixed, so
  * recording the fixture twice produces the same bytes: `UPDATE_FIXTURES=1 npx vitest run test/conformance/fixture.test.ts`.
  */
-import { createHash, createPrivateKey, createPublicKey } from "node:crypto"
+import { createPrivateKey, createPublicKey } from "node:crypto"
 import { signGrant } from "@we-the-rebel-alliance/plugin-contract/grant"
 
 /** The fixture's fixed signing seed: 32 bytes, so the same recording signs the same tokens. */
@@ -95,6 +95,3 @@ const cases: readonly GrantCase[] = [
 
 /** The `grants` block the fixture carries. */
 export const grants = { publicKey: publicPem, cases }
-
-/** The seed's own digest, so a test can name it without a credential in the source. */
-export const KEY_DIGEST = `sha256:${createHash("sha256").update(SEED).digest("hex")}`

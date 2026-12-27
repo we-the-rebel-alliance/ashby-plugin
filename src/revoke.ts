@@ -12,7 +12,7 @@ import type { Plugin } from "@opencode/plugin"
 import { serverName } from "./accounts.ts"
 
 /** The part of the plugin context a revoke needs: the host's server list and its connection status. */
-export type RevokeContext = Pick<Plugin.Context, "mcp" | "integration">
+type RevokeContext = Pick<Plugin.Context, "mcp" | "integration">
 
 /**
  * Mark one alias's Ashby connection as needing a sign-in again, and leave every other alias alone.

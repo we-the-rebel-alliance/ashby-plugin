@@ -11,7 +11,7 @@ import { formFrom, type ScorecardForm, scorecardForm } from "../provider/scoreca
 import type { Workspace } from "../workspace.ts"
 
 /** The handler's own input: the form's Ashby id. */
-export const FEEDBACK_FORM_INPUT = {
+const FEEDBACK_FORM_INPUT = {
   type: "object",
   properties: {
     feedbackFormDefinitionId: {
@@ -46,7 +46,7 @@ const FIELD = {
 } as const
 
 /** The form's answer: its id and title, every field in form order, and the two fields a scorecard writes. */
-export const FEEDBACK_FORM_OUTPUT = {
+const FEEDBACK_FORM_OUTPUT = {
   type: "object",
   properties: {
     account: { type: "string" },
@@ -89,8 +89,7 @@ export async function readForm(
 export function createFeedbackFormHandler(parts: ScorecardParts): MethodHandler {
   return {
     description:
-      "Read one interview's feedback form through Ashby's public API with the account's workspace API key: its title and every field's path, type, title and selectable values, and which field a rating and a text go to. " +
-      "It reads only, and it never submits anything.",
+      "Read one Ashby interview feedback form through Ashby's public API with the alias workspace key: title, fields (path, type, title, required, options), ratingPath and textPath. Inputs: account, feedbackFormDefinitionId. Reads only; use plan_scorecard before submitting.",
     input: FEEDBACK_FORM_INPUT,
     output: FEEDBACK_FORM_OUTPUT,
     async run(input, call) {

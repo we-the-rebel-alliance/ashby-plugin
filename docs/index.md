@@ -21,13 +21,16 @@ Ashby MCP server, so two accounts never share an OAuth credential, a permission 
 
 ## What it declares
 
-The plugin has nineteen methods of its own: `status` and `accounts_list`, which read the host; `events_list` and
-`probe`, which read the host and Ashby's MCP server; `feedback_form`, `plan_scorecard` and `submit_scorecard`, which
+The plugin has nineteen methods of its own: `status` and `accounts_list`, which read the host; `events_list`, which
+reads Ashby's MCP server for one alias, and `probe`, which reads the host's sign-in record; `feedback_form`,
+`plan_scorecard` and `submit_scorecard`, which
 reach Ashby's public API for a form and a scorecard; two snapshots, `tasks_list` and `pipeline_read`; and five more
 preview-then-commit pairs, a note, a stage change, a new candidate, a candidate considered for a job and a revoke. There
-are 22 pass-through `mcp:<tool>` rows, three sources (`ashby.interviews`, `ashby.tasks` and `ashby.pipeline`), one bus
-event (`changed`, after each commit that writes to Ashby) and six actions. The complete declaration is in
-[Capabilities](capabilities.md); the error codes are in [Errors](reference/errors.md).
+are 22 pass-through `mcp:<tool>` rows, three personal sources (`ashby.interviews`, `ashby.tasks` and `ashby.pipeline`),
+one bus event (`changed`, after each own commit that writes to Ashby) and six actions. `ashby.interviews` and
+`ashby.pipeline` advertise a bus signal for those writes; `ashby.tasks` is pull only, and pass-through tools emit no
+plugin nudge. The complete declaration is in [Capabilities](capabilities.md); the error codes are in
+[Errors](reference/errors.md).
 
 ## How a read works
 
@@ -42,7 +45,7 @@ flowchart LR
 ```
 
 OpenCode owns the transport, the sign-in and the permission rule. Ashby owns the tool inputs and results. The plugin
-declares the account, maps the answer and returns a page with a cursor; it stores nothing.
+declares the account, maps the answer and returns a page with a cursor; it stores no Ashby record.
 
 ## How a scorecard works
 
@@ -53,13 +56,13 @@ flowchart LR
   C --> D[user.search: the person's Ashby id]
   C --> E[Preview: rating, text, attributed to]
   A --> F[submit_scorecard]
-  F --> G[applicationFeedback.submit with X-On-Behalf-Of]
+  F --> G[applicationFeedback.submit with userId and X-On-Behalf-Of]
   G --> H[Credited to the person]
 ```
 
-The three scorecard methods use the alias's workspace API key, which the organisation sets in the plugin's setup or
-names by an environment variable. Every write carries the person's Ashby id, so Ashby credits the person and never the
-workspace.
+The three scorecard methods use the alias's workspace API key, which the organisation sets in the plugin's setup through
+the contract `credential` descriptor, `apiKey` or `apiKeyEnv`. Every write carries the person's Ashby id, so Ashby
+credits the person and never the workspace.
 
 ## Help
 

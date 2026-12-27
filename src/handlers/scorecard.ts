@@ -101,8 +101,7 @@ function planned(value: unknown, expectedAccount: string): { readonly scorecard:
 export function createPlanScorecardHandler(parts: ScorecardParts): MethodHandler {
   return {
     description:
-      "Preview submitting an interview scorecard, changing nothing: read the feedback form through Ashby's public API, resolve the Ashby user OpenCode's sign-in belongs to, and answer the rating, the text and the person they are attributed to. " +
-      "It answers the planId submit_scorecard commits. It reads the form and the person, and writes nothing.",
+      "Preview an interview scorecard without writing: read form via Ashby's API and resolve the person from host-asserted principal email, then userEmail, then OpenCode sign-in. Inputs: account, applicationId, formDefinitionId, score 1-4, text, optional interviewEventId. Returns submit_scorecard's planId.",
     input: PLAN_SCORECARD_INPUT,
     output: SCORECARD_OUTPUT,
     async run(input, call) {
@@ -142,8 +141,7 @@ export function createPlanScorecardHandler(parts: ScorecardParts): MethodHandler
 export function createSubmitScorecardHandler(parts: ScorecardParts): MethodHandler {
   return {
     description:
-      "Commit a plan_scorecard: submit the scorecard it previewed with applicationFeedback.submit, carrying the signed-in person's Ashby user id in userId and X-On-Behalf-Of, so Ashby credits that person and never the workspace. " +
-      "It takes only the planId plan_scorecard answered.",
+      "Commit the scorecard plan_scorecard previewed through Ashby's public API: submit the rating and text as the named person, with userId and X-On-Behalf-Of. Input: planId only. Refuses a plan for another account or person; a declined ask writes nothing.",
     input: COMMIT_INPUT,
     output: SCORECARD_OUTPUT,
     async run(_input, call) {

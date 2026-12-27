@@ -33,8 +33,7 @@ export function createProbeHandler(provider: Provider, manifest: Manifest): Meth
   const names = sourceNames(manifest)
   return {
     description:
-      "Report who is signed in to one Ashby account: OpenCode's sign-in for that account's Ashby MCP server, which Ashby does not confirm. " +
-      "It reads no Ashby content and calls Ashby for nothing.",
+      "Report who is signed in to one Ashby account from OpenCode's sign-in for that alias's Ashby MCP server, unconfirmed by Ashby. Inputs: optional account and source (ashby, tasks or pipeline). Reads no Ashby content and calls Ashby for nothing.",
     input: PROBE_INPUT,
     output: PROBE_SCHEMA,
     async run(input, call) {

@@ -1,19 +1,20 @@
 /**
  * The plugin's server entry: one `Plugin.define`, the host gate, the accounts, the handler table and the two skills.
  *
- * `assertHost` refuses an untested OpenCode release before anything is wired. `readSkills` parses each bundled
+ * `assertHost` refuses only a host that lacks a required API; another OpenCode release starts and reports untested status. `readSkills` parses each bundled
  * `skills/<id>/SKILL.md` as YAML and throws `SCHEMA_VIOLATION` if one is malformed, so a broken skill fails setup with
  * one clear error. `registerAshbyAccounts` adds one Ashby MCP server per alias (`ashby`, `ashby-work`, …), each with
  * its own OAuth and per-alias revoke cleanup. The workspace reads each alias's Ashby API key and the person a
  * scorecard is submitted as, so those three methods reach Ashby's public API; no other method does. `register` writes
- * doors 1–3 from the one handler table.
+ * doors 1-3 from the one handler table and installs the shared MCP action allowance.
  */
 import { Plugin } from "@opencode/plugin"
 import { accountsOf } from "@we-the-rebel-alliance/plugin-contract/accounts"
-import { assertHost, register } from "@we-the-rebel-alliance/plugin-contract/register"
+import { assertHost, createMcpActionAllowance, type HostRegistration, register } from "@we-the-rebel-alliance/plugin-contract/register"
 import { accountDetailsFor, registerAshbyAccounts, serverName } from "./accounts.ts"
 import { createHandlers } from "./handlers/index.ts"
 import { manifest, version } from "./manifest.ts"
+import { RAW_WRITE_ROUTES } from "./mcp-routes.ts"
 import { createApiClient } from "./provider/api.ts"
 import { createProvider, serverConfig } from "./provider/index.ts"
 import { revokeAlias } from "./revoke.ts"
@@ -46,7 +47,7 @@ function signInEmail(context: Pick<Plugin.Context, "mcp" | "integration">): Sign
  */
 export default Plugin.define({
   id: manifest.plugin.name,
-  async setup(ctx) {
+  async setup(ctx, hostRegister?: HostRegistration["register"]) {
     assertHost(ctx, manifest)
     const skills = readSkills()
     const options = ctx.options
@@ -59,7 +60,9 @@ export default Plugin.define({
     const accounts = await registerAshbyAccounts(ctx, manifest, options, serverConfig, {
       onRevoke: (alias) => workspace.revoke(alias),
     })
-    const provider = createProvider(ctx)
+    const aliases = plan.ok ? plan.value.accounts.map((account) => account.alias) : ["default"]
+    const allowance = createMcpActionAllowance({ plugin: manifest.plugin.name, aliases, manifest, routes: RAW_WRITE_ROUTES })
+    const provider = createProvider(ctx, allowance)
     const handlers = createHandlers({
       manifest,
       options,
@@ -72,7 +75,7 @@ export default Plugin.define({
       accountDetails: (alias) => accountDetailsFor(ctx, alias),
       revokeAccount: (alias) => revokeAlias(ctx, alias),
     })
-    const registration = await register(ctx, manifest, handlers, { telemetry: { version } })
+    const registration = await (hostRegister ?? register)(ctx, manifest, handlers, { telemetry: { version }, mcpGuard: allowance })
     const skillRegistration = await registerSkills(ctx, skills)
     return async () => {
       await accounts.dispose()

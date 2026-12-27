@@ -1,6 +1,6 @@
 {
   "name": "@we-the-rebel-alliance/ashby-plugin",
-  "version": "0.0.10",
+  "version": "0.0.0-beta",
   "private": true,
   "type": "module",
   "engines": {
@@ -51,22 +51,22 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.9",
-    "@opencode/client": "2.6.4",
-    "@opencode/plugin": "2.6.4",
-    "@opencode/sdk": "2.6.4",
+    "@opencode/client": "2.6.7",
+    "@opencode/plugin": "2.6.7",
+    "@opencode/sdk": "2.6.7",
     "@types/node": "24.19.2",
-    "@we-the-rebel-alliance/plugin-contract": "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.0.0-beta",
+    "@we-the-rebel-alliance/plugin-contract": "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.0.0-beta.1",
     "esbuild": "0.28.2",
     "typescript": "5.9.3",
     "vitest": "5.1.1",
     "yaml": "2.9.1"
   },
   "capabilities": {
-    "version": 1,
+    "version": 2,
     "plugin": {
       "name": "ashby",
       "title": "Ashby",
-      "summary": "Your Ashby interviews, candidates, pipeline and feedback through Ashby's MCP server, and an interview scorecard submitted as you through Ashby's API; change a candidate, note or stage only when asked.",
+      "summary": "Ashby recruiting records through Ashby's MCP server: your interviews as meeting events, candidates, pipelines, tasks, feedback forms and AI screening, plus an interview scorecard submitted as you through Ashby's API; change Ashby only when asked.",
       "vendor": {
         "id": "ashby",
         "name": "Ashby",
@@ -87,10 +87,8 @@
         }
       ],
       "host": {
-        "opencode": ">=2.5.1 <2.7.0",
-        "tested": [
-          "2.6.4"
-        ]
+        "opencode": "2.6.7",
+        "tested": []
       }
     },
     "accounts": {
@@ -118,7 +116,7 @@
             "read-only"
           ],
           "default": "all",
-          "description": "Reads always run. This decides the rest: all runs every change, ask-changes asks before each one, read-only turns them off."
+          "description": "Reads always run. This decides the rest: ask-changes asks before each change and read-only turns them off; changes that narrow themselves to ask still ask under all."
         },
         "accounts": {
           "type": "object",
@@ -170,18 +168,18 @@
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 512,
-                "description": "This alias's Ashby workspace API key, pasted here by the host that supplies it. Leave it out and set apiKeyEnv instead, so the value stays out of the file. The key needs candidatesWrite, feedbackFormDefinitionsRead and organizationRead, and Allow acting on behalf of a user."
+                "description": "This alias's Ashby workspace API key, pasted here by the host that supplies it. Leave it out and set credential or apiKeyEnv instead, so the value stays out of the file. The key needs candidatesWrite, feedbackFormDefinitionsRead and organizationRead, and Allow acting on behalf of a user."
               },
               "apiKeyEnv": {
                 "type": "string",
                 "pattern": "^[A-Z_][A-Z0-9_]*$",
-                "description": "The name of the environment variable that holds this alias's Ashby workspace API key. The name is read, never the value: nothing is written to config, a log or a status line."
+                "description": "The name of the environment variable that holds this alias's Ashby workspace API key. Its value is read from the environment at call time and never written to config, a log or a status line."
               },
               "userEmail": {
                 "type": "string",
                 "format": "email",
                 "maxLength": 320,
-                "description": "The Ashby user this alias acts as, when it differs from the email of OpenCode's sign-in for the alias's server. Every scorecard is submitted as this person with X-On-Behalf-Of."
+                "description": "The Ashby user this alias acts as: the address is the host-asserted principal email when present, else this userEmail when set, else the email of OpenCode's sign-in for the alias's server. Every scorecard is submitted as this person with X-On-Behalf-Of."
               }
             },
             "additionalProperties": false
@@ -190,7 +188,7 @@
         "allowUntestedHost": {
           "type": "boolean",
           "default": false,
-          "description": "Start outside the tested OpenCode range."
+          "description": "Reserved for host upgrades. The plugin supports OpenCode 2.6.7; another release starts and reports untested status, and only a missing required API refuses."
         }
       },
       "additionalProperties": false
@@ -236,8 +234,10 @@
         "accounts": "none",
         "commits": "plan_scorecard",
         "operations": [
+          "user.search",
           "applicationFeedback.submit"
-        ]
+        ],
+        "effect": "ask"
       },
       "tasks_list": {
         "class": "read",
@@ -268,7 +268,8 @@
         "commits": "plan_note",
         "operations": [
           "add_note_to_candidate"
-        ]
+        ],
+        "effect": "ask"
       },
       "plan_stage_change": {
         "class": "read",
@@ -284,7 +285,8 @@
         "commits": "plan_stage_change",
         "operations": [
           "change_application_stage"
-        ]
+        ],
+        "effect": "ask"
       },
       "plan_candidate_create": {
         "class": "read",
@@ -300,7 +302,8 @@
         "commits": "plan_candidate_create",
         "operations": [
           "create_candidate"
-        ]
+        ],
+        "effect": "ask"
       },
       "plan_candidate_consider": {
         "class": "read",
@@ -316,7 +319,8 @@
         "commits": "plan_candidate_consider",
         "operations": [
           "consider_candidate_for_job"
-        ]
+        ],
+        "effect": "ask"
       },
       "plan_revoke": {
         "class": "read",
@@ -334,42 +338,48 @@
         "accounts": "none",
         "operations": [
           "add_note_to_candidate"
-        ]
+        ],
+        "effect": "ask"
       },
       "mcp:change_application_stage": {
         "class": "send",
         "accounts": "none",
         "operations": [
           "change_application_stage"
-        ]
+        ],
+        "effect": "ask"
       },
       "mcp:consider_candidate_for_job": {
         "class": "send",
         "accounts": "none",
         "operations": [
           "consider_candidate_for_job"
-        ]
+        ],
+        "effect": "ask"
       },
       "mcp:create_ai_interviewer": {
         "class": "write",
         "accounts": "none",
         "operations": [
           "create_ai_interviewer"
-        ]
+        ],
+        "effect": "ask"
       },
       "mcp:create_ai_interviewer_version": {
         "class": "write",
         "accounts": "none",
         "operations": [
           "create_ai_interviewer_version"
-        ]
+        ],
+        "effect": "ask"
       },
       "mcp:create_candidate": {
         "class": "write",
         "accounts": "none",
         "operations": [
           "create_candidate"
-        ]
+        ],
+        "effect": "ask"
       },
       "mcp:describe_object_fields": {
         "class": "read",
@@ -474,14 +484,16 @@
         "accounts": "none",
         "operations": [
           "submit_mcp_feedback"
-        ]
+        ],
+        "effect": "ask"
       },
       "mcp:update_ai_interviewer_outline": {
         "class": "write",
         "accounts": "none",
         "operations": [
           "update_ai_interviewer_outline"
-        ]
+        ],
+        "effect": "ask"
       }
     },
     "sources": [
@@ -507,7 +519,11 @@
         "cost": {
           "class": "free"
         },
-        "maxBytes": 65536
+        "maxBytes": 65536,
+        "category": "meeting",
+        "signals": [
+          "bus"
+        ]
       },
       {
         "id": "ashby.tasks",
@@ -553,6 +569,22 @@
           "class": "free"
         },
         "maxBytes": 65536,
+        "scope": {
+          "describe": "Ashby jobs whose pipeline counts may be read.",
+          "keys": [
+            {
+              "key": "job_ids",
+              "kind": "set",
+              "independent": true,
+              "dynamic": false,
+              "cardinality": {
+                "min": 1,
+                "max": 10
+              },
+              "describe": "Exact Ashby job ids whose pipeline counts may be read, one to ten; a read may narrow to fewer granted jobs."
+            }
+          ]
+        },
         "params": {
           "jobIds": {
             "type": "array",
@@ -561,11 +593,19 @@
             "items": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 128
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_.:@-]{1,128}$"
             },
-            "describe": "The Ashby job ids to count, at most ten. Leave it out and the source finds up to ten active jobs itself."
+            "describe": "The exact Ashby job ids to count, one to ten. Leave it out to discover active jobs under a whole grant or inherit a granted job set; more than ten is refused.",
+            "binding": {
+              "kind": "authority",
+              "capability": "ashby.pipeline.jobIds"
+            }
           }
-        }
+        },
+        "signals": [
+          "bus"
+        ]
       }
     ],
     "actions": [
@@ -574,12 +614,21 @@
         "title": "Submit an interview scorecard",
         "description": "Submit a rating and text on one interview's feedback form, credited to the signed-in person in Ashby.",
         "reversible": false,
-        "effect": "notify",
         "preview": "plan_scorecard",
         "commit": "submit_scorecard",
         "appliesTo": {
           "sources": [
             "ashby.interviews"
+          ],
+          "events": [
+            {
+              "kind": "meeting",
+              "input": {
+                "applicationId": "ids.applicationId",
+                "interviewEventId": "ids.interviewEventId"
+              },
+              "promptField": "text"
+            }
           ]
         },
         "input": {
@@ -693,19 +742,30 @@
             "trust"
           ],
           "additionalProperties": false
-        }
+        },
+        "effects": [
+          "notify"
+        ]
       },
       {
         "id": "ashby.note",
         "title": "Add a note to a candidate",
         "description": "Draft a note on one candidate profile, then save it when the person confirms.",
         "reversible": false,
-        "effect": "local",
         "preview": "plan_note",
         "commit": "commit_note",
         "appliesTo": {
           "sources": [
             "ashby.interviews"
+          ],
+          "events": [
+            {
+              "kind": "meeting",
+              "input": {
+                "candidateId": "ids.candidateId"
+              },
+              "promptField": "note"
+            }
           ]
         },
         "input": {
@@ -785,14 +845,16 @@
             "trust"
           ],
           "additionalProperties": false
-        }
+        },
+        "effects": [
+          "notify"
+        ]
       },
       {
         "id": "ashby.stage-change",
         "title": "Move an application to another stage",
         "description": "Move one application to another stage, or archive it, with the archive reason Ashby records.",
         "reversible": false,
-        "effect": "notify",
         "preview": "plan_stage_change",
         "commit": "commit_stage_change",
         "appliesTo": {
@@ -825,6 +887,12 @@
               "maxLength": 200,
               "title": "Archive reason",
               "description": "The archive reason Ashby records when the stage is Archived, by id. Ashby requires one then."
+            },
+            "extra": {
+              "type": "object",
+              "additionalProperties": true,
+              "title": "Extra vendor fields",
+              "description": "Optional additional fields passed to Ashby's change_application_stage tool, checked against its live input schema when available."
             }
           },
           "required": [
@@ -857,6 +925,11 @@
               "minLength": 1,
               "title": "Archive reason"
             },
+            "extra": {
+              "type": "object",
+              "additionalProperties": true,
+              "title": "Extra vendor fields"
+            },
             "moved": {
               "type": "boolean",
               "title": "Moved"
@@ -877,14 +950,16 @@
             "trust"
           ],
           "additionalProperties": false
-        }
+        },
+        "effects": [
+          "notify"
+        ]
       },
       {
         "id": "ashby.candidate-create",
         "title": "Create a candidate",
         "description": "Create one candidate record from the contact details the person gave.",
         "reversible": false,
-        "effect": "local",
         "preview": "plan_candidate_create",
         "commit": "commit_candidate_create",
         "appliesTo": {
@@ -972,14 +1047,16 @@
             "trust"
           ],
           "additionalProperties": false
-        }
+        },
+        "effects": [
+          "local"
+        ]
       },
       {
         "id": "ashby.candidate-consider",
         "title": "Add a candidate to a job",
         "description": "Add one candidate to the first stage of one job's interview plan.",
         "reversible": false,
-        "effect": "notify",
         "preview": "plan_candidate_consider",
         "commit": "commit_candidate_consider",
         "appliesTo": {
@@ -1052,14 +1129,16 @@
             "trust"
           ],
           "additionalProperties": false
-        }
+        },
+        "effects": [
+          "notify"
+        ]
       },
       {
         "id": "ashby.revoke",
         "title": "Revoke an Ashby account",
         "description": "Revoke one account alias's Ashby sign-in, leaving every other alias alone.",
-        "reversible": true,
-        "effect": "local",
+        "reversible": false,
         "preview": "plan_revoke",
         "commit": "revoke",
         "input": {
@@ -1096,7 +1175,10 @@
             "trust"
           ],
           "additionalProperties": false
-        }
+        },
+        "effects": [
+          "local"
+        ]
       }
     ],
     "events": {

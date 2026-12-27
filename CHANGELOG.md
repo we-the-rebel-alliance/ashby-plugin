@@ -1,9 +1,46 @@
 # Changelog
 
-## Unreleased
+## 0.0.0-beta (2026-12-27)
 
-- Pin `plugin-contract` `v0.0.0-beta`, commit `06404083bb6a9f201e05c95410afefcbee0ca570`. The pin guards accept a
-  prerelease tag, and the plugin version is unchanged.
+- **Contract:** moves to `plugin-contract` v0.0.0-beta.1, commit `db6f0b6c3d407022e0ec8527df9063589a33fc10`.
+- Bumped the beta host baseline from OpenCode `2.6.6` to `2.6.7`, with `tested` still empty pending stock binary
+  evidence, and refreshed `@opencode/client`, `@opencode/plugin` and `@opencode/sdk` dev pins and lockfile to `2.6.7`.
+- `ashby.pipeline` now publishes the v2 read declaration: an exact static `job_ids` scope of one to ten ids
+  (`independent: true`, `dynamic: false`) and a `jobIds` param bound to the host-verified `ashby.pipeline.jobIds`
+  capability. Whole-source omission keeps active-job discovery; a restricted `scope.job_ids` read inherits the granted
+  set, refuses ids outside it, and never widens to all active jobs. The handler accepts the restricted scope, docs and
+  skills state the host authority requirements and that no production grant route is installed here, and read-policy
+  tests cover the installed manifest, selection, params and handler input.
+- Every own commit and every non-read pass-through MCP row now declares an explicit `effect: "ask"`, so non-local
+  changes and pass-through mutations ask for confirmation under `access: "all"` as well as `ask-changes`. The scorecard
+  commit declares its underlying `user.search` operation.
+- The task and pipeline snapshots refuse answers over their item caps (fifty tasks, five hundred rows, ten discovered
+  active jobs), marked incomplete or marked malformed instead of silently truncating; more than ten discovered jobs
+  directs the caller to pass `jobIds` in batches of up to ten. Pipeline `total`, `totalCount`, `matchedCount` and
+  `returnedCount` fields are compared with meaningful measured facts for the shape: rows and distinct jobs for flat
+  rows (rows sharing a job count once), and rows, distinct jobs and groups for grouped rows, with each group's own
+  flags, cursors and counts checked against its own returned facts. Truncated totals, impossible zeros and inconsistent
+  counts are refused while complete yields and true candidate totals still answer.
+- Corrected the write skill to describe the four pass-through pairs, typed-only scorecard, alias and person binding,
+  and the explicit asks.
+- Removed dead helpers and unused exports, tightened every own tool description to 300 characters or fewer with explicit
+  inputs and boundaries, and refreshed docs and skills for credential precedence, account-taking methods, every own
+  commit asking, local account telemetry storage and the error reason limit.
+- Set the package version to `0.0.0-beta`, capabilities wire version 2, exact OpenCode host `2.6.6` with `tested` empty
+  pending stock binary evidence, and `@opencode/client`, `@opencode/plugin` and `@opencode/sdk` to `2.6.6`. The
+  contract is `@we-the-rebel-alliance/plugin-contract` v0.0.0-beta, at commit `06404083bb6a9f201e05c95410afefcbee0ca570`.
+- Actions now declare combined `effects` with complete titles, descriptions and explicit `reversible: false` (no
+  untested undo claim). `ashby.note` is `notify`; `ashby.revoke` is `local`.
+- Sources declare `category` (`meeting` for interviews, `work` for the snapshots), stay `private: true`, take
+  whole-source consent with no invented scope key, and advertise `signals: ["bus"]` only for `ashby.interviews` and
+  `ashby.pipeline`, which have real `changed` emitters after own writes. `ashby.tasks` and pass-through tools are pull
+  only.
+- Presentation sidecar v1 stays neutral and records the admin registration prerequisite; sign-in fixtures cover neutral
+  and two alternate synthetic brands, requested versus granted scopes, callback verification, cancellation, expiry,
+  revocation, wrong account and wrong workspace.
+- Tests add the synthetic interview/review/scorecard scenario, declined stage change, wrong-account refusal, pipeline
+  snapshot bounds, interview overlap, signal emitters, host gate and uncertain/duplicate outcome checks.
+- Refresh skills, architecture, security, troubleshooting, generated docs and the CI caller host version for 2.6.6.
 
 ## 0.0.10 (2026-12-21)
 

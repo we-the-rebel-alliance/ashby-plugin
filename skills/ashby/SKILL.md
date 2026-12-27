@@ -1,7 +1,7 @@
 ---
 
 name: ashby
-description: "The user's Ashby candidates, pipeline, interviews, feedback and tasks: find a record, count a pipeline, prepare for an interview, read AI screening, read an interview's feedback form. Not for changes: load ashby-write."
+description: "Use for Ashby recruiting reads: candidates, interviews, pipeline counts, tasks, feedback forms and AI screening. Not for changes or scorecard submission: load ashby-write."
 ---
 
 # Ashby
@@ -10,26 +10,33 @@ Use this when the person asks about their Ashby records: a candidate's stage, pr
 pipelines and counts, openings, offers, AI screening, upcoming interviews, or what they owe. For any change, load
 `ashby-write` first.
 
-Tools are `ashby_<tool>`, or `tools.ashby.<tool>` in Code Mode. The tools named here are exact: do not `search()` for one
-whose signature is already in view; when it is not, `search()` once for that exact name, then call it. Each call's
-signature gives its inputs, and Ashby may change them without notice, so read it rather than guess. Keep about 5 Ashby
-calls in flight at most; on a rate limit wait a minute and call less, on a timeout retry once, narrower. Never loop.
+This plugin's own tools are `ashby_<method>` in the tool list and `tools.ashby.<method>` in Code Mode. Ashby's
+pass-through tools are `ashby_<tool>` for the default account and `ashby-<alias>_<tool>` for another alias. The tools
+named here are exact: do not `search()` for one whose signature is already in view; when it is not, `search()` once for
+that exact name, then call it. Each call's signature gives its inputs, and Ashby may change them without notice, so read
+it rather than guess. Keep about 5 Ashby calls in flight at most; on a rate limit wait a minute and call less, on a
+timeout retry once, narrower. Never loop.
 
 ## Sign-in and accounts
 
 If Ashby's tools are absent, or a call answers `NEEDS_SIGN_IN`, the person signs in to that account's Ashby server:
 `/connect` and choose it, or `opencode mcp auth ashby` (and `opencode mcp auth ashby-<alias>` for another alias).
-Never ask for a password or an API key. A `NEEDS_SIGN_IN` from `feedback_form`, `plan_scorecard` or `submit_scorecard`
-that names `accounts.<alias>.apiKey` or an environment variable is the workspace API key, which the organisation sets in
-the plugin's setup, not something the person types in chat. An Org Admin must turn on Ashby's MCP Server (Admin →
-`Organization Setup` → Opt-In Features) and give the person Elevated Access.
+Never ask for a password or an API key. The host owns the review and verification screens: at review it shows the scopes
+Ashby requests; after a callback and a fresh probe it shows only the scopes verified as granted. Missing scopes mean
+limited access, so do not claim or imply wider access. A callback alone is not connected. The plugin supports OpenCode
+2.6.7; any other release starts and reports untested status, refusing only when a required API is missing. A `NEEDS_SIGN_IN` from `feedback_form`, `plan_scorecard` or
+`submit_scorecard` that names `accounts.<alias>.credential`, `accounts.<alias>.apiKey` or an environment variable is the
+workspace API key, which the organisation sets in the plugin's setup, not something the person types in chat. An Org
+Admin must turn on Ashby's MCP Server (Admin → `Organization Setup` → Opt-In Features) and give the person Elevated
+Access before sign-in works.
 
 `tools.ashby.status` lists every alias, its state and whether it can submit a scorecard, and needs no account.
+`tools.ashby.accounts_list` needs no account and lists each alias with its server and non-secret connection details.
 `tools.ashby.probe` names the signed-in credential of one alias. With more than one alias, pass `account` to
 `events_list`, `probe`, `feedback_form`, `plan_scorecard`, `tasks_list`, `pipeline_read` and every `plan_*` method; with
-one it may be left out. The commits take only `planId`, so the alias is the one their plan recorded. Never assume an
-alias exists. The pass-through tools take no `account`: the alias is the server, `ashby_<tool>` for the default account
-and `ashby-<alias>_<tool>` for another.
+one it may be left out. The commits take only `planId`, so the alias is the one their plan recorded; a scorecard plan
+also names its person. Never assume an alias exists. The pass-through tools take no `account`: the alias is the server,
+`ashby_<tool>` for the default account and `ashby-<alias>_<tool>` for another.
 
 ## Find the record first
 
@@ -78,13 +85,35 @@ transcripts, and an interview is listed once it started 30 minutes ago. Pass the
 list what came after; a cursor from one alias is refused under another. `tools.ashby.probe` names who is signed in and
 calls Ashby for nothing; pass `source: "tasks"` or `source: "pipeline"` to name one of the snapshots.
 
+## Consent, privacy and signals
+
+All three sources are personal reads (`private: true`) with no verified identity service: `ashby.interviews` is
+`meeting`; `ashby.tasks` and `ashby.pipeline` are `work` because task text and account-scoped counts can carry mixed
+content. `ashby.interviews` and `ashby.tasks` are whole-source only. `ashby.pipeline` publishes an exact static
+`job_ids` scope of one to ten ids (a read may narrow to a granted subset) and its `jobIds` param needs the host-verified
+`jobIds` capability. Naming job ids on a host-authorised read asks the host to check the exact resolved
+ids, account, scope, principal and tenant, and destination; the plugin installs no grant route, so without that proof
+the read is refused. Under a restricted read, omitting `jobIds` inherits the granted job ids and never widens to all
+active jobs; under explicit whole-source consent it discovers up to ten active jobs. `ashby.interviews` and
+`ashby.pipeline` advertise a `bus` signal only for `changed` nudges after the plugin's own successful writes;
+provider-side changes are pull only. `ashby.tasks` and pass-through MCP tools emit no plugin nudge, so never wait for
+one on a vendor write.
+
 ## The snapshots
 
 - `tools.ashby.tasks_list` answers what Ashby says the person owes, as the contract's `list` output: each task's id,
-  text, whether it is done, its due date and a short note, up to fifty items. It is a snapshot, not a count.
+  text, whether it is done, its due date and a short note, up to fifty items. An answer with more than fifty tasks is
+  `TOO_LARGE`, and an answer or task group Ashby marks incomplete or malformed, or whose reported count exceeds its own
+  tasks, is `UNAVAILABLE`; neither is shortened. It is a snapshot, not a count.
 - `tools.ashby.pipeline_read` answers the candidate count in every stage of a job, as the contract's `table` output: a
-  job, a stage and a count in each row. Pass the jobs' `jobIds` (at most ten), or leave them out and it counts up to
-  ten active jobs itself. For a question about one job's stages, `ashby_get_job_pipeline` is the tool to use; the
+  job, a stage and a count in each row. Pass the jobs' exact `jobIds` (one to ten exact Ashby ids; empty, blank,
+  malformed or over ten is `INPUT_INVALID`), or leave them out: a whole-source read counts up to ten active jobs
+  itself, while a restricted read inherits its granted `job_ids` set and never widens to active jobs. Requesting a job
+  outside a restricted scope is `PERMISSION_DENIED`, and naming job ids on a host-authorised read needs the host's
+  current `jobIds` capability. If Ashby reports more than ten active jobs it refuses with `TOO_LARGE`,
+  so pass `jobIds` in batches of up to ten. More than five hundred rows, an answer or plan group Ashby marks
+  incomplete or malformed, or one whose reported count exceeds its own returned rows, distinct jobs and groups is
+  refused, never truncated. For a question about one job's stages, `ashby_get_job_pipeline` is the tool to use; the
   snapshot is for a collector that reads it on a cadence.
 
 ## Answer
@@ -113,13 +142,20 @@ calls Ashby for nothing; pass `source: "tasks"` or `source: "pipeline"` to name 
 Any change, or a request to move, archive, reject or hire a candidate: load `ashby-write` first. `ashby_submit_mcp_feedback`
 sends text to Ashby's team; offer it only on request.
 
-`access` is `all`, `ask-changes` or `read-only`: reads always run, `ask-changes` asks before each change, `read-only`
-turns changes off. A refusal is the person's own configuration: never work around it.
+`access` is `all`, `ask-changes` or `read-only`: reads always run; every own commit (including the local revoke) and
+every pass-through MCP mutation has an explicit ask, so it asks for confirmation even under `all`, and `ask-changes`
+asks too; `read-only` turns changes off. A refusal is the person's own configuration: never work around it.
 
-- `NEEDS_SIGN_IN`: sign in to that account's server again, then call `probe`.
+- `NEEDS_SIGN_IN`: sign in to that account's server again, then call `probe`. If it names `accounts.<alias>.credential`,
+  `accounts.<alias>.apiKey` or an environment variable, the organisation must set the workspace API key in setup.
 - `ACCOUNT_REQUIRED`: pass `account`, one of the aliases `status` lists.
 - `ACCOUNT_UNKNOWN`: the alias is not configured; `status` has the real list.
-- `CURSOR_INVALID`: the cursor belongs to another account; read again without it.
+- `ACCOUNT_MISMATCH`: the account's sign-in changed; read again without the old cursor or plan.
+- `CURSOR_INVALID`: the cursor belongs to another account or source; read again without it.
+- `SOURCE_UNKNOWN`: use the source name that method declares: `ashby`, `tasks` or `pipeline`.
+- `TOO_LARGE`: narrow the read, or pass fewer `jobIds` in batches of up to ten; never shorten or invent missing data.
+- `HOST_UNTESTED`: the host is not OpenCode 2.6.7; the plugin starts and reports untested status.
+- `SCOPE_MISSING`: report the missing scope or the host's next step; never fabricate consent.
 - `RATE_LIMITED`: wait a minute, then retry with fewer, narrower calls.
 - `UNAVAILABLE`: retry once, narrower; if it keeps failing, call `status`.
-- `PERMISSION_DENIED`: the person's rules refused it; say so, and never route around it.
+- `PERMISSION_DENIED`: the person's rules or access level refused it; say so, and never route around it.

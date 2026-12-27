@@ -119,14 +119,14 @@ function idIn(answer: unknown, keys: readonly string[]): string | undefined {
 }
 
 /** What a write handler needs: the provider and the alias's workspace, whose cached person a revoke clears. */
-export interface ActionParts {
+interface ActionParts {
   readonly provider: Provider
   readonly workspace: Workspace
   /** The hook that marks one alias's connection as needing a sign-in again. */
   readonly revokeAccount?: ((alias: string, signal: AbortSignal) => Promise<void>) | undefined
 }
 
-export const COMMIT_NOTE = {
+const COMMIT_NOTE = {
   type: "object",
   properties: {
     account: { type: "string", minLength: 1 },
@@ -140,13 +140,14 @@ export const COMMIT_NOTE = {
   additionalProperties: false,
 } as const
 
-export const COMMIT_STAGE = {
+const COMMIT_STAGE = {
   type: "object",
   properties: {
     account: { type: "string", minLength: 1 },
     applicationId: { type: "string", minLength: 1 },
     stageId: { type: "string", minLength: 1 },
     archiveReasonId: { type: "string", minLength: 1 },
+    extra: { type: "object", additionalProperties: true },
     moved: { type: "boolean" },
     trust: { type: "string", enum: ["untrusted"] },
   },
@@ -154,7 +155,7 @@ export const COMMIT_STAGE = {
   additionalProperties: false,
 } as const
 
-export const COMMIT_CREATE = {
+const COMMIT_CREATE = {
   type: "object",
   properties: {
     account: { type: "string", minLength: 1 },
@@ -169,7 +170,7 @@ export const COMMIT_CREATE = {
   additionalProperties: false,
 } as const
 
-export const COMMIT_CONSIDER = {
+const COMMIT_CONSIDER = {
   type: "object",
   properties: {
     account: { type: "string", minLength: 1 },
@@ -182,7 +183,7 @@ export const COMMIT_CONSIDER = {
   additionalProperties: false,
 } as const
 
-export const COMMIT_REVOKE = {
+const COMMIT_REVOKE = {
   type: "object",
   properties: {
     account: { type: "string", minLength: 1 },
@@ -240,8 +241,7 @@ const NOTE_REASON = "Add a note to a candidate profile for the signed-in user."
 export function createPlanNoteHandler(): MethodHandler {
   return {
     description:
-      "Preview adding a note to one candidate profile through Ashby: the candidate, the note text and whether it replies to an existing note, with nothing saved. " +
-      "It answers the planId commit_note commits.",
+      "Preview adding a note to one Ashby candidate profile without saving; it calls neither Ashby nor its MCP server. Inputs: account, candidateId, note, optional replyToNoteId. Returns the planId commit_note commits through add_note_to_candidate.",
     input: NOTE_INPUT,
     output: COMMIT_NOTE,
     async run(input, call) {
@@ -273,7 +273,7 @@ export function createPlanNoteHandler(): MethodHandler {
 export function createCommitNoteHandler(parts: ActionParts): MethodHandler {
   return {
     description:
-      "Commit a plan_note: add the note it previewed to the same candidate with add_note_to_candidate, as the account's own Ashby user. It takes only the planId plan_note answered.",
+      "Commit the note plan_note previewed using add_note_to_candidate, as the account's Ashby user. Input: planId only. Refuses a missing, drifted or other-account plan; emits changed for ashby.interviews and replays a completed plan.",
     input: COMMIT_INPUT,
     output: COMMIT_NOTE,
     async run(_input, call) {
@@ -339,25 +339,162 @@ const STAGE_INPUT = {
       title: "Archive reason",
       description: "The archive reason Ashby records when the stage is Archived, by id. Ashby requires one then.",
     },
+    extra: {
+      type: "object",
+      additionalProperties: true,
+      title: "Extra vendor fields",
+      description: "Optional additional fields passed to Ashby's change_application_stage tool, checked against its live input schema when available.",
+    },
   },
   required: ["applicationId", "stageId"],
   additionalProperties: false,
 } as const
 
 const STAGE_REASON = "Move an application to another stage because the signed-in user asked for it."
+const STAGE_RESERVED_KEYS = new Set(["applicationId", "stageId", "archiveReasonId", "reason"])
+
+/** Basic JSON Schema check for one vendor extra field value against the live tool schema. */
+function matchesSchema(value: unknown, schema: Readonly<Record<string, unknown>>): string | undefined {
+  if ("const" in schema && value !== schema["const"]) {
+    return `must equal ${JSON.stringify(schema["const"])}`
+  }
+  if (Array.isArray(schema["enum"]) && !schema["enum"].some((item) => item === value)) {
+    return `must be one of ${schema["enum"].map((item) => JSON.stringify(item)).join(", ")}`
+  }
+  const branches = Array.isArray(schema["anyOf"]) ? schema["anyOf"] : Array.isArray(schema["oneOf"]) ? schema["oneOf"] : undefined
+  if (branches !== undefined && branches.length > 0) {
+    const matched = branches.some((branch) => !record(branch) || matchesSchema(value, branch) === undefined)
+    if (!matched) return "does not match any allowed type in the live schema"
+  }
+  const type = schema["type"]
+  const types = typeof type === "string" ? [type] : Array.isArray(type) ? type.filter((item): item is string => typeof item === "string") : undefined
+  if (types !== undefined && types.length > 0) {
+    const isType = (candidate: string): boolean => {
+      switch (candidate) {
+        case "null":
+          return value === null
+        case "boolean":
+          return typeof value === "boolean"
+        case "string":
+          return typeof value === "string"
+        case "number":
+          return typeof value === "number" && Number.isFinite(value)
+        case "integer":
+          return typeof value === "number" && Number.isInteger(value)
+        case "array":
+          return Array.isArray(value)
+        case "object":
+          return record(value)
+        default:
+          return true
+      }
+    }
+    if (!types.some(isType)) return `must be ${types.join(" or ")}`
+  }
+  if (typeof value === "string") {
+    if (typeof schema["minLength"] === "number" && value.length < schema["minLength"]) return `must be at least ${schema["minLength"]} characters`
+    if (typeof schema["maxLength"] === "number" && value.length > schema["maxLength"]) return `must be at most ${schema["maxLength"]} characters`
+  }
+  return undefined
+}
+
+/** Validate optional additional vendor fields and check them against the live tool schema when available. */
+function validateStageExtra(
+  raw: unknown,
+  schema: Readonly<Record<string, unknown>> | undefined,
+  code: "INPUT_INVALID" | "PLAN_INVALID",
+): Record<string, unknown> | undefined {
+  if (raw === undefined) return undefined
+  if (!record(raw)) {
+    throw new RegisterError(refusal(code, "extra must be a JSON object of additional vendor fields", "Pass extra as an object, or leave it out."))
+  }
+  const entries = Object.entries(raw)
+  if (entries.length === 0) return undefined
+  const properties = schema !== undefined && record(schema["properties"]) ? schema["properties"] : undefined
+  for (const [key, value] of entries) {
+    if (STAGE_RESERVED_KEYS.has(key)) {
+      throw new RegisterError(refusal(code, `extra cannot override ${key}`, `Pass ${key} as its own top-level field instead of inside extra.`))
+    }
+    let encoded: string
+    try {
+      encoded = JSON.stringify(value) ?? String(value)
+    } catch {
+      throw new RegisterError(refusal(code, `extra.${key} is not JSON-serializable`, "Pass only plain JSON values in extra."))
+    }
+    const line = `Extra ${key}: ${encoded}`
+    if (line.length > CHANGE_MAX) {
+      throw new RegisterError(
+        refusal(
+          code,
+          `extra.${key} is too long to show word by word in the ${CHANGE_MAX}-character preview line`,
+          `Shorten extra.${key} so the preview can show it in full.`,
+        ),
+      )
+    }
+    if (properties !== undefined) {
+      if (!Object.hasOwn(properties, key)) {
+        const allowed = Object.keys(properties)
+          .filter((name) => !STAGE_RESERVED_KEYS.has(name))
+          .sort()
+        throw new RegisterError(
+          refusal(
+            code,
+            `Ashby's live change_application_stage schema does not accept ${key}`,
+            allowed.length === 0 ? "Remove it from extra." : `Use only fields Ashby accepts: ${allowed.join(", ")}.`,
+          ),
+        )
+      }
+      const fieldSchema = properties[key]
+      if (record(fieldSchema)) {
+        const problem = matchesSchema(value, fieldSchema)
+        if (problem !== undefined) {
+          throw new RegisterError(
+            refusal(code, `extra.${key} ${problem} according to Ashby's live change_application_stage schema`, `Fix extra.${key} and try again.`),
+          )
+        }
+      }
+    }
+  }
+  return Object.fromEntries(entries)
+}
 
 /** `plan_stage_change`: preview moving one application. */
-export function createPlanStageChangeHandler(): MethodHandler {
+export function createPlanStageChangeHandler(provider?: Provider): MethodHandler {
   return {
     description:
-      "Preview moving one application to another Ashby stage, including Archived, and the archive reason it records; nothing is moved. " +
-      "It answers the planId commit_stage_change commits.",
+      "Preview moving one Ashby application to another stage, including Archived with its archiveReasonId, without moving it. Inputs: account, applicationId, stageId, optional archiveReasonId and extra vendor fields. Returns the planId commit_stage_change commits.",
     input: STAGE_INPUT,
     output: COMMIT_STAGE,
     async run(input, call) {
       const applicationId = idOf(input["applicationId"], "applicationId")
       const stageId = idOf(input["stageId"], "stageId")
       const archiveReasonId = optionalText(input, "archiveReasonId", ID_MAX)
+      const schema =
+        input["extra"] === undefined || provider?.toolSchema === undefined ? undefined : await provider.toolSchema(call.account, "change_application_stage")
+      if (input["extra"] !== undefined && !record(schema?.["properties"])) {
+        throw new RegisterError(
+          refusal(
+            "UNAVAILABLE",
+            "Ashby's live input for change_application_stage is not known, so extra cannot be checked",
+            "Leave extra out, or plan again once the account's Ashby server is connected.",
+          ),
+        )
+      }
+      const extra = validateStageExtra(input["extra"], schema, "INPUT_INVALID")
+      const extraLines = extra === undefined ? [] : Object.entries(extra).map(([key, value]) => `Extra ${key}: ${JSON.stringify(value)}`)
+      const changes =
+        archiveReasonId !== undefined
+          ? changesOf(
+              `May email the candidate. Upcoming scheduled interviews are cancelled${extra === undefined ? "." : " by default (check extra fields below)."}`,
+              `Archive application ${applicationId} to stage ${stageId} for reason ${archiveReasonId}.`,
+              "The hiring team sees the new stage, and the stage's automatic activities run.",
+              ...extraLines,
+            )
+          : changesOf(
+              `May email the candidate. Move application ${applicationId} to stage ${stageId}.`,
+              "The hiring team sees the new stage, and the stage's automatic activities run.",
+              ...extraLines,
+            )
       return {
         method: "commit_stage_change",
         output: {
@@ -365,13 +502,11 @@ export function createPlanStageChangeHandler(): MethodHandler {
           applicationId,
           stageId,
           ...(archiveReasonId === undefined ? {} : { archiveReasonId }),
+          ...(extra === undefined ? {} : { extra }),
           moved: true,
           trust: "untrusted" as const,
         },
-        changes: changesOf(
-          `Move application ${applicationId} to stage ${stageId}${archiveReasonId === undefined ? "" : `, archived for reason ${archiveReasonId}`}.`,
-          "The hiring team sees the new stage, and the stage's automatic activities run, which may email the candidate.",
-        ),
+        changes,
         cost: "Moving a stage is free; Ashby's own rate limits apply.",
         trust: "untrusted" as const,
       }
@@ -383,7 +518,7 @@ export function createPlanStageChangeHandler(): MethodHandler {
 export function createCommitStageChangeHandler(parts: ActionParts): MethodHandler {
   return {
     description:
-      "Commit a plan_stage_change: move the application it previewed to the same stage with change_application_stage, as the account's own Ashby user. It takes only the planId plan_stage_change answered.",
+      "Commit the stage move plan_stage_change previewed using change_application_stage, as the account's Ashby user. Input: planId only. Refuses a missing, drifted or other-account plan; emits changed for ashby.pipeline and replays a completed plan.",
     input: COMMIT_INPUT,
     output: COMMIT_STAGE,
     async run(_input, call) {
@@ -402,7 +537,9 @@ export function createCommitStageChangeHandler(parts: ActionParts): MethodHandle
           refusal("PLAN_INVALID", "the stored plan carries no application or no stage", "Plan the move again, then commit the new planId."),
         )
       }
+      const extra = validateStageExtra(output["extra"], undefined, "PLAN_INVALID")
       await parts.provider.tool(call, "change_application_stage", {
+        ...(extra ?? {}),
         applicationId,
         stageId,
         ...(archiveReasonId === undefined ? {} : { archiveReasonId }),
@@ -414,6 +551,7 @@ export function createCommitStageChangeHandler(parts: ActionParts): MethodHandle
         applicationId,
         stageId,
         ...(archiveReasonId === undefined ? {} : { archiveReasonId }),
+        ...(extra === undefined ? {} : { extra }),
         moved: true,
         trust: "untrusted" as const,
       }
@@ -466,8 +604,7 @@ function emailOf(input: Readonly<Record<string, unknown>>): string | undefined {
 export function createPlanCandidateCreateHandler(): MethodHandler {
   return {
     description:
-      "Preview creating one candidate in Ashby from the details the person gave: the name and, when given, the email and phone; nothing is created. " +
-      "It answers the planId commit_candidate_create commits.",
+      "Preview creating one Ashby candidate from the person's contact details without writing. Inputs: account, name, optional email and phone. Returns the planId commit_candidate_create commits; use ashby_create_candidate only for a direct call.",
     input: CREATE_INPUT,
     output: COMMIT_CREATE,
     async run(input, call) {
@@ -499,7 +636,7 @@ export function createPlanCandidateCreateHandler(): MethodHandler {
 export function createCommitCandidateCreateHandler(parts: ActionParts): MethodHandler {
   return {
     description:
-      "Commit a plan_candidate_create: create the candidate it previewed with create_candidate, as the account's own Ashby user. It takes only the planId plan_candidate_create answered.",
+      "Commit the candidate plan_candidate_create previewed using create_candidate, as the account's Ashby user. Input: planId only. Refuses a missing, drifted or other-account plan; emits changed for ashby.pipeline and replays a completed plan.",
     input: COMMIT_INPUT,
     output: COMMIT_CREATE,
     async run(_input, call) {
@@ -569,8 +706,7 @@ const CONSIDER_REASON = "Add a candidate to a job's first stage because the sign
 export function createPlanCandidateConsiderHandler(): MethodHandler {
   return {
     description:
-      "Preview adding one candidate to the first stage of one job's Ashby interview plan; nothing is added. " +
-      "It answers the planId commit_candidate_consider commits.",
+      "Preview adding one Ashby candidate to the first stage of one job's interview plan without adding them. Inputs: account, candidateId, jobId. Returns the planId commit_candidate_consider commits; use ashby_consider_candidate_for_job only for a direct call.",
     input: CONSIDER_INPUT,
     output: COMMIT_CONSIDER,
     async run(input, call) {
@@ -580,8 +716,8 @@ export function createPlanCandidateConsiderHandler(): MethodHandler {
         method: "commit_candidate_consider",
         output: { account: call.account, candidateId, jobId, applied: true, trust: "untrusted" as const },
         changes: changesOf(
-          `Add candidate ${candidateId} to the first stage of job ${jobId}.`,
-          "The job's hiring team sees the new application, and that stage's automatic activities may email the candidate.",
+          `May email the candidate. Add candidate ${candidateId} to the first stage of job ${jobId}.`,
+          "The job's hiring team sees the new application, and that stage's automatic activities run.",
         ),
         cost: "Adding a candidate to a job is free; Ashby's own rate limits apply.",
         trust: "untrusted" as const,
@@ -594,7 +730,7 @@ export function createPlanCandidateConsiderHandler(): MethodHandler {
 export function createCommitCandidateConsiderHandler(parts: ActionParts): MethodHandler {
   return {
     description:
-      "Commit a plan_candidate_consider: add the candidate it previewed to the same job with consider_candidate_for_job, as the account's own Ashby user. It takes only the planId plan_candidate_consider answered.",
+      "Commit the job placement plan_candidate_consider previewed using consider_candidate_for_job, as the account's Ashby user. Input: planId only. Refuses a missing, drifted or other-account plan; emits changed for ashby.pipeline and replays a completed plan.",
     input: COMMIT_INPUT,
     output: COMMIT_CONSIDER,
     async run(_input, call) {
@@ -619,7 +755,7 @@ export function createCommitCandidateConsiderHandler(parts: ActionParts): Method
 export function createPlanRevokeHandler(): MethodHandler {
   return {
     description:
-      "Preview revoking one Ashby account alias's sign-in, leaving every other alias alone; nothing is revoked. " + "It answers the planId revoke commits.",
+      "Preview revoking one Ashby account alias's sign-in, leaving every other alias untouched, without revoking it. Inputs: account only. Returns the planId revoke commits; it touches no Ashby record.",
     input: EMPTY_INPUT,
     output: COMMIT_REVOKE,
     async run(_input, call) {
@@ -641,7 +777,7 @@ export function createPlanRevokeHandler(): MethodHandler {
 export function createRevokeHandler(parts: ActionParts): MethodHandler {
   return {
     description:
-      "Commit a plan_revoke: revoke the sign-in of the one account alias it previewed, and leave every other alias signed in. It takes only the planId plan_revoke answered.",
+      "Commit the revoke plan_revoke previewed: mark that one alias's connection as needing sign-in again and clear its cached person only. Input: planId only. Emits nothing and refuses a missing or other-account plan.",
     input: COMMIT_INPUT,
     output: COMMIT_REVOKE,
     async run(_input, call) {
