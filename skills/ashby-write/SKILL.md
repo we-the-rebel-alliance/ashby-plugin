@@ -15,7 +15,7 @@ grant. Ask in chat first only when something must be chosen: which candidate, wh
 nothing changed and whom it would have reached, do not ask again or route around it, and offer your drafted text or a
 retry after the person decides.
 
-If Ashby's tools are absent, or a call answers `NEEDS_SIGN_IN`, sign in to that account's server: `/connect` and choose
+If Ashby's tools are absent, or a call answers `NEEDS_SIGN_IN`, sign in to that account's server: `/mcps` and choose
 it, or `opencode mcp auth ashby` (and `opencode mcp auth ashby-<alias>` for another alias). With more than one alias,
 pass `account` to the plugin's own reads and plans; commits take only `planId`. Pass-through tools take no `account`:
 the alias is the server, `ashby-<alias>_<tool>`. The scorecard methods also need the alias's workspace API key

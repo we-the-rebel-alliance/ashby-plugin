@@ -8,7 +8,7 @@ repository README is the complete list. This page says what to do about each one
 
 | Code | What to do |
 |---|---|
-| `NEEDS_SIGN_IN` | Sign in to that alias: `/connect`, or `opencode mcp auth ashby` and `opencode mcp auth ashby-<alias>`. A refusal from `feedback_form`, `plan_scorecard` or `submit_scorecard` that names `accounts.<alias>.credential`, `accounts.<alias>.apiKey` or an environment variable is the workspace API key: set it in the plugin's setup, never in chat. |
+| `NEEDS_SIGN_IN` | Sign in to that alias: open `/mcps` and choose the server, or run `opencode mcp auth ashby` and `opencode mcp auth ashby-<alias>`. A refusal from `feedback_form`, `plan_scorecard` or `submit_scorecard` that names `accounts.<alias>.credential`, `accounts.<alias>.apiKey` or an environment variable is the workspace API key: set it in the plugin's setup, never in chat. |
 | `SCOPE_MISSING` | Confirm the OAuth scope OpenCode asks for. The plugin requests no OAuth scope of its own; its source read scopes are separate. |
 | `ACCOUNT_REQUIRED` | Pass `account`, one of the aliases `status` lists. |
 | `ACCOUNT_UNKNOWN` | The alias is not configured. Add it under `accounts` and sign in to its server. |

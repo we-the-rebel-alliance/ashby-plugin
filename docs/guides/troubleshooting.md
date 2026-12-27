@@ -6,7 +6,7 @@ in [Errors](../reference/errors.md).
 
 ## No Ashby tools, or `NEEDS_SIGN_IN`
 
-Sign in to that account's server: `/connect` and choose it, or run `opencode mcp auth ashby` for the default account
+Sign in to that account's server: `/mcps` and choose it, or run `opencode mcp auth ashby` for the default account
 and `opencode mcp auth ashby-<alias>` for another. An Org Admin must have turned on Ashby's MCP Server and given the
 person Elevated Access.
 

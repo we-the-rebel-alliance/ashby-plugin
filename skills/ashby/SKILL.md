@@ -20,7 +20,7 @@ timeout retry once, narrower. Never loop.
 ## Sign-in and accounts
 
 If Ashby's tools are absent, or a call answers `NEEDS_SIGN_IN`, the person signs in to that account's Ashby server:
-`/connect` and choose it, or `opencode mcp auth ashby` (and `opencode mcp auth ashby-<alias>` for another alias).
+`/mcps` and choose it, or `opencode mcp auth ashby` (and `opencode mcp auth ashby-<alias>` for another alias).
 Never ask for a password or an API key. The host owns the review and verification screens: at review it shows the scopes
 Ashby requests; after a callback and a fresh probe it shows only the scopes verified as granted. Missing scopes mean
 limited access, so do not claim or imply wider access. A callback alone is not connected. The plugin supports OpenCode

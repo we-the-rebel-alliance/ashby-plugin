@@ -1,6 +1,6 @@
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
-// @we-the-rebel-alliance/ashby-plugin 0.0.0-beta.1. Built by scripts/build.mjs; do not edit.
+// @we-the-rebel-alliance/ashby-plugin 0.0.0-beta.2. Built by scripts/build.mjs; do not edit.
 var __create = Object.create;
 var __defProp = Object.defineProperty;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -30706,10 +30706,14 @@ function signalOf(record10, shortfall) {
   const shortfalls = shortfall === void 0 ? {} : { shortfalls: [shortfall] };
   switch (record10.state) {
     case "connected":
-    case "pending":
       return { state: "ready", ...shortfalls };
+    case "pending":
+      return { state: "error", reason: "the server is still connecting" };
     case "needs_auth":
-      return { state: "needs_sign_in" };
+      return {
+        state: "needs_sign_in",
+        reason: `${record10.name} needs a sign-in. Open /mcps, choose ${record10.name} and sign in, or run: opencode mcp auth ${record10.name}`
+      };
     case "disabled":
       return { state: "error", reason: `the ${record10.name} server is disabled` };
     case "failed":
@@ -30736,6 +30740,7 @@ function createStatusHandler(parts) {
           unguardedAgents: await call.unguardedAgents()
         });
       }
+      const problems = [...parts.accountProblems];
       const signals = {};
       for (const account of plan.value.accounts) {
         const workspace = parts.workspace.describe(account.alias);
@@ -30743,16 +30748,22 @@ function createStatusHandler(parts) {
           what: `Ashby: submit a scorecard (${workspace.problem ?? "no workspace API key"})`,
           fix: "settings"
         };
-        signals[account.alias] = signalOf(await serverRecord(parts.context, account.alias), shortfall);
+        const record10 = await serverRecord(parts.context, account.alias);
+        const signal = signalOf(record10, shortfall);
+        signals[account.alias] = signal;
+        if (record10.state === "pending") problems.push(`${account.alias}: the server is still connecting. Ask again in a few seconds.`);
       }
       const statuses = plan.value.accounts.length === 0 ? [] : accountStatuses(plan.value.accounts, signals);
-      accountEvents.record(statuses, { traceparent: call.traceparent, tracestate: call.tracestate });
+      accountEvents.record(
+        statuses.filter((status) => status.reason !== "the server is still connecting"),
+        { traceparent: call.traceparent, tracestate: call.tracestate }
+      );
       return statusAnswer({
         manifest: parts.manifest,
         version: parts.version,
         hostVersion: parts.hostVersion,
         accounts: statuses,
-        problems: [...parts.accountProblems],
+        problems,
         unguardedAgents: await call.unguardedAgents()
       });
     }
@@ -31001,15 +31012,19 @@ var ENDPOINT = "https://mcp.ashbyhq.com/mcp/v1";
 function serverConfig() {
   return { type: "remote", url: ENDPOINT, oauth: {} };
 }
-var SIGN_IN_NEXT2 = "Sign in to that account's Ashby server, then call probe.";
+var signInNext = (server) => `Open /mcps, choose ${server} and sign in, or run: opencode mcp auth ${server}`;
 var oneLine2 = (text8) => [...text8].map((char) => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127 ? " " : char).join("").replace(/\s+/g, " ").trim();
 var RETRY_NEXT = "Try again; if it keeps failing, call status.";
 function stateRefusal(record10) {
-  if (record10.state === "needs_auth") throw new RegisterError(refusal("NEEDS_SIGN_IN", `the ${record10.name} server needs a sign-in`, SIGN_IN_NEXT2));
+  if (record10.state === "needs_auth") throw new RegisterError(refusal("NEEDS_SIGN_IN", `${record10.name} needs a sign-in`, signInNext(record10.name)));
   const reason = record10.state === "failed" && record10.reason !== void 0 ? `: ${redactReason(record10.reason)}` : "";
   const what = record10.state === "missing" ? `the ${record10.name} server is not registered` : record10.state === "disabled" ? `the ${record10.name} server is disabled` : record10.state === "pending" ? `the ${record10.name} server is still connecting` : `the ${record10.name} server could not connect${reason}`;
   throw new RegisterError(
-    refusal("UNAVAILABLE", what, record10.state === "missing" || record10.state === "disabled" ? "Check the plugin's status and restart OpenCode." : RETRY_NEXT)
+    refusal(
+      "UNAVAILABLE",
+      what,
+      record10.state === "pending" ? "Ask again in a few seconds." : record10.state === "missing" || record10.state === "disabled" ? "Check the plugin's status and restart OpenCode." : RETRY_NEXT
+    )
   );
 }
 async function connected(context, account) {
@@ -31086,12 +31101,11 @@ function createProvider(context, allowance) {
     async owner(account) {
       const record10 = await probeServer(context, account);
       const integrationID = record10.integrationID;
-      if (integrationID === void 0) throw new RegisterError(refusal("NEEDS_SIGN_IN", `the ${record10.name} server has no signed-in account`, SIGN_IN_NEXT2));
+      if (integrationID === void 0) throw new RegisterError(refusal("NEEDS_SIGN_IN", `${record10.name} needs a sign-in`, signInNext(record10.name)));
       const connection = await context.integration.connection.active(integrationID).catch(() => void 0);
-      if (connection?.type !== "credential")
-        throw new RegisterError(refusal("NEEDS_SIGN_IN", `the ${record10.name} server has no signed-in account`, SIGN_IN_NEXT2));
+      if (connection?.type !== "credential") throw new RegisterError(refusal("NEEDS_SIGN_IN", `${record10.name} needs a sign-in`, signInNext(record10.name)));
       const id = String(connection.id).trim();
-      if (id === "") throw new RegisterError(refusal("NEEDS_SIGN_IN", `the ${record10.name} server's sign-in carries no id`, SIGN_IN_NEXT2));
+      if (id === "") throw new RegisterError(refusal("NEEDS_SIGN_IN", `${record10.name} needs a sign-in`, signInNext(record10.name)));
       const label = oneLine2(String(connection.label ?? "")).slice(0, 200);
       return { id: `ashby:credential:${encodeURIComponent(id)}`, label: label || "Ashby sign-in", verified: false };
     },

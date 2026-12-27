@@ -10,18 +10,18 @@
 ## Install
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/ashby-plugin#v0.0.0-beta.1
+opencode plugin add github:we-the-rebel-alliance/ashby-plugin#v0.0.0-beta.2
 ```
 
 Or add the package to `opencode.json(c)`:
 
 ```json
 {
-  "plugins": [{ "package": "github:we-the-rebel-alliance/ashby-plugin#v0.0.0-beta.1" }]
+  "plugins": [{ "package": "github:we-the-rebel-alliance/ashby-plugin#v0.0.0-beta.2" }]
 }
 ```
 
-`v0.0.0-beta.1` is a beta release for OpenCode 2.6.7. There is no `master`
+`v0.0.0-beta.2` is a beta release for OpenCode 2.6.7. There is no `master`
 install: the tag carries the committed `dist/index.js` and `@we-the-rebel-alliance/plugin-contract` v0.0.0-beta.2, at commit `e6eb2d0715665d27fbe5f921171c5de224d2c3bd`.
 
 ## Sign in
@@ -32,7 +32,7 @@ One account is the MCP server `ashby`:
 opencode mcp auth ashby
 ```
 
-`/connect` lists the same server. The plugin never asks for a password or an API key; OpenCode holds the OAuth
+`/mcps` lists the same server. The plugin never asks for a password or an API key; OpenCode holds the OAuth
 credential and Ashby's server holds the session. An Org Admin must first enable Ashby's MCP Server and give each user
 Elevated Access; the presentation sidecar records that administrator prerequisite. The host shows the scopes Ashby's
 server requests and, after a fresh probe, the scopes it actually granted. The plugin declares no OAuth scope dictionary

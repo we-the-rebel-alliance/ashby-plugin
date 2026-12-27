@@ -42,14 +42,14 @@ person and never as the workspace. `src/credential.ts` and `src/workspace.ts` re
 ## Reaching people
 
 A beta release follows the shared beta tag/version grammar (`v0.0.N-beta` with package version
-`0.0.N-beta`, then `v0.0.N-beta.1` with `0.0.N-beta.1` and so on). `v0.0.0-beta.1`
+`0.0.N-beta`, then `v0.0.N-beta.1` with `0.0.N-beta.1` and so on). `v0.0.0-beta.2`
 is a beta release for OpenCode 2.6.7. The
 release workflow calls the organisation's reusable plugin release, which checks the tag against `package.json`, packs
 the committed `dist/`, writes `conformance.json` and `SHA256SUMS` with bare file names, verifies the sums and creates
 the GitHub Release. A consumer installs the tag:
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/ashby-plugin#v0.0.0-beta.1
+opencode plugin add github:we-the-rebel-alliance/ashby-plugin#v0.0.0-beta.2
 ```
 
 A person's own OpenCode installs it from the release tag.

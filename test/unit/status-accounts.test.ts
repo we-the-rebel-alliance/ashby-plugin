@@ -31,38 +31,67 @@ const status = async (harness: { callTool: (method: string, input: unknown) => P
 const accountsOf = (answer: Record<string, unknown>) => answer["accounts"] as { alias: string; state: string; reason?: string; owner?: unknown }[]
 
 describe("status", () => {
-  test("is ready for a connected or connecting server, with no owner and no next step", async () => {
-    for (const state of ["connected", "pending"] as const) {
-      const harness = await single({ status: state })
-      try {
-        const answer = await status(harness)
-        expect(Object.keys(answer).sort()).toEqual(["accounts", "host", "name", "nextStep", "state", "unguardedAgents", "version"])
-        expect(answer).toMatchObject({
-          name: "ashby",
-          version: "0.0.0-beta.1",
-          host: { version: "2.6.7", range: "2.6.7", tested: [] },
-          state: "ready",
-          accounts: [{ alias: "default", state: "ready" }],
-          unguardedAgents: [],
-          nextStep: null,
-        })
-      } finally {
-        await harness.dispose()
-      }
+  test("is ready for a connected server, with no owner and no next step", async () => {
+    const harness = await single({ status: "connected" })
+    try {
+      const answer = await status(harness)
+      expect(Object.keys(answer).sort()).toEqual(["accounts", "host", "name", "nextStep", "state", "unguardedAgents", "version"])
+      expect(answer).toMatchObject({
+        name: "ashby",
+        version: "0.0.0-beta.2",
+        host: { version: "2.6.7", range: "2.6.7", tested: [] },
+        state: "ready",
+        accounts: [{ alias: "default", state: "ready" }],
+        unguardedAgents: [],
+        nextStep: null,
+      })
+    } finally {
+      await harness.dispose()
     }
   })
 
-  test("needs a sign-in for a server that needs auth, and says so once", async () => {
+  test("reports a pending server as error while still connecting", async () => {
+    const harness = await single({ status: "pending" })
+    try {
+      const answer = await status(harness)
+      expect(answer["state"]).toBe("error")
+      expect(accountsOf(answer)).toEqual([{ alias: "default", state: "error", reason: "the server is still connecting" }])
+      expect(String(answer["nextStep"])).toContain("Ask again in a few seconds.")
+    } finally {
+      await harness.dispose()
+    }
+  })
+
+  test("needs a sign-in for a server that needs auth, naming /mcps and opencode mcp auth", async () => {
     const harness = await single({ status: "needs_auth" })
     try {
       const answer = await status(harness)
       expect(answer["state"]).toBe("needs_sign_in")
-      expect(accountsOf(answer)).toEqual([{ alias: "default", state: "needs_sign_in" }])
+      expect(accountsOf(answer)).toEqual([
+        {
+          alias: "default",
+          state: "needs_sign_in",
+          reason: "ashby needs a sign-in. Open /mcps, choose ashby and sign in, or run: opencode mcp auth ashby",
+        },
+      ])
       expect(String(answer["nextStep"])).toContain("Sign in")
       expect(harness.calls).toEqual([])
     } finally {
       await harness.dispose()
     }
+  })
+
+  test("never sends a person to /connect in src/ for MCP server sign-in", async () => {
+    const { readdirSync, readFileSync } = await import("node:fs")
+    const { join } = await import("node:path")
+    const { fileURLToPath } = await import("node:url")
+    const walk = (dir: string): string[] =>
+      readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
+        entry.isDirectory() ? walk(join(dir, entry.name)) : entry.name.endsWith(".ts") ? [join(dir, entry.name)] : [],
+      )
+    const srcRoot = fileURLToPath(new URL("../../src", import.meta.url))
+    const hits = walk(srcRoot).filter((file) => readFileSync(file, "utf8").includes("/connect"))
+    expect(hits).toEqual([])
   })
 
   test("reports a disabled, failed or missing server as that alias's error, with a redacted reason", async () => {
