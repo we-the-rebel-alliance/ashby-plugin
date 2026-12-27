@@ -55,14 +55,14 @@ scorecard you submit as yourself through Ashby's public API.
 - **For:** Ashby in OpenCode, for recruiters and hiring teams: one Ashby account per alias, interviews as meeting events, tasks and pipeline snapshots, Ashby's own 22 MCP tools for candidates, pipelines and feedback, and six preview-then-commit writes, a scorecard among them, attributed to the signed-in person.
 - **Not for:** sign-in, credentials, the MCP transport, permission prompts or an agent runtime, which OpenCode holds; or Ashby's own tool inputs, results, form shapes and account data, which Ashby holds.
 - **Publishes:** each GitHub Release at its approved tag: the npm tarball `@we-the-rebel-alliance/ashby-plugin` at the release version, with its capabilities manifest at version 2; `conformance.json`; and `SHA256SUMS` over both, each named by its bare file name. Nothing is published to npm.
-- **Consumes:** `@we-the-rebel-alliance/plugin-contract` v0.0.0-beta.4, locked at commit `df67af905f984eb7d88ec2eae63bedfa25e61bc2`, and bundled into `dist/`; OpenCode's plugin API 2.6.7; Ashby's MCP server for `list_interviews`, the task and pipeline reads, the typed writes and its 22 tools; and Ashby's public API at `api.ashbyhq.com` for a feedback form, a user lookup and a scorecard submission.
+- **Consumes:** `@we-the-rebel-alliance/plugin-contract` v0.0.0-beta.5, locked at commit `3081bcae078bbaa07cdee097e6dc96427004bce5`, and bundled into `dist/`; OpenCode's plugin API 2.6.7; Ashby's MCP server for `list_interviews`, the task and pipeline reads, the typed writes and its 22 tools; and Ashby's public API at `api.ashbyhq.com` for a feedback form, a user lookup and a scorecard submission.
 - **Run by:** today a person's own OpenCode installs it from the release tag.
 
 ### Connection display
 
 Hosts can load `./package.json` and `./presentation.v1.json` from the installed package without starting the plugin.
 Use `./icon.svg`, `./icon-128.png` or `./icon-256.png` for the plugin. Supply your own product name, logo and theme through
-[the presentation API](https://github.com/we-the-rebel-alliance/plugin-contract/blob/df67af905f984eb7d88ec2eae63bedfa25e61bc2/docs/reference/presentation.md).
+[the presentation API](https://github.com/we-the-rebel-alliance/plugin-contract/blob/3081bcae078bbaa07cdee097e6dc96427004bce5/docs/reference/presentation.md).
 The host chooses an available account method and verifies the selected account after approval.
 
 ## Highlights
@@ -88,13 +88,13 @@ The host chooses an available account method and verifies the selected account a
 
 ## 30-second start
 
-`v0.0.0-beta.5` is a beta release for OpenCode 2.6.7. Other versions start and report untested status, refusing only if a required API is missing.
+`v0.0.0-beta.6` is a beta release for OpenCode 2.6.7. Other versions start and report untested status, refusing only if a required API is missing.
 
 An Org Admin must turn on Ashby's MCP Server (Admin → `Organization Setup` → Opt-In Features) and give each user
 Elevated Access. Then install the plugin and sign in:
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/ashby-plugin#v0.0.0-beta.5
+opencode plugin add github:we-the-rebel-alliance/ashby-plugin#v0.0.0-beta.6
 opencode mcp auth ashby
 ```
 
@@ -113,7 +113,7 @@ user** setting. Supply it one of two ways, never in the repository:
 {
   "plugins": [
     {
-      "package": "github:we-the-rebel-alliance/ashby-plugin#v0.0.0-beta.5",
+      "package": "github:we-the-rebel-alliance/ashby-plugin#v0.0.0-beta.6",
       "options": {
         "accounts": {
           "work": { "apiKeyEnv": "ASHBY_WORK_API_KEY", "userEmail": "ana@example.com" }

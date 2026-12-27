@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.0-beta.6 (2026-12-27)
+
+- **Contract:** updates `@we-the-rebel-alliance/plugin-contract` to `v0.0.0-beta.5`, commit `3081bcae078bbaa07cdee097e6dc96427004bce5`, and rebuilds `dist/index.js`.
+
 ## 0.0.0-beta.5 (2026-12-27)
 
 - **Contract:** pins `@we-the-rebel-alliance/plugin-contract` `v0.0.0-beta.4`, commit `df67af905f984eb7d88ec2eae63bedfa25e61bc2`.
