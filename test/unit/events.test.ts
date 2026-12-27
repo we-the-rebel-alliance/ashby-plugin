@@ -226,6 +226,72 @@ describe("events_list", () => {
     }
   })
 
+  test("keeps a page containing many removals and large events within maxBytes", async () => {
+    const oldIds = Array.from({ length: 40 }, (_, i) => `old-${String(i).padStart(3, "0")}-${"x".repeat(190)}`)
+    const lives: InterviewRecord[] = oldIds.map((id, i) => record(id, new Date(Date.parse("2026-11-18T10:00:00.000Z") + i * 1000).toISOString()))
+    const harness = await two(lives)
+    try {
+      const first = page(await read(harness, { since: SINCE, limit: 100 }))
+      expect(listIds(first)).toHaveLength(40)
+      for (let i = 0; i < 40; i++) {
+        lives[i] = record(oldIds[i]!, lives[i]!.startTime, { status: "Cancelled" })
+      }
+      const filler = "Summary text ".repeat(140)
+      for (let i = 0; i < 40; i++) {
+        lives.push(
+          record(`new-${String(i).padStart(3, "0")}`, new Date(Date.parse("2026-11-19T10:00:00.000Z") + i * 1000).toISOString(), {
+            interviewTitle: `Interview ${i}: ${filler.slice(0, 600)}`,
+            jobTitle: `Role ${i}: ${filler.slice(0, 600)}`,
+            url: `https://app.ashbyhq.com/interviews/${i}/${"u".repeat(400)}`,
+            interviewers: Array.from({ length: 10 }, (_, j) => ({
+              id: `int-${i}-${j}`,
+              name: `Interviewer ${j}`,
+              email: `interviewer-${i}-${j}@example.test`,
+            })),
+          }),
+        )
+      }
+      const second = page(await read(harness, { cursor: first["cursor"], limit: 100 }))
+      expect(Buffer.byteLength(JSON.stringify(second))).toBeLessThanOrEqual(65_536)
+      expect(resultProblems(second, 100, 65_536)).toEqual([])
+      expect((second["removals"] as unknown[]).length).toBe(40)
+      expect(second["more"]).toBe(true)
+      const secondEvents = (second["events"] as { external_id: string }[]).map((event) => event.external_id)
+      const collected = [...secondEvents]
+      let cursor = second["cursor"]
+      let more = second["more"] === true
+      for (let guard = 0; guard < 10 && more; guard++) {
+        const nextPage = page(await read(harness, { cursor, limit: 100 }))
+        expect(Buffer.byteLength(JSON.stringify(nextPage))).toBeLessThanOrEqual(65_536)
+        expect(resultProblems(nextPage, 100, 65_536)).toEqual([])
+        expect(nextPage["removals"]).toBeUndefined()
+        collected.push(...(nextPage["events"] as { external_id: string }[]).map((event) => event.external_id))
+        cursor = nextPage["cursor"]
+        more = nextPage["more"] === true
+      }
+      expect(collected).toHaveLength(40)
+      expect(new Set(collected).size).toBe(40)
+    } finally {
+      await harness.dispose()
+    }
+  })
+
+  test("omits an interview from removals[] when a newer live copy arrives in the same poll", async () => {
+    const lives: InterviewRecord[] = [record("resched-1", "2026-11-18T10:00:00.000Z")]
+    const harness = await two(lives)
+    try {
+      const first = page(await read(harness, { since: SINCE }))
+      expect(listIds(first)).toEqual(["resched-1"])
+      lives[0] = record("resched-1", "2026-11-18T10:00:00.000Z", { status: "Cancelled" })
+      lives.push(record("resched-1", "2026-11-19T10:00:00.000Z"))
+      const second = page(await read(harness, { cursor: first["cursor"] }))
+      expect(listIds(second)).toEqual(["resched-1"])
+      expect(second["removals"]).toBeUndefined()
+    } finally {
+      await harness.dispose()
+    }
+  })
+
   test("pages with limit and the cursor, oldest first and without repeats", async () => {
     const harness = await two([record("a", "2026-11-17T12:00:00.000Z"), record("b", "2026-11-18T10:00:00.000Z"), record("c", "2026-11-19T09:00:00.000Z")])
     try {

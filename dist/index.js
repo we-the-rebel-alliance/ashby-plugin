@@ -29807,10 +29807,8 @@ async function listEvents(options, call, input) {
         found.set(interview.id, interview);
     }
     for (const interview of back.cancelled) {
-      const key = seenDigest(interview.id);
-      if (interview.time > floor && compare({ t: interview.time, i: interview.id }, after) <= 0 && seen.has(key)) {
+      if (interview.time > floor && compare({ t: interview.time, i: interview.id }, after) <= 0 && seen.has(seenDigest(interview.id))) {
         removed.add(interview.id);
-        seen.delete(key);
       }
     }
     if (back.from > floor) readFloor = back.from - 1;
@@ -29825,30 +29823,42 @@ async function listEvents(options, call, input) {
     if (read.to < to || to >= end) break;
     from = to;
   }
+  for (const id of found.keys()) removed.delete(id);
+  for (const id of removed) seen.delete(seenDigest(id));
+  const asOf = new Date(now).toISOString();
+  const removals = [...removed].sort().map((external_id) => ({ external_id, at: asOf, reason: "deleted" }));
+  const removalsBytes = removals.length === 0 ? 0 : Buffer.byteLength(JSON.stringify(removals)) + 16;
   const ordered = [...found.values()].sort((a, b) => compare({ t: a.time, i: a.id }, { t: b.time, i: b.id }));
   const chosen = ordered.slice(0, request.limit);
   const screened = screenEvents(chosen.map((interview) => toEvent(interview, call.account)));
   const listed = screened.events.map(maskEvent);
-  const fits = fitPage(listed, request.limit, options.maxBytes);
-  const page = listed.slice(0, fits);
-  const index = new Map(chosen.map((interview, position2) => [interview.id, position2]));
-  const last = fits === screened.events.length ? chosen.length - 1 : index.get(page[fits - 1].external_id);
-  const refused = screened.refused.filter((entry) => index.get(entry.external_id) <= last);
-  const accounted = chosen.slice(0, last + 1);
-  const more = ordered.length > accounted.length || scanned < end;
-  const newest = accounted.filter((interview) => compare({ t: interview.time, i: interview.id }, after) > 0).at(-1);
-  const position = newest ? { t: newest.time, i: newest.id } : accounted.length === ordered.length && scanned > after.t ? { t: scanned, i: "" } : after;
-  for (const interview of accounted) seen.set(seenDigest(interview.id), Math.floor(interview.time / MINUTE));
-  const lookback = nextLookback(readFloor, position.t, seen);
-  const next = encodeBoundCursor(binding(call.account), { o: ownerDigest, t: position.t, i: position.i, f: lookback.floor, d: lookback.list });
-  const asOf = new Date(now).toISOString();
-  const removals = [...removed].sort().map((external_id) => ({ external_id, at: asOf, reason: "deleted" }));
-  return eventsListResult({ source: SOURCE2, account: call.account, owner }, page, next, more, {
-    refused,
-    removals,
-    plugin: packageName,
-    asOf
-  });
+  const index = new Map(chosen.map((interview, position) => [interview.id, position]));
+  const buildPage = (fits2) => {
+    const page = listed.slice(0, fits2);
+    const last = fits2 === screened.events.length ? chosen.length - 1 : fits2 === 0 ? -1 : index.get(page[fits2 - 1].external_id);
+    const refused = screened.refused.filter((entry) => index.get(entry.external_id) <= last);
+    const accounted = chosen.slice(0, last + 1);
+    const more = ordered.length > accounted.length || scanned < end;
+    const newest = accounted.filter((interview) => compare({ t: interview.time, i: interview.id }, after) > 0).at(-1);
+    const position = newest ? { t: newest.time, i: newest.id } : accounted.length === ordered.length && scanned > after.t ? { t: scanned, i: "" } : after;
+    const nextSeen = new Map(seen);
+    for (const interview of accounted) nextSeen.set(seenDigest(interview.id), Math.floor(interview.time / MINUTE));
+    const lookback = nextLookback(readFloor, position.t, nextSeen);
+    const next = encodeBoundCursor(binding(call.account), { o: ownerDigest, t: position.t, i: position.i, f: lookback.floor, d: lookback.list });
+    return eventsListResult({ source: SOURCE2, account: call.account, owner }, page, next, more, {
+      refused,
+      removals,
+      plugin: packageName,
+      asOf
+    });
+  };
+  let fits = fitPage(listed, request.limit, Math.max(0, options.maxBytes - removalsBytes));
+  let result = buildPage(fits);
+  while (fits > 0 && Buffer.byteLength(JSON.stringify(result)) > options.maxBytes) {
+    fits--;
+    result = buildPage(fits);
+  }
+  return result;
 }
 
 // src/provider/scorecard.ts
