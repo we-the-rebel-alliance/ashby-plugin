@@ -68,16 +68,16 @@ kept in memory for the process and never written to disk.
 `register` stores each preview and its result in `opencode/plugin-data/ashby/execution.sqlite` inside the user's data
 directory (`$XDG_DATA_HOME`, otherwise `~/.local/share`), readable only by that user's account. It holds the whole
 preview, with note text and names and whatever the question shortens, and no sign-in token or key. A plan can be
-committed for 15 minutes, including after a restart, and the commit asks as always; an uncommitted preview is deleted at
-the next preview after its 15 minutes, but a restart or a late commit attempt can keep it for seven more days, a
-finished one goes after seven days, and one with an unknown outcome stays so nothing is sent twice. The contract's
-account telemetry appends account state-change events (`account.signed_in`, `account.signed_out`,
-`account.needs_sign_in`) with the alias, state, version, trace context and any redacted reason or owner subject, never a
-credential, to the host's local plugin data directory. The cursor is the only provider-read state, and it is returned to
-the caller to keep; an automation keeps it in the automation's own `state`. A cursor holds the bound source and account,
-a digest of the signed-in owner (never the credential), a position, a lookback floor and up to 40 short digests of
-already-listed interviews. A resolved person's Ashby id is cached in memory for the process only, so one `user.search`
-serves every scorecard in a session.
+committed for 15 minutes, including after a restart, and the commit asks as always; a preview's content is deleted when
+its commit ends, or at the next preview or start after its 15 minutes if nobody commits it; its ids and times and the
+answer of a successful commit stay for at least seven days, and a commit with an unknown outcome stays on record without
+the content, so nothing is sent twice. The contract's account telemetry appends account state-change events
+(`account.signed_in`, `account.signed_out`, `account.needs_sign_in`) with the alias, state, version, trace context and
+any redacted reason or owner subject, never a credential, to the host's local plugin data directory. The cursor is the
+only provider-read state, and it is returned to the caller to keep; an automation keeps it in the automation's own
+`state`. A cursor holds the bound source and account, a digest of the signed-in owner (never the credential), a
+position, a lookback floor and up to 40 short digests of already-listed interviews. A resolved person's Ashby id is
+cached in memory for the process only, so one `user.search` serves every scorecard in a session.
 
 ## Personal data
 

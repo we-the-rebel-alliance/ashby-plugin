@@ -42,7 +42,7 @@ A full check loads the real host; run one at a time on a shared machine.
 
 ## The contract pin
 
-`package.json` pins `@we-the-rebel-alliance/plugin-contract` v0.0.0-beta.1, at commit `db6f0b6c3d407022e0ec8527df9063589a33fc10`, over
+`package.json` pins `@we-the-rebel-alliance/plugin-contract` v0.0.0-beta.2, at commit `e6eb2d0715665d27fbe5f921171c5de224d2c3bd`, over
 `git+https://`, so a runner needs no SSH key. Do not commit a local path. Never
 copy a contract module into this repository.
 
@@ -84,13 +84,15 @@ Conventional commits (`feat:`, `fix:`, `docs:`, `test:`, `chore:`). One pull req
 
 ## Release
 
-`v0.0.0-beta` is a beta release for OpenCode 2.6.7. An annotated tag `v<version>` on a green commit of `master` starts
+`v0.0.0-beta.1` is a beta release for OpenCode 2.6.7. An annotated tag `v<version>` on a green commit of `master` starts
 `release.yml`:
 
 ```sh
-npx plugin-kit release 0.0.0-beta
+npx plugin-kit check
+git tag -a v0.0.0-beta.1 -m "v0.0.0-beta.1"
+git push origin v0.0.0-beta.1
 ```
 
-The command requires `package.json` and `CHANGELOG.md` to be ready, runs the checks, and creates the annotated tag. CI's
+`package.json` and `CHANGELOG.md` have to be ready, and the tag names the version in `package.json`. CI's
 `release.yml` then publishes the GitHub release with the tarball, `SHA256SUMS` and the conformance report. There is no
 npm publish.

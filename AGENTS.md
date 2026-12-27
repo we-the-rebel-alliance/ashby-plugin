@@ -4,7 +4,7 @@ Read this before changing anything. Conventions follow [the plugin standard](htt
 
 ## What this plugin is
 
-Ashby's official MCP server in OpenCode (`ashby` / `ashby-<alias>`), exposing `list_interviews` as the `ashby.interviews` personal meeting events source, `get_pending_tasks` and `get_job_pipeline` as the `ashby.tasks` and `ashby.pipeline` personal snapshots, `status`, `probe`, the 22 pass-through `mcp:<tool>` rows, and six preview-then-commit writes: scorecard submission (`feedback_form`, `plan_scorecard`, `submit_scorecard`) via Ashby's public API (`api.ashbyhq.com`) attributed with `X-On-Behalf-Of` and `userId`, and a note, a stage change, a new candidate, a candidate considered for a job and a revoke through Ashby's MCP tools. The package is `0.0.0-beta`, capabilities wire version 2, presentation version 1, exact host `2.6.7` with `tested` empty pending binary proof.
+Ashby's official MCP server in OpenCode (`ashby` / `ashby-<alias>`), exposing `list_interviews` as the `ashby.interviews` personal meeting events source, `get_pending_tasks` and `get_job_pipeline` as the `ashby.tasks` and `ashby.pipeline` personal snapshots, `status`, `probe`, the 22 pass-through `mcp:<tool>` rows, and six preview-then-commit writes: scorecard submission (`feedback_form`, `plan_scorecard`, `submit_scorecard`) via Ashby's public API (`api.ashbyhq.com`) attributed with `X-On-Behalf-Of` and `userId`, and a note, a stage change, a new candidate, a candidate considered for a job and a revoke through Ashby's MCP tools. The package is `0.0.0-beta.1`, capabilities wire version 2, presentation version 1, exact host `2.6.7` with `tested` empty pending binary proof.
 
 ## Names
 

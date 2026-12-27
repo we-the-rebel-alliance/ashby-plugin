@@ -1,10 +1,10 @@
 # Configuration
 
-Every option is optional. `v0.0.0-beta` is a beta release for OpenCode 2.6.7; pin `#v0.0.0-beta`, never `master`.
+Every option is optional. `v0.0.0-beta.1` is a beta release for OpenCode 2.6.7; pin `#v0.0.0-beta.1`, never `master`.
 
 ```json
 {
-  "plugins": [{ "package": "github:we-the-rebel-alliance/ashby-plugin#v0.0.0-beta" }]
+  "plugins": [{ "package": "github:we-the-rebel-alliance/ashby-plugin#v0.0.0-beta.1" }]
 }
 ```
 
@@ -14,7 +14,7 @@ To set options, use the object form:
 {
   "plugins": [
     {
-      "package": "github:we-the-rebel-alliance/ashby-plugin#v0.0.0-beta",
+      "package": "github:we-the-rebel-alliance/ashby-plugin#v0.0.0-beta.1",
       "options": { "access": "ask-changes", "accounts": { "work": {}, "personal": {} } }
     }
   ]
@@ -80,7 +80,7 @@ One account, asking before every change:
 
 ```json
 {
-  "plugins": [{ "package": "github:we-the-rebel-alliance/ashby-plugin#v0.0.0-beta", "options": { "access": "ask-changes" } }]
+  "plugins": [{ "package": "github:we-the-rebel-alliance/ashby-plugin#v0.0.0-beta.1", "options": { "access": "ask-changes" } }]
 }
 ```
 
@@ -90,7 +90,7 @@ Two accounts, reads only:
 {
   "plugins": [
     {
-      "package": "github:we-the-rebel-alliance/ashby-plugin#v0.0.0-beta",
+      "package": "github:we-the-rebel-alliance/ashby-plugin#v0.0.0-beta.1",
       "options": { "access": "read-only", "accounts": { "work": {}, "personal": {} } }
     }
   ]
