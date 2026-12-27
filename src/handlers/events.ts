@@ -6,7 +6,8 @@
  * down to one hour. With a cursor it first reads the 7 days behind the cursor's position again, newest part first, on
  * at most 8 calls, for an interview that became visible late; the cursor carries its lookback floor and a digest of up
  * to 40 interviews already listed, so nothing is listed twice and the position never moves back. An interview is listed
- * once it started at least 30 minutes ago and never when it is cancelled. Each event carries metadata only.
+ * once it started at least 30 minutes ago and never when it is cancelled; a previously listed interview that comes back
+ * cancelled on lookback is emitted in `removals[]` once. Each event carries metadata only.
  *
  * A page that cannot be read whole is `UNAVAILABLE`, never a shorter or empty week: missing data is unknown, never zero.
  */
@@ -165,8 +166,8 @@ async function listWindowBack(
   from: number,
   to: number,
   budget: Budget,
-): Promise<{ readonly interviews: readonly InterviewFacts[]; readonly from: number }> {
-  if (budget.calls >= budget.limit) return { interviews: [], from: to }
+): Promise<{ readonly interviews: readonly InterviewFacts[]; readonly cancelled: readonly InterviewFacts[]; readonly from: number }> {
+  if (budget.calls >= budget.limit) return { interviews: [], cancelled: [], from: to }
   budget.calls++
   const answer = readable(readInterviews(await list({ onOrAfterDate: isoFloor(from), onOrBeforeDate: isoCeil(to), reason: LIST_REASON }), { from, to }))
   if (answer.truncated) {
@@ -175,9 +176,18 @@ async function listWindowBack(
     const late = await listWindowBack(list, middle, to, budget)
     if (late.from > middle) return late
     const early = await listWindowBack(list, from, middle, budget)
-    return { interviews: [...early.interviews, ...late.interviews], from: early.from }
+    return {
+      interviews: [...early.interviews, ...late.interviews],
+      cancelled: [...early.cancelled, ...late.cancelled],
+      from: early.from,
+    }
   }
-  return { interviews: answer.interviews.filter((interview) => !interview.cancelled && interview.time >= from && interview.time <= to), from }
+  const inWindow = answer.interviews.filter((interview) => interview.time >= from && interview.time <= to)
+  return {
+    interviews: inWindow.filter((interview) => !interview.cancelled),
+    cancelled: inWindow.filter((interview) => interview.cancelled),
+    from,
+  }
 }
 
 /**
@@ -248,16 +258,23 @@ export async function listEvents(options: EventsOptions, call: ProviderCall, inp
   const seen = new Map(cursor?.seen ?? [])
   const end = now - SETTLE_MS
   const found = new Map<string, InterviewFacts>()
+  const removed = new Set<string>()
   const list: List = (window) => options.provider.listInterviews(call, window)
 
-  // The lookback (floor, position]: an interview there the cursor does not remember is a late arrival. It is read first,
-  // newest part first, on its own few calls, so it never keeps the page from what is new.
+  // The lookback (floor, position]: an interview there the cursor does not remember is a late arrival; one it does
+  // remember that came back cancelled is collected for `removals[]` once (unless it also comes back live in this poll).
+  // It is read first, newest part first, on its own few calls, so it never keeps the page from what is new.
   let readFloor = floor
   if (floor < after.t) {
     const back = await listWindowBack(list, floor, after.t, { calls: 0, limit: LOOKBACK_CALLS })
     for (const interview of back.interviews) {
       if (interview.time > floor && compare({ t: interview.time, i: interview.id }, after) <= 0 && !seen.has(seenDigest(interview.id)))
         found.set(interview.id, interview)
+    }
+    for (const interview of back.cancelled) {
+      if (interview.time > floor && compare({ t: interview.time, i: interview.id }, after) <= 0 && seen.has(seenDigest(interview.id))) {
+        removed.add(interview.id)
+      }
     }
     if (back.from > floor) readFloor = back.from - 1
   }
@@ -274,6 +291,12 @@ export async function listEvents(options: EventsOptions, call: ProviderCall, inp
     from = to
   }
 
+  for (const id of found.keys()) removed.delete(id)
+  for (const id of removed) seen.delete(seenDigest(id))
+  const asOf = new Date(now).toISOString()
+  const removals = [...removed].sort().map((external_id) => ({ external_id, at: asOf, reason: "deleted" as const }))
+  const removalsBytes = removals.length === 0 ? 0 : Buffer.byteLength(JSON.stringify(removals)) + 16
+
   const ordered = [...found.values()].sort((a, b) => compare({ t: a.time, i: a.id }, { t: b.time, i: b.id }))
   const chosen = ordered.slice(0, request.limit)
   // An interview whose title holds a secret is refused for good; the rest fill the page up to its size. Screening reads
@@ -281,24 +304,37 @@ export async function listEvents(options: EventsOptions, call: ProviderCall, inp
   // one. Only what is listed is masked, and its hash is recomputed with its title.
   const screened = screenEvents(chosen.map((interview) => toEvent(interview, call.account)))
   const listed: SourceEvent[] = screened.events.map(maskEvent)
-  const fits = fitPage(listed, request.limit, options.maxBytes)
-  const page = listed.slice(0, fits)
   const index = new Map(chosen.map((interview, position) => [interview.id, position]))
-  // The last interview this page accounts for: every chosen one when the whole screened list fits, so a refused one at
-  // the end is passed too; otherwise the last listed.
-  const last = fits === screened.events.length ? chosen.length - 1 : index.get(page[fits - 1]!.external_id)!
-  const refused = screened.refused.filter((entry) => index.get(entry.external_id)! <= last)
-  const accounted = chosen.slice(0, last + 1)
-  const more = ordered.length > accounted.length || scanned < end
-  // Late arrivals sort before what is new, so the position moves only on what is new, and never back.
-  const newest = accounted.filter((interview) => compare({ t: interview.time, i: interview.id }, after) > 0).at(-1)
-  const position: Key = newest ? { t: newest.time, i: newest.id } : accounted.length === ordered.length && scanned > after.t ? { t: scanned, i: "" } : after
-  for (const interview of accounted) seen.set(seenDigest(interview.id), Math.floor(interview.time / MINUTE))
-  const lookback = nextLookback(readFloor, position.t, seen)
-  const next = encodeBoundCursor(binding(call.account), { o: ownerDigest, t: position.t, i: position.i, f: lookback.floor, d: lookback.list })
-  return eventsListResult({ source: SOURCE, account: call.account, owner }, page, next, more, {
-    refused,
-    plugin: packageName,
-    asOf: new Date(now).toISOString(),
-  })
+
+  const buildPage = (fits: number) => {
+    const page = listed.slice(0, fits)
+    // The last interview this page accounts for: every chosen one when the whole screened list fits, so a refused one at
+    // the end is passed too; otherwise the last listed (or none when removals leave no room for the first event).
+    const last = fits === screened.events.length ? chosen.length - 1 : fits === 0 ? -1 : index.get(page[fits - 1]!.external_id)!
+    const refused = screened.refused.filter((entry) => index.get(entry.external_id)! <= last)
+    const accounted = chosen.slice(0, last + 1)
+    const more = ordered.length > accounted.length || scanned < end
+    // Late arrivals sort before what is new, so the position moves only on what is new, and never back.
+    const newest = accounted.filter((interview) => compare({ t: interview.time, i: interview.id }, after) > 0).at(-1)
+    const position: Key = newest ? { t: newest.time, i: newest.id } : accounted.length === ordered.length && scanned > after.t ? { t: scanned, i: "" } : after
+    const nextSeen = new Map(seen)
+    for (const interview of accounted) nextSeen.set(seenDigest(interview.id), Math.floor(interview.time / MINUTE))
+    const lookback = nextLookback(readFloor, position.t, nextSeen)
+    const next = encodeBoundCursor(binding(call.account), { o: ownerDigest, t: position.t, i: position.i, f: lookback.floor, d: lookback.list })
+    return eventsListResult({ source: SOURCE, account: call.account, owner }, page, next, more, {
+      refused,
+      removals,
+      plugin: packageName,
+      asOf,
+    })
+  }
+
+  let fits = fitPage(listed, request.limit, Math.max(0, options.maxBytes - removalsBytes))
+  let result = buildPage(fits)
+  // Shrink the fitted event count when removals[], refused[], or cursor metadata push the serialized page over maxBytes.
+  while (fits > 0 && Buffer.byteLength(JSON.stringify(result)) > options.maxBytes) {
+    fits--
+    result = buildPage(fits)
+  }
+  return result
 }

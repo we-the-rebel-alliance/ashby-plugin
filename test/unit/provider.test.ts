@@ -110,6 +110,42 @@ describe("the provider", () => {
     } finally {
       await denied.dispose()
     }
+    const auth = await single({ fail: "unavailable", message: "HTTP 401 Unauthorized?token=SECRET-401" })
+    try {
+      const answer = refusal(await auth.callTool("events_list", { since: SINCE }))
+      expect(answer.code).toBe("NEEDS_SIGN_IN")
+      expect(answer.message).toContain("needs a sign-in")
+      expect(answer.message).toContain("opencode mcp auth ashby")
+      expect(answer.message).not.toContain("SECRET-401")
+    } finally {
+      await auth.dispose()
+    }
+    const status429 = await single({ fail: "unavailable", message: "HTTP 429?token=SECRET-429" })
+    try {
+      const answer = refusal(await status429.callTool("events_list", { since: SINCE }))
+      expect(answer.code).toBe("RATE_LIMITED")
+      expect(answer.message).toContain("events_list again with the same cursor")
+      expect(answer.message).not.toContain("SECRET-429")
+    } finally {
+      await status429.dispose()
+    }
+    for (const message of ["invalid_token", "authentication required", "unauthorised access"]) {
+      const authVariant = await single({ fail: "unavailable", message })
+      try {
+        const answer = refusal(await authVariant.callTool("events_list", { since: SINCE }))
+        expect(answer.code).toBe("NEEDS_SIGN_IN")
+        expect(answer.message).toContain("opencode mcp auth ashby")
+      } finally {
+        await authVariant.dispose()
+      }
+    }
+    const denied401 = await single({ fail: "permission", message: "HTTP 401 Unauthorized" })
+    try {
+      const answer = refusal(await denied401.callTool("events_list", { since: SINCE }))
+      expect(answer.code).toBe("PERMISSION_DENIED")
+    } finally {
+      await denied401.dispose()
+    }
   })
 
   test("reads a JSON text answer, and reads an empty or missing answer as unknown, never zero", async () => {

@@ -139,7 +139,8 @@ function resultData(result: { readonly output?: unknown; readonly content?: unkn
 /**
  * An MCP failure as one contract refusal. A `Tool.Error` with a cause is the host refusing the call (a person's rule or
  * a declined ask), so it is `PERMISSION_DENIED`; one without a cause is Ashby's own error, `RATE_LIMITED` for its rate
- * limit and `UNAVAILABLE` otherwise. The line is redacted and cut, so no credential or query value reaches the caller.
+ * limit, `NEEDS_SIGN_IN` for an expired or rejected sign-in, and `UNAVAILABLE` otherwise. The line is redacted and cut,
+ * so no credential or query value reaches the caller.
  */
 function refusalFor(error: unknown, server: string, tool: string, signal: AbortSignal): never {
   if (signal.aborted) throw error
@@ -152,8 +153,15 @@ function refusalFor(error: unknown, server: string, tool: string, signal: AbortS
   if (line.startsWith(`MCP server "${server}"`)) throw new RegisterError(refusal("UNAVAILABLE", `the ${server} server is not connected`, RETRY_NEXT))
   if (/rate.?limit|too many requests|\b429\b/i.test(raw)) {
     throw new RegisterError(
-      refusal("RATE_LIMITED", `Ashby's ${tool} hit Ashby's rate limit: ${line}`, "Wait a minute, then call events_list again with the same cursor."),
+      refusal(
+        "RATE_LIMITED",
+        `Ashby's ${tool} hit Ashby's rate limit: ${line}`,
+        tool === LIST_TOOL ? "Wait a minute, then call events_list again with the same cursor." : "Wait a minute, then try again.",
+      ),
     )
+  }
+  if (/\b401\b|\bunauthori[sz]ed\b|invalid[_\s-]?token|authentication required/i.test(raw)) {
+    throw new RegisterError(refusal("NEEDS_SIGN_IN", `${server} needs a sign-in: ${line}`, signInNext(server)))
   }
   throw new RegisterError(refusal("UNAVAILABLE", `Ashby's ${tool} failed: ${line}`, RETRY_NEXT))
 }

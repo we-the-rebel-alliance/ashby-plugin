@@ -103,12 +103,12 @@ describe("the capabilities manifest", () => {
     ])
     expect(manifestHash(manifest)).toMatch(/^sha256:[0-9a-f]{64}$/)
     expect(packageName).toBe("@we-the-rebel-alliance/ashby-plugin")
-    expect(version).toBe("0.0.0-beta.3")
+    expect(version).toBe("0.0.0-beta.4")
   })
 
   test("declares the package shape the standard names: one server entry, no runtime dependencies, pinned dev tooling", () => {
     expect(pkg["name"]).toBe("@we-the-rebel-alliance/ashby-plugin")
-    expect(pkg["version"]).toBe("0.0.0-beta.3")
+    expect(pkg["version"]).toBe("0.0.0-beta.4")
     expect(pkg["engines"]).toEqual({ node: ">=24" })
     expect(pkg["type"]).toBe("module")
     expect(pkg["license"]).toBe("MIT")
@@ -395,8 +395,15 @@ describe("the capabilities manifest", () => {
       ],
     })
     expect(byId["ashby.revoke"]?.appliesTo).toBeUndefined()
-    for (const id of ["ashby.stage-change", "ashby.candidate-create", "ashby.candidate-consider"])
-      expect(byId[id]?.appliesTo).toEqual({ sources: ["ashby.pipeline"] })
+    expect(byId["ashby.stage-change"]?.appliesTo).toEqual({
+      sources: ["ashby.pipeline", "ashby.interviews"],
+      events: [{ kind: "meeting", input: { applicationId: "ids.applicationId" } }],
+    })
+    expect(byId["ashby.candidate-create"]?.appliesTo).toEqual({ sources: ["ashby.pipeline"] })
+    expect(byId["ashby.candidate-consider"]?.appliesTo).toEqual({
+      sources: ["ashby.pipeline", "ashby.interviews"],
+      events: [{ kind: "meeting", input: { candidateId: "ids.candidateId" } }],
+    })
     // Every action's output is the one its commit's handler answers, so a preview and its commit describe the same
     // thing and a trust field agrees with `trust: "untrusted"` on both. A declaration adds titles; the shape is the
     // handler's own.

@@ -99,6 +99,8 @@ describe("events_list", () => {
           promptField: "text",
         },
       ])
+      expect(byId["ashby.stage-change"]?.appliesTo?.events).toEqual([{ kind: "meeting", input: { applicationId: "ids.applicationId" } }])
+      expect(byId["ashby.candidate-consider"]?.appliesTo?.events).toEqual([{ kind: "meeting", input: { candidateId: "ids.candidateId" } }])
     } finally {
       await harness.dispose()
     }
@@ -157,7 +159,134 @@ describe("events_list", () => {
     const settled = new Date(NOW - SETTLE_MS).toISOString()
     const harness = await two([record("too-recent", at), record("settled", settled), record("cancelled", "2026-11-18T10:00:00.000Z", { status: "Cancelled" })])
     try {
-      expect(ids(await read(harness, { since: SINCE }))).toEqual(["settled"])
+      const answer = page(await read(harness, { since: SINCE }))
+      expect(listIds(answer)).toEqual(["settled"])
+      expect(answer["removals"]).toBeUndefined()
+    } finally {
+      await harness.dispose()
+    }
+  })
+
+  test("emits a previously listed interview cancelled during lookback once in removals[] without personal data", async () => {
+    const lives: InterviewRecord[] = [
+      record("iv-live", "2026-11-18T10:00:00.000Z", { candidate: { id: "cand-1", name: "Casey Example" } }),
+      record("iv-cancel", "2026-11-19T09:00:00.000Z", { candidate: { id: "cand-2", name: "Private Name" } }),
+      record("iv-pre-cancelled", "2026-11-18T11:00:00.000Z", { status: "Cancelled" }),
+    ]
+    const harness = await two(lives)
+    try {
+      const first = page(await read(harness, { since: SINCE }))
+      expect(listIds(first)).toEqual(["iv-live", "iv-cancel"])
+      expect(first["removals"]).toBeUndefined()
+
+      // Cancel a previously listed interview and also add a new cancelled one that was never listed.
+      lives[1] = record("iv-cancel", "2026-11-19T09:00:00.000Z", {
+        status: "Cancelled",
+        candidate: { id: "cand-2", name: "Private Name", email: "private@example.test" },
+      })
+      lives.push(record("iv-late-cancelled", "2026-11-18T12:00:00.000Z", { status: "Cancelled" }))
+
+      const second = page(await read(harness, { cursor: first["cursor"] }))
+      expect(resultProblems(second, 100, 65_536)).toEqual([])
+      expect(second["events"]).toEqual([])
+      expect(second["removals"]).toEqual([{ external_id: "iv-cancel", at: "2026-11-20T12:00:00.000Z", reason: "deleted" }])
+      const serialized = JSON.stringify(second)
+      expect(serialized).not.toContain("Private Name")
+      expect(serialized).not.toContain("private@example.test")
+      expect(serialized).not.toContain("iv-pre-cancelled")
+      expect(serialized).not.toContain("iv-late-cancelled")
+
+      // Later lookback polls do not repeat the removal or re-list the cancelled interview.
+      const third = page(await read(harness, { cursor: second["cursor"] }))
+      expect(third["events"]).toEqual([])
+      expect(third["removals"]).toBeUndefined()
+    } finally {
+      await harness.dispose()
+    }
+  })
+
+  test("deduplicates removals when lookback splits windows and catches cancellation at the cursor position", async () => {
+    const at = "2026-11-18T10:00:00.000Z"
+    const lives: InterviewRecord[] = [record("a", "2026-11-17T12:00:00.000Z"), record("b", at)]
+    const harness = await two(lives, NOW, { work: { cap: 1 } })
+    try {
+      const first = page(await read(harness, { since: SINCE }))
+      expect(listIds(first)).toEqual(["a", "b"])
+      lives[0] = record("a", "2026-11-17T12:00:00.000Z", { status: "Cancelled" })
+      lives[1] = record("b", at, { status: "Cancelled" })
+      const second = page(await read(harness, { cursor: first["cursor"] }))
+      expect(resultProblems(second, 100, 65_536)).toEqual([])
+      expect(second["events"]).toEqual([])
+      expect(second["removals"]).toEqual([
+        { external_id: "a", at: "2026-11-20T12:00:00.000Z", reason: "deleted" },
+        { external_id: "b", at: "2026-11-20T12:00:00.000Z", reason: "deleted" },
+      ])
+    } finally {
+      await harness.dispose()
+    }
+  })
+
+  test("keeps a page containing many removals and large events within maxBytes", async () => {
+    const oldIds = Array.from({ length: 40 }, (_, i) => `old-${String(i).padStart(3, "0")}-${"x".repeat(190)}`)
+    const lives: InterviewRecord[] = oldIds.map((id, i) => record(id, new Date(Date.parse("2026-11-18T10:00:00.000Z") + i * 1000).toISOString()))
+    const harness = await two(lives)
+    try {
+      const first = page(await read(harness, { since: SINCE, limit: 100 }))
+      expect(listIds(first)).toHaveLength(40)
+      for (let i = 0; i < 40; i++) {
+        lives[i] = record(oldIds[i]!, lives[i]!.startTime, { status: "Cancelled" })
+      }
+      const filler = "Summary text ".repeat(140)
+      for (let i = 0; i < 40; i++) {
+        lives.push(
+          record(`new-${String(i).padStart(3, "0")}`, new Date(Date.parse("2026-11-19T10:00:00.000Z") + i * 1000).toISOString(), {
+            interviewTitle: `Interview ${i}: ${filler.slice(0, 600)}`,
+            jobTitle: `Role ${i}: ${filler.slice(0, 600)}`,
+            url: `https://app.ashbyhq.com/interviews/${i}/${"u".repeat(400)}`,
+            interviewers: Array.from({ length: 10 }, (_, j) => ({
+              id: `int-${i}-${j}`,
+              name: `Interviewer ${j}`,
+              email: `interviewer-${i}-${j}@example.test`,
+            })),
+          }),
+        )
+      }
+      const second = page(await read(harness, { cursor: first["cursor"], limit: 100 }))
+      expect(Buffer.byteLength(JSON.stringify(second))).toBeLessThanOrEqual(65_536)
+      expect(resultProblems(second, 100, 65_536)).toEqual([])
+      expect((second["removals"] as unknown[]).length).toBe(40)
+      expect(second["more"]).toBe(true)
+      const secondEvents = (second["events"] as { external_id: string }[]).map((event) => event.external_id)
+      const collected = [...secondEvents]
+      let cursor = second["cursor"]
+      let more = second["more"] === true
+      for (let guard = 0; guard < 10 && more; guard++) {
+        const nextPage = page(await read(harness, { cursor, limit: 100 }))
+        expect(Buffer.byteLength(JSON.stringify(nextPage))).toBeLessThanOrEqual(65_536)
+        expect(resultProblems(nextPage, 100, 65_536)).toEqual([])
+        expect(nextPage["removals"]).toBeUndefined()
+        collected.push(...(nextPage["events"] as { external_id: string }[]).map((event) => event.external_id))
+        cursor = nextPage["cursor"]
+        more = nextPage["more"] === true
+      }
+      expect(collected).toHaveLength(40)
+      expect(new Set(collected).size).toBe(40)
+    } finally {
+      await harness.dispose()
+    }
+  })
+
+  test("omits an interview from removals[] when a newer live copy arrives in the same poll", async () => {
+    const lives: InterviewRecord[] = [record("resched-1", "2026-11-18T10:00:00.000Z")]
+    const harness = await two(lives)
+    try {
+      const first = page(await read(harness, { since: SINCE }))
+      expect(listIds(first)).toEqual(["resched-1"])
+      lives[0] = record("resched-1", "2026-11-18T10:00:00.000Z", { status: "Cancelled" })
+      lives.push(record("resched-1", "2026-11-19T10:00:00.000Z"))
+      const second = page(await read(harness, { cursor: first["cursor"] }))
+      expect(listIds(second)).toEqual(["resched-1"])
+      expect(second["removals"]).toBeUndefined()
     } finally {
       await harness.dispose()
     }
