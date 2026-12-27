@@ -10,19 +10,19 @@
 ## Install
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/ashby-plugin#v0.0.0-beta.4
+opencode plugin add github:we-the-rebel-alliance/ashby-plugin#v0.0.0-beta.5
 ```
 
 Or add the package to `opencode.json(c)`:
 
 ```json
 {
-  "plugins": [{ "package": "github:we-the-rebel-alliance/ashby-plugin#v0.0.0-beta.4" }]
+  "plugins": [{ "package": "github:we-the-rebel-alliance/ashby-plugin#v0.0.0-beta.5" }]
 }
 ```
 
-`v0.0.0-beta.4` is a beta release for OpenCode 2.6.7. There is no `master`
-install: the tag carries the committed `dist/index.js` and `@we-the-rebel-alliance/plugin-contract` v0.0.0-beta.3, at commit `adf52f959f68bab604d8a28c457f7d60a1517986`.
+`v0.0.0-beta.5` is a beta release for OpenCode 2.6.7. There is no `master`
+install: the tag carries the committed `dist/index.js` and `@we-the-rebel-alliance/plugin-contract` v0.0.0-beta.4, at commit `df67af905f984eb7d88ec2eae63bedfa25e61bc2`.
 
 ## Sign in
 

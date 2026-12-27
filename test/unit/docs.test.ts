@@ -69,8 +69,8 @@ function stepScripts(path: string): string[] {
 }
 
 describe("install docs", () => {
-  test("name v0.0.0-beta.4 and carry no placeholder or untagged install", () => {
-    expect(version).toBe("0.0.0-beta.4")
+  test("name v0.0.0-beta.5 and carry no placeholder or untagged install", () => {
+    expect(version).toBe("0.0.0-beta.5")
     for (const file of DOCS) {
       const body = text(file)
       expect({ file, untagged: /ashby-plugin#(?:master|main)\b/.test(body) }).toEqual({ file, untagged: false })
@@ -78,14 +78,14 @@ describe("install docs", () => {
     }
   })
 
-  test("README carries the install command at v0.0.0-beta.4", () => {
+  test("README carries the install command at v0.0.0-beta.5", () => {
     const readme = text("README.md")
-    expect(readme).toContain("opencode plugin add github:we-the-rebel-alliance/ashby-plugin#v0.0.0-beta.4")
+    expect(readme).toContain("opencode plugin add github:we-the-rebel-alliance/ashby-plugin#v0.0.0-beta.5")
   })
 
-  test("the installation page carries the config example at v0.0.0-beta.4", () => {
+  test("the installation page carries the config example at v0.0.0-beta.5", () => {
     const installation = text("docs/getting-started/installation.md")
-    expect(installation).toContain('"package": "github:we-the-rebel-alliance/ashby-plugin#v0.0.0-beta.4"')
+    expect(installation).toContain('"package": "github:we-the-rebel-alliance/ashby-plugin#v0.0.0-beta.5"')
   })
 })
 
@@ -228,23 +228,33 @@ describe("repository style", () => {
     expect(changelog).not.toMatch(/^## 0\.0\.[12]\b/m)
   })
 
-  test("every page that names the contract pin names the tag and commit it is installed at", () => {
-    // One truth: `package.json` carries the tag, `package-lock.json` the commit npm resolved from it, and the pages
-    // repeat them. A page left at an older tag is a second truth, so this guard reads all four together.
-    const pin = /plugin-contract\.git#(v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)/.exec(text("package.json"))?.[1]
-    const resolved = /"node_modules\/@we-the-rebel-alliance\/plugin-contract":\s*\{[^}]*?"resolved":\s*"git\+https:\/\/[^"]*#([0-9a-f]{40})"/.exec(
-      text("package-lock.json"),
-    )?.[1]
-    expect(pin).toMatch(/^v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/)
+  test("every page that names the contract pin names the tag or commit it is installed at", () => {
+    // One truth: `package.json` carries the tag (or commit SHA while pre-tag), `package-lock.json` the commit npm
+    // resolved from it, and the pages repeat them. A page left at an older pin is a second truth, so this guard reads
+    // them together.
+    const pin = /plugin-contract\.git#(v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?|[0-9a-f]{40})/.exec(text("package.json"))?.[1]
+    const lockMatch =
+      /"node_modules\/@we-the-rebel-alliance\/plugin-contract":\s*\{[^}]*?"version":\s*"([^"]+)"[^}]*?"resolved":\s*"git\+https:\/\/[^"]*#([0-9a-f]{40})"/.exec(
+        text("package-lock.json"),
+      )
+    const contractVersion = lockMatch?.[1]
+    const resolved = lockMatch?.[2]
+    expect(pin).toMatch(/^(?:v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?|[0-9a-f]{40})$/)
     expect(resolved).toMatch(/^[0-9a-f]{40}$/)
+    expect(contractVersion).toBeTruthy()
+    const tag = pin!.startsWith("v") ? pin! : `v${contractVersion!}`
     for (const file of ["README.md", "docs/reference/contract.md", "CONTRIBUTING.md"]) {
-      expect({ file, tag: text(file).includes(pin!) }).toEqual({ file, tag: true })
+      expect({ file, tag: text(file).includes(tag) }).toEqual({ file, tag: true })
       expect({ file, commit: text(file).includes(resolved!) }).toEqual({ file, commit: true })
     }
-    expect(text("docs/getting-started/installation.md")).toContain(pin!)
-    expect(text("CHANGELOG.md")).toContain(pin!)
-    expect(text("CHANGELOG.md")).toContain(resolved!)
-    expect(text("NOTICE")).toContain(`## @we-the-rebel-alliance/plugin-contract ${pin!.slice(1)} (MIT)`)
+    expect(text("docs/getting-started/installation.md")).toContain(tag)
+    if (pin!.startsWith("v")) {
+      expect(text("CHANGELOG.md")).toContain(pin!)
+      expect(text("CHANGELOG.md")).toContain(resolved!)
+    } else {
+      expect(pin).toBe(resolved)
+    }
+    expect(text("NOTICE")).toContain(`## @we-the-rebel-alliance/plugin-contract ${contractVersion!} (MIT)`)
     expect(text("test/unit/manifest.test.ts")).toContain(pin!)
   })
 })

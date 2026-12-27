@@ -20,8 +20,14 @@
  * prefers a host-asserted principal email, then `userEmail`, then the sign-in address. Every other module keeps its
  * shape over those two values.
  */
+import { createHash } from "node:crypto"
 import type { AccountProfile } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import { resolveCredential } from "@we-the-rebel-alliance/plugin-contract/credentials"
+
+/** Full SHA-256 hex digest of a workspace API key, used as a non-secret cache and plan binding key. */
+export function keyDigest(secret: string): string {
+  return createHash("sha256").update(secret).digest("hex")
+}
 
 /** Ashby's own id for a person, as `user.search` returns it. */
 type AshbyUserId = string
@@ -156,22 +162,23 @@ export function actingAddress(profile: AccountProfile | undefined, signInEmail: 
 }
 
 /**
- * A cache of resolved people, one per alias and address, in memory only. `user.search` is a read that costs a call, and
- * an alias's person does not change inside a process; a failed lookup is not cached, so a fixed address is asked again.
+ * A cache of resolved people, one per alias, API key digest and address, in memory only. `user.search` is a read that
+ * costs a call, and an alias's person does not change for the same key inside a process; a failed lookup is not cached,
+ * so a fixed address is asked again.
  */
 interface PersonCache {
-  get(alias: string, email: string): Person | undefined
-  set(alias: string, person: Person): void
+  get(alias: string, keyHash: string, email: string): Person | undefined
+  set(alias: string, keyHash: string, person: Person): void
   delete(alias: string): void
 }
 
 export function personCache(): PersonCache {
   const held = new Map<string, Person>()
-  const key = (alias: string, email: string) => `${alias}\u0000${email.toLowerCase()}`
+  const key = (alias: string, keyHash: string, email: string) => `${alias}\u0000${keyHash}\u0000${email.toLowerCase()}`
   return {
-    get: (alias, email) => held.get(key(alias, email)),
-    set: (alias, person) => {
-      held.set(key(alias, person.email), person)
+    get: (alias, keyHash, email) => held.get(key(alias, keyHash, email)),
+    set: (alias, keyHash, person) => {
+      held.set(key(alias, keyHash, person.email), person)
     },
     delete: (alias) => {
       const prefix = `${alias}\u0000`

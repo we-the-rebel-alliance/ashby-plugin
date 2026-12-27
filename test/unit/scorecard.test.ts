@@ -436,6 +436,7 @@ describe("the scorecard over the plugin's doors", () => {
       )
       await harness.revokeAlias("work")
       harness.setServerState("work", "connected")
+      harness.setCredential("work", { id: "cred-work", label: "Ashby (work)" })
       const committed = output(await harness.callTool("submit_scorecard", { planId: plan["planId"] }))
       expect(committed).toMatchObject({ account: "work", attributedTo: "ana@example.test" })
       const methods = harness.apiCalls.map((call) => call.method)
@@ -473,6 +474,148 @@ describe("the scorecard over the plugin's doors", () => {
       } finally {
         await other.dispose()
       }
+      expect(harness.apiCalls.some((call) => call.method === "applicationFeedback.submit")).toBe(false)
+    } finally {
+      await harness.dispose()
+    }
+  })
+
+  test("refuses submit_scorecard when the API key is swapped even with the same email, and keys personCache by API key digest", async () => {
+    const keyA = "example-key-workspace-a-0123456789"
+    const keyB = "example-key-workspace-b-0123456789"
+    const env: Record<string, string | undefined> = { ASHBY_WORK_API_KEY: keyA }
+    const harness = await startHarness({
+      accounts: { work: {} },
+      emails: { work: "ana@example.test" },
+      options: { access: "all", accounts: { work: { apiKeyEnv: "ASHBY_WORK_API_KEY" } } },
+      env,
+      api: { form: FORM_ANSWER, users: { "ana@example.test": { id: PERSON } }, submit: SUBMITTED },
+      answerAsks: true,
+    })
+    try {
+      const plan = output(
+        await harness.callTool("plan_scorecard", {
+          account: "work",
+          applicationId: APPLICATION,
+          formDefinitionId: FORM,
+          score: 4,
+          text: "Bound to workspace A key.",
+        }),
+      )
+      expect(harness.apiCalls.filter((call) => call.method === "user.search")).toHaveLength(1)
+
+      // Swap API key while keeping the exact same alias and email: commit must refuse with ACCOUNT_MISMATCH.
+      env["ASHBY_WORK_API_KEY"] = keyB
+      const swapped = refusal(await harness.callTool("submit_scorecard", { planId: plan["planId"] }))
+      expect(swapped.code).toBe("ACCOUNT_MISMATCH")
+      expect(swapped.message).toContain("Next step: ")
+      expect(harness.apiCalls.some((call) => call.method === "applicationFeedback.submit")).toBe(false)
+
+      // Planning again with keyB must re-query user.search instead of reusing keyA's cached person entry.
+      output(
+        await harness.callTool("plan_scorecard", {
+          account: "work",
+          applicationId: APPLICATION,
+          formDefinitionId: FORM,
+          score: 4,
+          text: "Re-resolve under workspace B key.",
+        }),
+      )
+      const searches = harness.apiCalls.filter((call) => call.method === "user.search")
+      expect(searches).toHaveLength(2)
+      expect(searches[0]?.authorization).toBe(basicAuth(keyA))
+      expect(searches[1]?.authorization).toBe(basicAuth(keyB))
+    } finally {
+      await harness.dispose()
+    }
+  })
+
+  test("refuses submit_scorecard when the resolved Ashby person id changes under the same email and key", async () => {
+    const users: Record<string, { id: string }> = { "ana@example.test": { id: PERSON } }
+    const harness = await startHarness({
+      accounts: { work: {} },
+      emails: { work: "ana@example.test" },
+      options: WITH_KEY,
+      api: { form: FORM_ANSWER, users, submit: SUBMITTED },
+      answerAsks: true,
+    })
+    try {
+      const plan = output(
+        await harness.callTool("plan_scorecard", {
+          account: "work",
+          applicationId: APPLICATION,
+          formDefinitionId: FORM,
+          score: 4,
+          text: "Bound to person UUID.",
+        }),
+      )
+      await harness.revokeAlias("work")
+      harness.setServerState("work", "connected")
+      harness.setCredential("work", { id: "cred-work", label: "Ashby (work)" })
+      users["ana@example.test"] = { id: FORM }
+      const answer = refusal(await harness.callTool("submit_scorecard", { planId: plan["planId"] }))
+      expect(answer.code).toBe("PLAN_INVALID")
+      expect(harness.apiCalls.some((call) => call.method === "applicationFeedback.submit")).toBe(false)
+    } finally {
+      await harness.dispose()
+    }
+  })
+
+  test("refuses submit_scorecard when the MCP credential swaps, disappears, or appears under the same API key and email", async () => {
+    const harness = await startHarness({
+      accounts: { work: { credential: { id: "cred-a", label: "Ashby (work)" } } },
+      emails: { work: "ana@example.test" },
+      options: WITH_KEY,
+      api: { form: FORM_ANSWER, users: { "ana@example.test": { id: PERSON } }, submit: SUBMITTED },
+      answerAsks: true,
+    })
+    try {
+      const plan = output(
+        await harness.callTool("plan_scorecard", {
+          account: "work",
+          applicationId: APPLICATION,
+          formDefinitionId: FORM,
+          score: 4,
+          text: "Bound to MCP credential A.",
+        }),
+      )
+
+      // Swap MCP credential under the same API key and email.
+      harness.setCredential("work", { id: "cred-b", label: "Ashby (work)" })
+      const swapped = refusal(await harness.callTool("submit_scorecard", { planId: plan["planId"] }))
+      expect(swapped.code).toBe("ACCOUNT_MISMATCH")
+      expect(swapped.message).toContain("Next step: ")
+      expect(harness.apiCalls.some((call) => call.method === "applicationFeedback.submit")).toBe(false)
+
+      // Drop MCP credential between preview and commit.
+      harness.setCredential("work", { id: "cred-a", label: "Ashby (work)" })
+      const dropPlan = output(
+        await harness.callTool("plan_scorecard", {
+          account: "work",
+          applicationId: APPLICATION,
+          formDefinitionId: FORM,
+          score: 4,
+          text: "Bound before credential disappears.",
+        }),
+      )
+      harness.setCredential("work", null)
+      const dropped = refusal(await harness.callTool("submit_scorecard", { planId: dropPlan["planId"] }))
+      expect(dropped.code).toBe("ACCOUNT_MISMATCH")
+      expect(harness.apiCalls.some((call) => call.method === "applicationFeedback.submit")).toBe(false)
+
+      // Plan with no MCP credential (API-key-only), then attach a credential before commit.
+      const nonePlan = output(
+        await harness.callTool("plan_scorecard", {
+          account: "work",
+          applicationId: APPLICATION,
+          formDefinitionId: FORM,
+          score: 4,
+          text: "Planned without MCP credential.",
+        }),
+      )
+      harness.setCredential("work", { id: "cred-b", label: "Ashby (work)" })
+      const appeared = refusal(await harness.callTool("submit_scorecard", { planId: nonePlan["planId"] }))
+      expect(appeared.code).toBe("ACCOUNT_MISMATCH")
       expect(harness.apiCalls.some((call) => call.method === "applicationFeedback.submit")).toBe(false)
     } finally {
       await harness.dispose()

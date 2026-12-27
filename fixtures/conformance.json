@@ -23,7 +23,20 @@
         "other": "personal",
         "code": "CURSOR_INVALID"
       }
-    ]
+    ],
+    "ownerSwap": {
+      "method": "events_list",
+      "account": "work",
+      "previousOwner": "ashby:credential:cred-work",
+      "nextOwner": "ashby:credential:cred-work-swapped",
+      "code": "ACCOUNT_MISMATCH"
+    },
+    "isolation": {
+      "method": "events_list",
+      "first": "work",
+      "second": "personal",
+      "isolated": true
+    }
   },
   "sources": {
     "ashby.interviews": {
@@ -878,7 +891,7 @@
     ],
     "status": {
       "name": "ashby",
-      "version": "0.0.0-beta.4",
+      "version": "0.0.0-beta.5",
       "host": {
         "version": "2.6.7",
         "range": "2.6.7",

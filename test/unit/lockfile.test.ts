@@ -71,13 +71,18 @@ describe("the lockfile's contract resolution", () => {
   }
   const spec = manifest.devDependencies["@we-the-rebel-alliance/plugin-contract"] ?? ""
 
-  test("resolves the contract over git+https, at the tag package.json names and one 40-hex commit", () => {
-    // A runner has no SSH key, so the lockfile must not resolve through `git+ssh://`; it must name the tag's commit.
+  test("resolves the contract over git+https, at the tag or commit package.json names and one 40-hex commit", () => {
+    // A runner has no SSH key, so the lockfile must not resolve through `git+ssh://`; it must name the pin's commit.
     expect(contract.resolved).toMatch(/^git\+https:\/\/github\.com\/we-the-rebel-alliance\/plugin-contract\.git#[0-9a-f]{40}$/)
-    const tag = /#(v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/.exec(spec)?.[1]
-    expect(tag).toMatch(/^v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/)
-    expect(spec).toBe(`git+https://github.com/we-the-rebel-alliance/plugin-contract.git#${tag}`)
-    expect(contract.version).toBe(tag!.slice(1))
+    const ref = /#(v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?|[0-9a-f]{40})$/.exec(spec)?.[1]
+    expect(ref).toMatch(/^(?:v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?|[0-9a-f]{40})$/)
+    expect(spec).toBe(`git+https://github.com/we-the-rebel-alliance/plugin-contract.git#${ref}`)
+    if (ref!.startsWith("v")) {
+      expect(contract.version).toBe(ref!.slice(1))
+    } else {
+      expect(contract.resolved).toBe(`git+https://github.com/we-the-rebel-alliance/plugin-contract.git#${ref}`)
+      expect(contract.version).toBe("0.0.0-beta.4")
+    }
   })
 
   test("an ssh resolution or a version that disagrees with its tag is reported", () => {

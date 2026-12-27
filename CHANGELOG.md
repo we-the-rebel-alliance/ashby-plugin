@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.0.0-beta.5 (2026-12-27)
+
+- **Contract:** pins `@we-the-rebel-alliance/plugin-contract` `v0.0.0-beta.4`, commit `df67af905f984eb7d88ec2eae63bedfa25e61bc2`.
+- **OAuth client options:** accepts `options.oauth` (`OAUTH_CLIENT_OPTIONS_SCHEMA`) and passes only `{ redirectUri }` to `openCodeOAuthConfig(...)` for dynamic client registration.
+- **Quiet skills:** gates bundled skill registration with `createQuietSurface` and `hasConnectedAccount`, updating registration as account connection states change and disposing on teardown.
+- **Dynamic accounts:** adds `accounts_add` and `accounts_remove` (`class: "admin"`, `effect: "ask"`, `accounts: "none"`) backed by `createDynamicAccountsManager`, keeping `accounts_list`, `status`, action allowance and revoke cleanup in sync across runtime aliases.
+- **Multi-account conformance:** records `ownerSwap` and `isolation` cases in `fixtures/conformance.json`.
+- **Owner and key binding:** binds action and scorecard plans to the signed-in owner digest and re-verifies before committing; keys the in-memory person cache by alias, workspace API key digest and email.
+- **Revoke and status handling:** routes `ashby.revoke` through `accounts.revoke` before updating host connection status, and reports unknown MCP server states as `error` with an unknown-state reason.
+
 ## 0.0.0-beta.4 (2026-12-27)
 
 - **Action event bindings:** `ashby.stage-change` and `ashby.candidate-consider` now include `ashby.interviews` in

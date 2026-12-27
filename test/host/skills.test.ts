@@ -57,7 +57,7 @@ afterAll(async () => {
 })
 
 describe("the built plugin's skills on OpenCode 2.6.7", () => {
-  test("registers every skills/<id>/SKILL.md after load, with its YAML description", async () => {
+  test("keeps bundled skills quiet while no account is connected", async () => {
     const entry = resolve({ directory: root }).server
     expect(entry).toBeDefined()
     const module = (await load(entry!)) as { readonly default?: Plugin.Plugin }
@@ -91,11 +91,10 @@ describe("the built plugin's skills on OpenCode 2.6.7", () => {
       const listed = (await host.skill.list({ location: { directory: project } })) as { readonly data: readonly ListedSkill[] }
       for (const id of ids) {
         const skill = listed.data.find((candidate) => candidate.id === id)
-        expect(skill, `the host did not register the ${id} skill`).toBeDefined()
-        expect(skill?.name).toBe(id)
-        expect(skill?.path).toBe(join(root, "skills", id, "SKILL.md"))
-        expect(skill?.content.trim()).not.toBe("")
-
+        expect(skill, `the host should keep ${id} quiet until an account connects`).toBeUndefined()
+      }
+      // Verify the skill files themselves still carry valid YAML descriptions for when an account connects.
+      for (const id of ids) {
         const text = await readFile(join(root, "skills", id, "SKILL.md"), "utf8")
         const frontmatter = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(text)
         expect(frontmatter, `the ${id} skill has no frontmatter`).not.toBeNull()
@@ -106,7 +105,6 @@ describe("the built plugin's skills on OpenCode 2.6.7", () => {
         for (const marker of [">", "|", ">-", "|-", ">+", "|+"]) {
           expect(expected.trim(), `the ${id} skill registers the block marker ${marker}, not its text`).not.toBe(marker)
         }
-        expect(skill?.description, `the ${id} skill description is not the YAML text`).toBe(expected)
       }
     } finally {
       await host.close()

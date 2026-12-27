@@ -23,11 +23,11 @@ const ENDPOINT = "https://mcp.ashbyhq.com/mcp/v1"
 
 /**
  * The vendor MCP server config one alias gets. The endpoint is the same for every alias; OpenCode keys the OAuth
- * credential by server name, so `ashby` and `ashby-work` hold separate sign-ins. No `oauth` block: Ashby's challenge
- * names its own scopes.
+ * credential by server name, so `ashby` and `ashby-work` hold separate sign-ins. When `options.oauth` is configured,
+ * `openCodeOAuthConfig` supplies `redirect_uri` only (Ashby uses DCR and omits `client_id`); otherwise `oauth` is `{}`.
  */
-export function serverConfig(): Record<string, unknown> {
-  return { type: "remote", url: ENDPOINT, oauth: {} }
+export function serverConfig(oauth: Readonly<Record<string, unknown>> = {}): Record<string, unknown> {
+  return { type: "remote", url: ENDPOINT, oauth: { ...oauth } }
 }
 
 /** What a provider call needs from the method call: whose account, and the call it runs under. */

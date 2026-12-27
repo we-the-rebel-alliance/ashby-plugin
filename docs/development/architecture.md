@@ -53,10 +53,11 @@ methods. All provider tests are synthetic and local.
 7. `register(ctx, manifest, handlers)` validates the table against `methods` (wire version 2), generates the access
    rules into every agent, wires the plan store and bus writer, and registers the nineteen tools in the `ashby`
    namespace and the one RPC id `ashby`.
-8. `registerSkills(ctx, skills)` adds every checked skill through `ctx.skill.transform`. Setup returns one cleanup
-   that disposes the account watcher, the skill registration and the registration.
+8. `createQuietSurface` wraps `registerSkills(ctx, skills)` so checked skills are registered through
+   `ctx.skill.transform` only while at least one account is connected. Setup returns one cleanup that disposes the
+   account watcher, the quiet skill surface and the registration.
 
-The package is version `0.0.0-beta.4`, capabilities version 2, presentation sidecar version 1 and exact host
+The package is version `0.0.0-beta.5`, capabilities version 2, presentation sidecar version 1 and exact host
 `2.6.7` with `tested: []`. `presentation.v1.json` stays neutral and records the admin
 setup prerequisite; alternate branding lives only in `fixtures/sign-in.json`.
 

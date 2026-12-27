@@ -18,6 +18,7 @@
  * answer takes.
  */
 import { COMMIT_INPUT, type MethodHandler, RegisterError, refusal } from "@we-the-rebel-alliance/plugin-contract/register"
+import { keyDigest } from "../credential.ts"
 import { isScore, type Scorecard, scorecardRequest, submissionBody, submittedInstance, TEXT_MAX } from "../provider/scorecard.ts"
 import { changeLine } from "./actions.ts"
 import { readForm, type ScorecardParts } from "./feedback-form.ts"
@@ -43,9 +44,34 @@ export const SCORECARD_OUTPUT = {
 
 const record = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value)
 const text = (value: unknown): string | undefined => (typeof value === "string" && value.trim() !== "" ? value.trim() : undefined)
+const NO_OWNER = "none"
+const isOwnerDigest = (value: string): boolean => value === NO_OWNER || /^[0-9a-f]{64}$/.test(value)
+
+/**
+ * Full SHA-256 hex digest of the alias's current MCP sign-in owner id, or `"none"` when no MCP credential is
+ * attached (API-key-only setup). Other provider errors propagate so a transient failure is never masked as `"none"`.
+ */
+async function currentOwnerDigest(parts: ScorecardParts, account: string): Promise<string> {
+  try {
+    const owner = await parts.provider.owner(account)
+    return keyDigest(owner.id)
+  } catch (error) {
+    if (error instanceof RegisterError && error.refusal.code === "NEEDS_SIGN_IN") return NO_OWNER
+    throw error
+  }
+}
 
 /** The values the preview showed, read back from the plan the register stored. */
-function planned(value: unknown, expectedAccount: string): { readonly scorecard: Scorecard; readonly attributedTo: string } {
+function planned(
+  value: unknown,
+  expectedAccount: string,
+): {
+  readonly scorecard: Scorecard
+  readonly attributedTo: string
+  readonly personId: string
+  readonly apiKeyDigest: string
+  readonly ownerDigest: string
+} {
   const plan = record(value) ? value : {}
   const output = record(plan["output"]) ? plan["output"] : {}
   const privateFields = record(plan["private"]) ? plan["private"] : {}
@@ -59,6 +85,9 @@ function planned(value: unknown, expectedAccount: string): { readonly scorecard:
   const applicationId = text(output["applicationId"])
   const formDefinitionId = text(output["formDefinitionId"])
   const ratingPath = text(privateFields["ratingPath"])
+  const personId = text(privateFields["personId"])
+  const apiKeyDigest = text(privateFields["apiKeyDigest"])
+  const ownerDigest = text(privateFields["ownerDigest"])
   const interviewEventId = text(output["interviewEventId"])
   const score = output["score"]
   const body = output["text"]
@@ -73,6 +102,12 @@ function planned(value: unknown, expectedAccount: string): { readonly scorecard:
     (interviewEventId !== undefined && interviewEventId.length !== 36) ||
     ratingPath === undefined ||
     attributedTo === undefined ||
+    personId === undefined ||
+    personId.length !== 36 ||
+    apiKeyDigest === undefined ||
+    !/^[0-9a-f]{64}$/.test(apiKeyDigest) ||
+    ownerDigest === undefined ||
+    !isOwnerDigest(ownerDigest) ||
     !isScore(score) ||
     typeof body !== "string" ||
     body.trim() === "" ||
@@ -94,6 +129,9 @@ function planned(value: unknown, expectedAccount: string): { readonly scorecard:
       ...(interviewEventId === undefined ? {} : { interviewEventId }),
     },
     attributedTo,
+    personId,
+    apiKeyDigest,
+    ownerDigest,
   }
 }
 
@@ -106,8 +144,11 @@ export function createPlanScorecardHandler(parts: ScorecardParts): MethodHandler
     output: SCORECARD_OUTPUT,
     async run(input, call) {
       const request = scorecardRequest(input)
-      const read = await readForm(parts, call.account, call.signal, request.formDefinitionId, call.credential?.secret)
-      const person = await parts.workspace.person(call.account, call.signal, call.principal?.onBehalfOf?.id, call.credential?.secret)
+      const secret = call.credential?.secret ?? parts.workspace.key(call.account).secret
+      const apiKeyDigest = keyDigest(secret)
+      const ownerDigest = await currentOwnerDigest(parts, call.account)
+      const read = await readForm(parts, call.account, call.signal, request.formDefinitionId, secret)
+      const person = await parts.workspace.person(call.account, call.signal, call.principal?.onBehalfOf?.id, secret)
       return {
         method: "submit_scorecard",
         output: {
@@ -120,10 +161,13 @@ export function createPlanScorecardHandler(parts: ScorecardParts): MethodHandler
           attributedTo: person.email,
           trust: "untrusted" as const,
         },
-        // The field paths a submission needs are the plugin's own bookkeeping, not part of the answer a person reads.
+        // The field paths a submission needs and the identity bindings verified at commit time are private bookkeeping.
         private: {
           ratingPath: read.rating.path,
           ...(read.text === undefined ? {} : { textPath: read.text.path }),
+          personId: person.id,
+          apiKeyDigest,
+          ownerDigest,
         },
         changes: [
           changeLine(
@@ -145,9 +189,28 @@ export function createSubmitScorecardHandler(parts: ScorecardParts): MethodHandl
     input: COMMIT_INPUT,
     output: SCORECARD_OUTPUT,
     async run(_input, call) {
-      const { scorecard, attributedTo } = planned(call.plan, call.account)
-      const person = await parts.workspace.person(call.account, call.signal, call.principal?.onBehalfOf?.id, call.credential?.secret)
-      if (person.email !== attributedTo) {
+      const { scorecard, attributedTo, personId, apiKeyDigest, ownerDigest } = planned(call.plan, call.account)
+      const secret = call.credential?.secret ?? parts.workspace.key(call.account).secret
+      if (keyDigest(secret) !== apiKeyDigest) {
+        throw new RegisterError(
+          refusal(
+            "ACCOUNT_MISMATCH",
+            "the scorecard's workspace API key changed since it was previewed",
+            "Plan the scorecard again with the current workspace API key, then commit the new planId.",
+          ),
+        )
+      }
+      if ((await currentOwnerDigest(parts, call.account)) !== ownerDigest) {
+        throw new RegisterError(
+          refusal(
+            "ACCOUNT_MISMATCH",
+            "the scorecard's signed-in owner changed since it was previewed",
+            "Call probe to confirm who is signed in, then plan the scorecard again.",
+          ),
+        )
+      }
+      const person = await parts.workspace.person(call.account, call.signal, call.principal?.onBehalfOf?.id, secret)
+      if (person.email !== attributedTo || person.id !== personId) {
         throw new RegisterError(
           refusal(
             "PLAN_INVALID",
@@ -159,7 +222,7 @@ export function createSubmitScorecardHandler(parts: ScorecardParts): MethodHandl
       const answer = await parts.workspace.api.call(
         "applicationFeedback.submit",
         submissionBody(scorecard, person.id),
-        parts.workspace.call(call.account, call.signal, person.id, call.credential?.secret),
+        parts.workspace.call(call.account, call.signal, person.id, secret),
       )
       const instance = submittedInstance(answer)
       if (instance === undefined) {

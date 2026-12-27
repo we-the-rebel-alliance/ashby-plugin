@@ -1,6 +1,6 @@
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
-// @we-the-rebel-alliance/ashby-plugin 0.0.0-beta.4. Built by scripts/build.mjs; do not edit.
+// @we-the-rebel-alliance/ashby-plugin 0.0.0-beta.5. Built by scripts/build.mjs; do not edit.
 var __create = Object.create;
 var __defProp = Object.defineProperty;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -7370,7 +7370,7 @@ var require_dist = __commonJS({
 // src/index.ts
 import { Plugin } from "@opencode/plugin";
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-KFRO6QMO.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-VVU2WZ4S.js
 import { randomBytes } from "node:crypto";
 var SUBJECT_KINDS = ["tenant", "acct", "org", "host", "agent", "session", "turn", "call", "routine", "device"];
 var PSEUDONYM_KINDS = ["tenant", "acct", "org", "host", "agent", "session", "turn", "call", "routine", "device", "ip", "ref"];
@@ -7420,14 +7420,136 @@ function traceHeaders(trace) {
   };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-RDVGWKTA.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-YXJ5LHIM.js
+var PRIVATE_KEY_BLOCK = /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----[\s\S]*?(?:-----END (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----|$)/g;
+var SHAPED = Object.freeze([
+  // At a word start, with a key-like tail: 20 or more key characters, letters and digits.
+  ["api key", /(?<![A-Za-z0-9_-])sk-[A-Za-z0-9_-]{20,}/g, (match) => /\d/.test(match.slice(3)) && /[A-Za-z]/.test(match.slice(3))],
+  ["api key", /\b(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{10,}/g],
+  ["api key", /\bAIza[0-9A-Za-z_-]{30,}/g],
+  ["api key", /\b(?:AKIA|ASIA)[A-Z0-9]{16}\b/g],
+  ["api key", /\b(?:AccountKey|SharedAccessKey)=[A-Za-z0-9+/]{20,}={0,2}/g],
+  ["token", /\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{8,}/g],
+  ["token", /\bgithub_pat_[A-Za-z0-9_]{20,}/g],
+  ["token", /\bglpat-[A-Za-z0-9_-]{16,}/g],
+  ["token", /\bxox[bpars]-[A-Za-z0-9-]{10,}/g],
+  ["token", /\bnpm_[A-Za-z0-9]{30,}/g],
+  ["token", /\bhf_[A-Za-z0-9]{30,}/g],
+  ["token", /\bdop_v1_[A-Za-z0-9]{40,}/g],
+  ["token", /https:\/\/hooks\.slack\.com\/(?:services|workflows|triggers)\/[A-Za-z0-9_/-]{20,}/g],
+  ["token", /\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g]
+]);
+var BEARER = /\bBearer\s+([A-Za-z0-9._~+/=-]+)/gi;
+var AUTH_HEADER = /\b(?:authorization|x-api-key)\b["']?\s*[:=]\s*(?:"([^"\n]*)"|'([^'\n]*)'|([^\s,;]+(?:[ \t]+[^\s,;]+)?))/gi;
+var CONNECTION = /\b[a-z][a-z0-9+.-]*:\/\/([^\s:@/]+):([^\s/]*)@[^\s@/]+/gi;
+var CREDENTIAL_KEYS = "api[_-]?key|apikey|access[_-]?key|access[_-]?token|refresh[_-]?token|auth[_-]?token|client[_-]?secret|secret[_-]?key|private[_-]?key|passphrase|password|passwd|pwd|token|secret";
+var ASSIGNMENT = new RegExp(
+  String.raw`(?<![A-Za-z0-9])([A-Za-z0-9_.-]*?(${CREDENTIAL_KEYS}))["']?((?:[ \t]+(?:is|was))?[ \t]*[:=][ \t]*(?:\r?\n[ \t]*)?)(?:"([^"\n]*)"|'([^'\n]*)'|` + "`([^`\\n]*)`" + String.raw`|([^\s,;&]+))`,
+  "gi"
+);
+var PLACEHOLDER = /^(?:\[[^\]]*\]|<[^>]*>|\{\{.*\}\}|\$\{?[A-Za-z_][\w.]*\}?|%[A-Za-z_]\w*%|\*+|x{3,}|\.{2,}|…|-+|true|false|null|nil|none|undefined|string|str|number|int|bool|required|optional|env|secret|password|token|redacted|placeholder|changeme|example|your[_-]?\w*|(?:process\.env|os\.environ|env)\b.*)$/i;
+var JWT_IO_SAMPLE = /eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4gRG9lIiwiaWF0IjoxNTE2MjM5MDIyfQ|SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c/;
+var TOKENISH = /^[A-Za-z0-9._~+/=!@#$%^&*()\-:]+$/;
+function documentation(value) {
+  const v = String(value ?? "").trim();
+  return PLACEHOLDER.test(v) || /example/i.test(v) || /x{4,}/i.test(v) || /<[^>]*>/.test(v) || /\byour[-_][\w-]*here\b/i.test(v) || /\$\{|\{\{/.test(v) || JWT_IO_SAMPLE.test(v) || /[…]|\.{3}$/.test(v);
+}
+function codeValue(value) {
+  const v = String(value ?? "").trim();
+  return (
+    // `session.accessToken`, `config.secretKey`: identifiers, not a random token with digits in it.
+    /^[A-Za-z_$][\w$]*(?:\??\.[A-Za-z_$][\w$]*)+;?$/.test(v) && (v.match(/\d/g) ?? []).length <= 2 || /^(?:await\s+)?[A-Za-z_$][\w$.]*\(/.test(v) || /^(?:~|\.{1,2})?\/[\w./-]*$/.test(v) || /^(?:process\.env|os\.environ|import\.meta\.env)\b/.test(v)
+  );
+}
+function entropy(value) {
+  const counts = /* @__PURE__ */ new Map();
+  for (const char of value) counts.set(char, (counts.get(char) ?? 0) + 1);
+  let bits = 0;
+  for (const count of counts.values()) {
+    const p = count / value.length;
+    bits -= p * Math.log2(p);
+  }
+  return bits;
+}
+function tokenShaped(value, min = 12) {
+  const v = String(value ?? "").trim();
+  return v.length >= min && TOKENISH.test(v) && /\d/.test(v) && /[A-Za-z]/.test(v) && entropy(v) >= 3 && !documentation(v) && !codeValue(v);
+}
+var PROSE_WORDS = new Set(
+  "a an the is are was were be been must should shall will can may not no never always every each at least most of to in on for and or with by from via see use uses used set stored managed rotated rotate required policy characters chars minimum maximum change changed expires expire reset same as one this that it its".split(" ")
+);
+function passphrase(rest) {
+  const line = String(rest ?? "").trim();
+  if (line.length < 16 || /[.!?]$/.test(line)) return false;
+  const words = line.split(/\s+/);
+  return words.length >= 3 && words.length <= 8 && words.every((word) => /^[A-Za-z][A-Za-z'-]*$/.test(word) && !PROSE_WORDS.has(word.toLowerCase()));
+}
+function credentialValue(value, quoted, key, query) {
+  const v = String(value ?? "").trim();
+  if (!v || documentation(v)) return false;
+  if (query) return tokenShaped(v, 16);
+  const loose = /^(?:token|secret)$/i.test(key);
+  if (quoted) return v.length >= (loose ? 8 : 4) && !/^\d+(?:\.\d+)?$/.test(v) && !/^[A-Za-z_$][\w$.]*\(|^\$\{/.test(v);
+  if (codeValue(v) || !TOKENISH.test(v) || /^\d+(?:\.\d+)?$/.test(v)) return false;
+  if (v.length < (loose ? 8 : 6)) return false;
+  return /\d/.test(v) || /[^A-Za-z0-9]/.test(v) || /.[A-Z]/.test(v);
+}
+function secretFindings(text8) {
+  const value = String(text8 ?? "");
+  const findings = [];
+  const add = (kind, index, assignment) => {
+    findings.push(assignment === void 0 ? { kind, index } : { kind, index, assignment });
+  };
+  const privateKey = new RegExp(PRIVATE_KEY_BLOCK.source).exec(value);
+  if (privateKey) add("private key", privateKey.index);
+  for (const [kind, pattern, valid] of SHAPED) {
+    for (const match of value.matchAll(pattern)) if (!documentation(match[0]) && (!valid || valid(match[0]))) add(kind, match.index);
+  }
+  for (const match of value.matchAll(BEARER)) if (tokenShaped(match[1])) add("token", match.index);
+  for (const match of value.matchAll(AUTH_HEADER)) {
+    const v = String(match[1] ?? match[2] ?? match[3] ?? "").trim().replace(/^(?:Bearer|Basic|Token|Bot)\s+/i, "");
+    if (tokenShaped(v)) add("token", match.index);
+  }
+  for (const match of value.matchAll(CONNECTION)) if (match[2].length >= 3 && !documentation(match[2])) add("connection string", match.index);
+  for (const match of value.matchAll(ASSIGNMENT)) {
+    const key = match[2];
+    const quoted = match[4] ?? match[5] ?? match[6];
+    const bare = match[7];
+    const crossed = /\n/.test(match[3]);
+    if (crossed && bare !== void 0 && /^[A-Za-z_][\w.-]*[:=]/.test(bare)) continue;
+    const query = /[?&]/.test(value[match.index - 1] ?? "");
+    const password = /pass|pwd/i.test(key);
+    let credential = credentialValue(quoted ?? bare, quoted !== void 0, key, query);
+    if (!credential && password && quoted === void 0 && !query) {
+      const start = match.index + match[0].length - (bare ?? "").length;
+      const end = value.indexOf("\n", start);
+      credential = passphrase(value.slice(start, end === -1 ? value.length : end));
+    }
+    if (!credential) continue;
+    const written = quoted ?? bare ?? "";
+    const quote = quoted === void 0 ? void 0 : match[4] !== void 0 ? '"' : match[5] !== void 0 ? "'" : "`";
+    const valueIndex = match.index + match[0].length - written.length - (quote === void 0 ? 0 : 1);
+    add(password ? "password" : /token/i.test(key) ? "token" : "api key", match.index, { separator: match[3], quote, valueIndex, value: written });
+  }
+  return findings;
+}
+var SECRET_SCAN_LIMIT = 4096;
+function boundedSecretKinds(text8, limit = SECRET_SCAN_LIMIT, detect = secretKinds) {
+  if (typeof text8 !== "string") return detect(text8);
+  return detect(text8.length <= limit ? text8 : text8.slice(0, limit));
+}
+function secretKinds(text8) {
+  return [...new Set(secretFindings(text8).map((finding) => finding.kind))];
+}
+
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-TQJJTWP3.js
 var __defProp2 = Object.defineProperty;
 var __export = (target, all) => {
   for (var name in all)
     __defProp2(target, name, { get: all[name], enumerable: true });
 };
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-BN5BMOGI.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-NSEP3N44.js
 var schemas_exports2 = {};
 __export(schemas_exports2, {
   ZodAny: () => ZodAny,
@@ -16052,7 +16174,7 @@ function preprocess(fn, schema) {
   });
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-465AIM7J.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-VJGF2H4N.js
 var iso_exports = {};
 __export(iso_exports, {
   ZodISODate: () => ZodISODate,
@@ -16808,7 +16930,7 @@ function fromJSONSchema(schema, params) {
   return convertSchema(normalized, ctx);
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-KRVQZ75B.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-D6JUMAGF.js
 import { createHash } from "node:crypto";
 function canonicalJson(value) {
   return write(value, /* @__PURE__ */ new Set());
@@ -17420,129 +17542,7 @@ function validator(name, schema) {
   };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-ETEMOAFC.js
-var PRIVATE_KEY_BLOCK = /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----[\s\S]*?(?:-----END (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----|$)/g;
-var SHAPED = Object.freeze([
-  // At a word start, with a key-like tail: 20 or more key characters, letters and digits.
-  ["api key", /(?<![A-Za-z0-9_-])sk-[A-Za-z0-9_-]{20,}/g, (match) => /\d/.test(match.slice(3)) && /[A-Za-z]/.test(match.slice(3))],
-  ["api key", /\b(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{10,}/g],
-  ["api key", /\bAIza[0-9A-Za-z_-]{30,}/g],
-  ["api key", /\b(?:AKIA|ASIA)[A-Z0-9]{16}\b/g],
-  ["api key", /\b(?:AccountKey|SharedAccessKey)=[A-Za-z0-9+/]{20,}={0,2}/g],
-  ["token", /\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{8,}/g],
-  ["token", /\bgithub_pat_[A-Za-z0-9_]{20,}/g],
-  ["token", /\bglpat-[A-Za-z0-9_-]{16,}/g],
-  ["token", /\bxox[bpars]-[A-Za-z0-9-]{10,}/g],
-  ["token", /\bnpm_[A-Za-z0-9]{30,}/g],
-  ["token", /\bhf_[A-Za-z0-9]{30,}/g],
-  ["token", /\bdop_v1_[A-Za-z0-9]{40,}/g],
-  ["token", /https:\/\/hooks\.slack\.com\/(?:services|workflows|triggers)\/[A-Za-z0-9_/-]{20,}/g],
-  ["token", /\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g]
-]);
-var BEARER = /\bBearer\s+([A-Za-z0-9._~+/=-]+)/gi;
-var AUTH_HEADER = /\b(?:authorization|x-api-key)\b["']?\s*[:=]\s*(?:"([^"\n]*)"|'([^'\n]*)'|([^\s,;]+(?:[ \t]+[^\s,;]+)?))/gi;
-var CONNECTION = /\b[a-z][a-z0-9+.-]*:\/\/([^\s:@/]+):([^\s/]*)@[^\s@/]+/gi;
-var CREDENTIAL_KEYS = "api[_-]?key|apikey|access[_-]?key|access[_-]?token|refresh[_-]?token|auth[_-]?token|client[_-]?secret|secret[_-]?key|private[_-]?key|passphrase|password|passwd|pwd|token|secret";
-var ASSIGNMENT = new RegExp(
-  String.raw`(?<![A-Za-z0-9])([A-Za-z0-9_.-]*?(${CREDENTIAL_KEYS}))["']?((?:[ \t]+(?:is|was))?[ \t]*[:=][ \t]*(?:\r?\n[ \t]*)?)(?:"([^"\n]*)"|'([^'\n]*)'|` + "`([^`\\n]*)`" + String.raw`|([^\s,;&]+))`,
-  "gi"
-);
-var PLACEHOLDER = /^(?:\[[^\]]*\]|<[^>]*>|\{\{.*\}\}|\$\{?[A-Za-z_][\w.]*\}?|%[A-Za-z_]\w*%|\*+|x{3,}|\.{2,}|…|-+|true|false|null|nil|none|undefined|string|str|number|int|bool|required|optional|env|secret|password|token|redacted|placeholder|changeme|example|your[_-]?\w*|(?:process\.env|os\.environ|env)\b.*)$/i;
-var JWT_IO_SAMPLE = /eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4gRG9lIiwiaWF0IjoxNTE2MjM5MDIyfQ|SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c/;
-var TOKENISH = /^[A-Za-z0-9._~+/=!@#$%^&*()\-:]+$/;
-function documentation(value) {
-  const v = String(value ?? "").trim();
-  return PLACEHOLDER.test(v) || /example/i.test(v) || /x{4,}/i.test(v) || /<[^>]*>/.test(v) || /\byour[-_][\w-]*here\b/i.test(v) || /\$\{|\{\{/.test(v) || JWT_IO_SAMPLE.test(v) || /[…]|\.{3}$/.test(v);
-}
-function codeValue(value) {
-  const v = String(value ?? "").trim();
-  return (
-    // `session.accessToken`, `config.secretKey`: identifiers, not a random token with digits in it.
-    /^[A-Za-z_$][\w$]*(?:\??\.[A-Za-z_$][\w$]*)+;?$/.test(v) && (v.match(/\d/g) ?? []).length <= 2 || /^(?:await\s+)?[A-Za-z_$][\w$.]*\(/.test(v) || /^(?:~|\.{1,2})?\/[\w./-]*$/.test(v) || /^(?:process\.env|os\.environ|import\.meta\.env)\b/.test(v)
-  );
-}
-function entropy(value) {
-  const counts = /* @__PURE__ */ new Map();
-  for (const char of value) counts.set(char, (counts.get(char) ?? 0) + 1);
-  let bits = 0;
-  for (const count of counts.values()) {
-    const p = count / value.length;
-    bits -= p * Math.log2(p);
-  }
-  return bits;
-}
-function tokenShaped(value, min = 12) {
-  const v = String(value ?? "").trim();
-  return v.length >= min && TOKENISH.test(v) && /\d/.test(v) && /[A-Za-z]/.test(v) && entropy(v) >= 3 && !documentation(v) && !codeValue(v);
-}
-var PROSE_WORDS = new Set(
-  "a an the is are was were be been must should shall will can may not no never always every each at least most of to in on for and or with by from via see use uses used set stored managed rotated rotate required policy characters chars minimum maximum change changed expires expire reset same as one this that it its".split(" ")
-);
-function passphrase(rest) {
-  const line = String(rest ?? "").trim();
-  if (line.length < 16 || /[.!?]$/.test(line)) return false;
-  const words = line.split(/\s+/);
-  return words.length >= 3 && words.length <= 8 && words.every((word) => /^[A-Za-z][A-Za-z'-]*$/.test(word) && !PROSE_WORDS.has(word.toLowerCase()));
-}
-function credentialValue(value, quoted, key, query) {
-  const v = String(value ?? "").trim();
-  if (!v || documentation(v)) return false;
-  if (query) return tokenShaped(v, 16);
-  const loose = /^(?:token|secret)$/i.test(key);
-  if (quoted) return v.length >= (loose ? 8 : 4) && !/^\d+(?:\.\d+)?$/.test(v) && !/^[A-Za-z_$][\w$.]*\(|^\$\{/.test(v);
-  if (codeValue(v) || !TOKENISH.test(v) || /^\d+(?:\.\d+)?$/.test(v)) return false;
-  if (v.length < (loose ? 8 : 6)) return false;
-  return /\d/.test(v) || /[^A-Za-z0-9]/.test(v) || /.[A-Z]/.test(v);
-}
-function secretFindings(text8) {
-  const value = String(text8 ?? "");
-  const findings = [];
-  const add = (kind, index, assignment) => {
-    findings.push(assignment === void 0 ? { kind, index } : { kind, index, assignment });
-  };
-  const privateKey = new RegExp(PRIVATE_KEY_BLOCK.source).exec(value);
-  if (privateKey) add("private key", privateKey.index);
-  for (const [kind, pattern, valid] of SHAPED) {
-    for (const match of value.matchAll(pattern)) if (!documentation(match[0]) && (!valid || valid(match[0]))) add(kind, match.index);
-  }
-  for (const match of value.matchAll(BEARER)) if (tokenShaped(match[1])) add("token", match.index);
-  for (const match of value.matchAll(AUTH_HEADER)) {
-    const v = String(match[1] ?? match[2] ?? match[3] ?? "").trim().replace(/^(?:Bearer|Basic|Token|Bot)\s+/i, "");
-    if (tokenShaped(v)) add("token", match.index);
-  }
-  for (const match of value.matchAll(CONNECTION)) if (match[2].length >= 3 && !documentation(match[2])) add("connection string", match.index);
-  for (const match of value.matchAll(ASSIGNMENT)) {
-    const key = match[2];
-    const quoted = match[4] ?? match[5] ?? match[6];
-    const bare = match[7];
-    const crossed = /\n/.test(match[3]);
-    if (crossed && bare !== void 0 && /^[A-Za-z_][\w.-]*[:=]/.test(bare)) continue;
-    const query = /[?&]/.test(value[match.index - 1] ?? "");
-    const password = /pass|pwd/i.test(key);
-    let credential = credentialValue(quoted ?? bare, quoted !== void 0, key, query);
-    if (!credential && password && quoted === void 0 && !query) {
-      const start = match.index + match[0].length - (bare ?? "").length;
-      const end = value.indexOf("\n", start);
-      credential = passphrase(value.slice(start, end === -1 ? value.length : end));
-    }
-    if (!credential) continue;
-    const written = quoted ?? bare ?? "";
-    const quote = quoted === void 0 ? void 0 : match[4] !== void 0 ? '"' : match[5] !== void 0 ? "'" : "`";
-    const valueIndex = match.index + match[0].length - written.length - (quote === void 0 ? 0 : 1);
-    add(password ? "password" : /token/i.test(key) ? "token" : "api key", match.index, { separator: match[3], quote, valueIndex, value: written });
-  }
-  return findings;
-}
-var SECRET_SCAN_LIMIT = 4096;
-function boundedSecretKinds(text8, limit = SECRET_SCAN_LIMIT, detect = secretKinds) {
-  if (typeof text8 !== "string") return detect(text8);
-  return detect(text8.length <= limit ? text8 : text8.slice(0, limit));
-}
-function secretKinds(text8) {
-  return [...new Set(secretFindings(text8).map((finding) => finding.kind))];
-}
-
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-J3HS4SWA.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-TONJ2WZD.js
 import { createHash as createHash2 } from "node:crypto";
 import { isIPv4, isIPv6 } from "node:net";
 import { randomUUID } from "node:crypto";
@@ -18966,7 +18966,7 @@ function createEventLog(options) {
 }
 var SUBJECT_SET = new Set(SUBJECT_KINDS);
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-EOWEDH3E.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-GDKL7YLL.js
 var plain = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 function paramSchemaOf(spec) {
   if (!plain(spec)) return void 0;
@@ -18987,59 +18987,7 @@ function paramSchemaProblems(spec, what) {
   return [];
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-UEUGWN5L.js
-var CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
-var ACCOUNT_ALIAS = /^[a-z][a-z0-9_]{0,31}$/;
-var KID = /^[A-Za-z0-9._:-]{1,64}$/;
-var JTI = /^[A-Za-z0-9._:-]{1,128}$/;
-var HASH = /^sha256:[0-9a-f]{64}$/;
-function isPlainObject2(value) {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
-  const prototype = Object.getPrototypeOf(value);
-  return prototype === Object.prototype || prototype === null;
-}
-function surrogateProblem(text8) {
-  for (let index = 0; index < text8.length; index++) {
-    const unit = text8.charCodeAt(index);
-    if (unit >= 55296 && unit <= 56319) {
-      const next = text8.charCodeAt(index + 1);
-      if (!(next >= 56320 && next <= 57343)) return "holds a lone surrogate";
-      index++;
-    } else if (unit >= 56320 && unit <= 57343) {
-      return "holds a lone surrogate";
-    }
-  }
-  return void 0;
-}
-function textProblem(value, what, max = 200) {
-  if (typeof value !== "string") return `${what} is not a string`;
-  if (value.length === 0) return `${what} is empty`;
-  if (value.length > max) return `${what} is over ${max} characters`;
-  if (CONTROL.test(value)) return `${what} holds a control character`;
-  const surrogate = surrogateProblem(value);
-  if (surrogate !== void 0) return `${what} ${surrogate}`;
-  return void 0;
-}
-function accountProblem(value) {
-  const text8 = textProblem(value, "the account", 32);
-  if (text8 !== void 0) return text8;
-  return ACCOUNT_ALIAS.test(value) ? void 0 : "the account is not an alias: lowercase letters, digits and underscores, starting with a letter";
-}
-function kidProblem(value) {
-  const text8 = textProblem(value, "the key id", 64);
-  if (text8 !== void 0) return text8;
-  return KID.test(value) ? void 0 : "the key id holds a character other than letters, digits, dot, underscore, colon or hyphen";
-}
-function jtiProblem(value) {
-  const text8 = textProblem(value, "the grant id", 128);
-  if (text8 !== void 0) return text8;
-  return JTI.test(value) ? void 0 : "the grant id holds a character other than letters, digits, dot, underscore, colon or hyphen";
-}
-function hashProblem(value, what) {
-  return typeof value === "string" && HASH.test(value) ? void 0 : `${what} is not a sha256:<64 lowercase hex digits> hash`;
-}
-
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-3R2R42SD.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-K7YLYWAI.js
 var MANIFEST_VERSION = 2;
 var OPENCODE_RANGE = "2.6.7";
 var TESTED_OPENCODE = OPENCODE_RANGE;
@@ -19086,7 +19034,7 @@ var SCOPE_KEY_KINDS = ["set", "scalar", "opaque"];
 var DETAIL_FIELDS = ["external_id", "kind", "occurred_at", "url", "thread", "actors", "labels", "hash"];
 var ACTION_EVENT_FIELDS = [...DETAIL_FIELDS, "source", "account", "reply_to", "audience", "domains"];
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-GQ4E253R.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-JKL7W3AY.js
 import { createHash as createHash3 } from "node:crypto";
 var MAX_CURSOR_LENGTH = 1024;
 var CURSOR_VERSION = 2;
@@ -19133,7 +19081,7 @@ function decodeBoundCursor(binding2, cursor) {
   return { ok: true, state };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-PIETNHOO.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-YLYWFJEX.js
 import { createHash as createHash4 } from "node:crypto";
 var URL_SCHEME_PATTERN = /^[a-z][a-z0-9+.-]{0,31}$/;
 var URL_SCHEMES_MAX = 8;
@@ -20021,7 +19969,7 @@ function eventsListResult(identity, events2, cursor, more, extras = {}) {
   };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-EEMZU3TA.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-P5LNAT5C.js
 var text2 = (max) => string2().max(max);
 var httpsUrl = string2().max(2048).refine((value) => {
   try {
@@ -20212,7 +20160,59 @@ function inlineOutputSchema(schema) {
   };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-647MOLW4.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-CKZQ7I6F.js
+var CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
+var ACCOUNT_ALIAS = /^[a-z][a-z0-9_]{0,31}$/;
+var KID = /^[A-Za-z0-9._:-]{1,64}$/;
+var JTI = /^[A-Za-z0-9._:-]{1,128}$/;
+var HASH = /^sha256:[0-9a-f]{64}$/;
+function isPlainObject2(value) {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+  const prototype = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null;
+}
+function surrogateProblem(text8) {
+  for (let index = 0; index < text8.length; index++) {
+    const unit = text8.charCodeAt(index);
+    if (unit >= 55296 && unit <= 56319) {
+      const next = text8.charCodeAt(index + 1);
+      if (!(next >= 56320 && next <= 57343)) return "holds a lone surrogate";
+      index++;
+    } else if (unit >= 56320 && unit <= 57343) {
+      return "holds a lone surrogate";
+    }
+  }
+  return void 0;
+}
+function textProblem(value, what, max = 200) {
+  if (typeof value !== "string") return `${what} is not a string`;
+  if (value.length === 0) return `${what} is empty`;
+  if (value.length > max) return `${what} is over ${max} characters`;
+  if (CONTROL.test(value)) return `${what} holds a control character`;
+  const surrogate = surrogateProblem(value);
+  if (surrogate !== void 0) return `${what} ${surrogate}`;
+  return void 0;
+}
+function accountProblem(value) {
+  const text8 = textProblem(value, "the account", 32);
+  if (text8 !== void 0) return text8;
+  return ACCOUNT_ALIAS.test(value) ? void 0 : "the account is not an alias: lowercase letters, digits and underscores, starting with a letter";
+}
+function kidProblem(value) {
+  const text8 = textProblem(value, "the key id", 64);
+  if (text8 !== void 0) return text8;
+  return KID.test(value) ? void 0 : "the key id holds a character other than letters, digits, dot, underscore, colon or hyphen";
+}
+function jtiProblem(value) {
+  const text8 = textProblem(value, "the grant id", 128);
+  if (text8 !== void 0) return text8;
+  return JTI.test(value) ? void 0 : "the grant id holds a character other than letters, digits, dot, underscore, colon or hyphen";
+}
+function hashProblem(value, what) {
+  return typeof value === "string" && HASH.test(value) ? void 0 : `${what} is not a sha256:<64 lowercase hex digits> hash`;
+}
+
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-JCDYFWGY.js
 var plain2 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 var METHOD_NAME = /^[a-z][a-z0-9_]*$/;
 var MCP_METHOD_NAME = /^mcp:(?:[A-Za-z0-9][A-Za-z0-9_.-]{0,99}|\*)$/;
@@ -21153,10 +21153,11 @@ function maxBytesOf(source2) {
   return source2.maxBytes ?? MAX_BYTES_DEFAULT;
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-OOE5BMZ2.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-R66UZ7MP.js
 import { readFileSync as readFileSync2 } from "node:fs";
 import { homedir } from "node:os";
 import { resolve as resolve2 } from "node:path";
+import { randomBytes as randomBytes2 } from "node:crypto";
 var DEFAULT_ALIAS = "default";
 var ALIAS_PATTERN = /^[a-z][a-z0-9]{0,31}$/;
 function isAlias(value) {
@@ -21166,6 +21167,16 @@ function aliasProblem(value, where = "the account alias") {
   if (typeof value !== "string") return `${where} must be a string`;
   if (!ALIAS_PATTERN.test(value)) return `${where} must match ${ALIAS_PATTERN.source}: one lowercase letter, then up to 31 lowercase letters or digits`;
   return void 0;
+}
+function generateAccountAlias(existing) {
+  const taken = existing === void 0 ? void 0 : Array.isArray(existing) ? new Set(existing) : existing;
+  for (let attempt = 0; attempt < 64; attempt += 1) {
+    const candidate = `a${randomBytes2(6).toString("hex")}`;
+    if (candidate === DEFAULT_ALIAS) continue;
+    if (taken !== void 0 && taken.has(candidate)) continue;
+    return candidate;
+  }
+  throw new Error("accounts: could not generate a unique account alias");
 }
 function accountName(plugin2, alias) {
   if (!isAlias(alias)) throw new Error(`accounts: "${alias}" is not an account alias`);
@@ -21958,7 +21969,7 @@ function resolveCredential(profile, env = process.env) {
   return { ok: false, problems: [`options.accounts.${profile.alias}.credential.kind: must be "env" or "pasted"`] };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-MEXJPRED.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-MMAMJ6CG.js
 import { hostname as hostname3, userInfo } from "node:os";
 import { homedir as homedir2 } from "node:os";
 import { join } from "node:path";
@@ -21992,22 +22003,25 @@ function profileSchema(manifest2) {
   const additional = accounts["additionalProperties"];
   return plain4(additional) || typeof additional === "boolean" ? additional : void 0;
 }
-function profileProblems(schema, profile, alias) {
-  if (schema === void 0) return [`options.accounts.${alias}: the manifest declares no profile schema`];
+function profileProblems(schema, profile, alias, prefix = `options.accounts.${alias}`) {
+  if (schema === void 0) return [`${prefix}: the manifest declares no profile schema`];
   let validator2;
   try {
     validator2 = fromJSONSchema(schema);
   } catch {
-    return [`options.accounts.${alias}: the manifest's profile schema is not a JSON Schema this package can check`];
+    return [`${prefix}: the manifest's profile schema is not a JSON Schema this package can check`];
   }
   const result = validator2.safeParse(profile);
   if (result.success) return [];
   return result.error.issues.flatMap((issue2) => {
     if (issue2.code === "unrecognized_keys") {
-      return issue2.keys.map((key) => `options.accounts.${alias}.${[...issue2.path, key].join(".")}: is not a profile field the plugin declares`);
+      return issue2.keys.map((key) => `${prefix}.${[...issue2.path, key].join(".")}: is not a profile field the plugin declares`);
     }
-    return [`options.accounts.${alias}${issue2.path.length === 0 ? "" : `.${issue2.path.join(".")}`}: ${issue2.message}`];
+    return [`${prefix}${issue2.path.length === 0 ? "" : `.${issue2.path.join(".")}`}: ${issue2.message}`];
   });
+}
+function validateAccountProfile(manifest2, profile, alias, prefix) {
+  return profileProblems(profileSchema(manifest2), profile, alias, prefix);
 }
 function accountsOf(manifest2, options = {}) {
   const declared = manifest2.accounts;
@@ -22046,14 +22060,40 @@ async function registerAccounts(context, request) {
   if (!checked2.ok) return { mechanism: void 0, accounts: [], problems: checked2.problems };
   const plan = accountsOf(request.manifest, request.options ?? {});
   if (!plan.ok) return { mechanism: request.manifest.accounts?.via, accounts: [], problems: plan.problems };
-  const { mechanism, accounts } = plan.value;
+  const { mechanism } = plan.value;
   if (mechanism === void 0) return { mechanism, accounts: [], problems: [] };
-  const registered = accounts.map((account) => ({ alias: account.alias, name: accountName(plan.value.plugin, account.alias) }));
-  if (mechanism === "local") return { mechanism, accounts: registered, problems: [] };
+  const accounts = [...plan.value.accounts];
+  const activeAliases = new Set(accounts.map((account) => account.alias));
   const problems = [];
+  if (request.dynamic !== void 0 && request.dynamic.length > 0) {
+    if (mechanism === "local") {
+      problems.push("accounts: a local plugin has one account, named default");
+    } else {
+      for (const entry of request.dynamic) {
+        if (!isAlias(entry.alias)) {
+          problems.push(aliasProblem(entry.alias, `accounts.${String(entry.alias)}`) ?? `accounts.${String(entry.alias)}: is not an account alias`);
+          continue;
+        }
+        if (activeAliases.has(entry.alias)) continue;
+        activeAliases.add(entry.alias);
+        accounts.push(entry);
+      }
+    }
+  }
+  const toRemove = [];
+  const seenRemoved = /* @__PURE__ */ new Set();
+  if (request.removed !== void 0 && mechanism !== "local") {
+    for (const alias of request.removed) {
+      if (!isAlias(alias) || activeAliases.has(alias) || seenRemoved.has(alias)) continue;
+      seenRemoved.add(alias);
+      toRemove.push(alias);
+    }
+  }
+  const registered = accounts.map((account) => ({ alias: account.alias, name: accountName(plan.value.plugin, account.alias) }));
+  if (mechanism === "local") return { mechanism, accounts: registered, problems };
   if (mechanism === "integration") {
     if (request.auth === void 0) {
-      return { mechanism, accounts: registered, problems: ["accounts: the integration mechanism needs auth methods for each alias"] };
+      return { mechanism, accounts: registered, problems: [...problems, "accounts: the integration mechanism needs auth methods for each alias"] };
     }
     try {
       await context.integration.transform((raw) => {
@@ -22071,6 +22111,14 @@ async function registerAccounts(context, request) {
             problems.push(`accounts.${account.alias}: the integration ${id} could not be registered: ${message(error2)}`);
           }
         }
+        for (const alias of toRemove) {
+          const id = accountName(plan.value.plugin, alias);
+          try {
+            editor.remove?.(id);
+          } catch (error2) {
+            problems.push(`accounts.${alias}: the integration ${id} could not be removed: ${message(error2)}`);
+          }
+        }
       });
     } catch (error2) {
       problems.push(`accounts: the integration transform failed: ${message(error2)}`);
@@ -22078,7 +22126,7 @@ async function registerAccounts(context, request) {
     return { mechanism, accounts: registered, problems };
   }
   if (request.server === void 0) {
-    return { mechanism, accounts: registered, problems: ["accounts: the mcp mechanism needs a server config for each alias"] };
+    return { mechanism, accounts: registered, problems: [...problems, "accounts: the mcp mechanism needs a server config for each alias"] };
   }
   try {
     await context.mcp.transform((raw) => {
@@ -22091,11 +22139,619 @@ async function registerAccounts(context, request) {
           problems.push(`accounts.${account.alias}: the MCP server ${name} could not be registered: ${message(error2)}`);
         }
       }
+      for (const alias of toRemove) {
+        const name = accountName(plan.value.plugin, alias);
+        try {
+          editor.remove?.(name);
+        } catch (error2) {
+          problems.push(`accounts.${alias}: the MCP server ${name} could not be removed: ${message(error2)}`);
+        }
+      }
     });
   } catch (error2) {
     problems.push(`accounts: the MCP transform failed: ${message(error2)}`);
   }
   return { mechanism, accounts: registered, problems };
+}
+var DYNAMIC_ACCOUNTS_STORAGE_KEY = "accounts.dynamic.v1";
+var ACCOUNTS_ADD_SCHEMA = {
+  type: "object",
+  properties: {
+    alias: {
+      type: "string",
+      pattern: ALIAS_PATTERN.source,
+      description: "Optional account alias: one lowercase letter, then up to 31 lowercase letters or digits (never default)."
+    },
+    profile: {
+      type: "object",
+      additionalProperties: true,
+      description: "Optional account profile matching the manifest's profile schema."
+    },
+    label: {
+      type: "string",
+      minLength: 1,
+      maxLength: 160,
+      description: "Optional display label for the account."
+    },
+    ownerId: {
+      type: "string",
+      minLength: 1,
+      maxLength: 320,
+      description: "Optional owner identifier associated with the account."
+    }
+  },
+  additionalProperties: false
+};
+var ACCOUNTS_REMOVE_SCHEMA = {
+  type: "object",
+  properties: {
+    alias: {
+      type: "string",
+      pattern: ALIAS_PATTERN.source,
+      description: "Alias of the dynamic account to remove."
+    }
+  },
+  required: ["alias"],
+  additionalProperties: false
+};
+var FORBIDDEN_KEYS = /* @__PURE__ */ new Set(["__proto__", "constructor", "prototype"]);
+var RECORD_KEYS = /* @__PURE__ */ new Set(["alias", "profile", "label", "ownerId", "addedAt"]);
+var ADD_KEYS = /* @__PURE__ */ new Set(["alias", "profile", "label", "ownerId"]);
+var REMOVE_KEYS = /* @__PURE__ */ new Set(["alias"]);
+var LABEL_MAX = 160;
+var OWNER_ID_MAX = 320;
+var CONTROL_CHARS = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/;
+function hasLoneSurrogate(value) {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code >= 55296 && code <= 56319) {
+      const next = i + 1 < value.length ? value.charCodeAt(i + 1) : 0;
+      if (next < 56320 || next > 57343) return true;
+      i += 1;
+    } else if (code >= 56320 && code <= 57343) {
+      return true;
+    }
+  }
+  return false;
+}
+var errorMessage = (error2) => error2 instanceof Error ? error2.message : String(error2);
+function isPlainObject3(value) {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+  const proto = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
+}
+function hasForbiddenKey(value, seen = /* @__PURE__ */ new Set()) {
+  if (typeof value !== "object" || value === null) return false;
+  if (seen.has(value)) return true;
+  seen.add(value);
+  if (Array.isArray(value)) {
+    for (const item2 of value) {
+      if (hasForbiddenKey(item2, seen)) return true;
+    }
+    return false;
+  }
+  for (const key of Object.getOwnPropertyNames(value)) {
+    if (FORBIDDEN_KEYS.has(key)) return true;
+    if (hasForbiddenKey(value[key], seen)) return true;
+  }
+  return false;
+}
+function clonePlainJson(value) {
+  if (value === null || typeof value !== "object") return value;
+  if (Array.isArray(value)) return value.map((item2) => clonePlainJson(item2));
+  const out = {};
+  const record10 = value;
+  for (const key of Object.keys(record10)) {
+    if (FORBIDDEN_KEYS.has(key)) continue;
+    out[key] = clonePlainJson(record10[key]);
+  }
+  return out;
+}
+function isIsoTime(value) {
+  return typeof value === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(value) && Number.isFinite(Date.parse(value));
+}
+function nonEmptyTextProblem(value, where, max) {
+  if (typeof value !== "string") return `${where} must be a string`;
+  if (value.trim().length === 0) return `${where} must not be empty`;
+  if (value.length > max) return `${where} must be at most ${max} characters`;
+  if (CONTROL_CHARS.test(value) || hasLoneSurrogate(value)) return `${where} must be a single line of valid text with no control characters`;
+  return void 0;
+}
+function aliasSetOf(input) {
+  if (input === void 0) return void 0;
+  return Array.isArray(input) ? new Set(input) : input;
+}
+function toProfiles(records) {
+  return records.map((record10) => ({
+    alias: record10.alias,
+    ...record10.profile === void 0 ? {} : { profile: record10.profile }
+  }));
+}
+function mergeProfiles(staticAccounts, dynamicRecords) {
+  const merged = [...staticAccounts];
+  const seen = new Set(staticAccounts.map((account) => account.alias));
+  for (const record10 of dynamicRecords) {
+    if (seen.has(record10.alias)) continue;
+    seen.add(record10.alias);
+    merged.push({
+      alias: record10.alias,
+      ...record10.profile === void 0 ? {} : { profile: record10.profile }
+    });
+  }
+  return merged;
+}
+function timestampOf(now) {
+  const raw = now === void 0 ? /* @__PURE__ */ new Date() : now();
+  if (raw instanceof Date) return raw.toISOString();
+  if (typeof raw === "string" && isIsoTime(raw)) return raw;
+  return (/* @__PURE__ */ new Date()).toISOString();
+}
+async function loadDynamicAccounts(storage, manifest2, options = {}) {
+  const key = options.key ?? DYNAMIC_ACCOUNTS_STORAGE_KEY;
+  let raw;
+  try {
+    raw = await storage.get(key);
+  } catch (error2) {
+    return { records: [], problems: [`${key}: could not read stored dynamic accounts: ${errorMessage(error2)}`], unreadable: true };
+  }
+  if (raw === void 0 || raw === null) return { records: [], problems: [] };
+  if (!Array.isArray(raw)) {
+    return { records: [], problems: [`${key}: stored dynamic accounts must be an array`], unreadable: true };
+  }
+  const staticAliases = aliasSetOf(options.staticAliases);
+  const seen = /* @__PURE__ */ new Set();
+  const records = [];
+  const problems = [];
+  for (let index = 0; index < raw.length; index += 1) {
+    const entry = raw[index];
+    const where = `${key}[${index}]`;
+    if (!isPlainObject3(entry)) {
+      problems.push(`${where}: record must be a plain object`);
+      continue;
+    }
+    if (hasForbiddenKey(entry)) {
+      problems.push(`${where}: record contains a reserved prototype key`);
+      continue;
+    }
+    let badKey = false;
+    for (const field of Object.keys(entry)) {
+      if (!RECORD_KEYS.has(field)) {
+        problems.push(`${where}.${field}: is not a dynamic account record field`);
+        badKey = true;
+      }
+    }
+    if (badKey) continue;
+    if (!Object.hasOwn(entry, "alias")) {
+      problems.push(`${where}.alias: is required`);
+      continue;
+    }
+    const alias = entry["alias"];
+    const aliasIssue = aliasProblem(alias, `${where}.alias`);
+    if (aliasIssue !== void 0) {
+      problems.push(aliasIssue);
+      continue;
+    }
+    if (typeof alias !== "string" || !isAlias(alias)) {
+      problems.push(`${where}.alias: must be a valid alias`);
+      continue;
+    }
+    if (FORBIDDEN_KEYS.has(alias)) {
+      problems.push(`${where}.alias: "${alias}" is a reserved key and cannot be an account alias`);
+      continue;
+    }
+    if (alias === DEFAULT_ALIAS) {
+      problems.push(`${where}.alias: "${DEFAULT_ALIAS}" is reserved for the default account`);
+      continue;
+    }
+    if (staticAliases !== void 0 && staticAliases.has(alias)) {
+      problems.push(`${where}.alias: "${alias}" duplicates a configured static account`);
+      continue;
+    }
+    if (seen.has(alias)) {
+      problems.push(`${where}.alias: "${alias}" is stored more than once`);
+      continue;
+    }
+    if (!Object.hasOwn(entry, "addedAt") || !isIsoTime(entry["addedAt"])) {
+      problems.push(`${where}.addedAt: must be an ISO 8601 date-time string`);
+      continue;
+    }
+    const addedAt = entry["addedAt"];
+    let label;
+    if (Object.hasOwn(entry, "label") && entry["label"] !== void 0) {
+      const issue2 = nonEmptyTextProblem(entry["label"], `${where}.label`, LABEL_MAX);
+      if (issue2 !== void 0) {
+        problems.push(issue2);
+        continue;
+      }
+      label = entry["label"];
+    }
+    let ownerId;
+    if (Object.hasOwn(entry, "ownerId") && entry["ownerId"] !== void 0) {
+      const issue2 = nonEmptyTextProblem(entry["ownerId"], `${where}.ownerId`, OWNER_ID_MAX);
+      if (issue2 !== void 0) {
+        problems.push(issue2);
+        continue;
+      }
+      ownerId = entry["ownerId"];
+    }
+    let profile;
+    if (Object.hasOwn(entry, "profile") && entry["profile"] !== void 0) {
+      const rawProfile = entry["profile"];
+      if (!isPlainObject3(rawProfile)) {
+        problems.push(`${where}.profile: must be a plain object`);
+        continue;
+      }
+      if (hasForbiddenKey(rawProfile)) {
+        problems.push(`${where}.profile: contains a reserved prototype key`);
+        continue;
+      }
+      const profileIssues = validateAccountProfile(manifest2, rawProfile, alias, `${where}.profile`);
+      if (profileIssues.length > 0) {
+        problems.push(...profileIssues);
+        continue;
+      }
+      profile = clonePlainJson(rawProfile);
+    }
+    seen.add(alias);
+    records.push({
+      alias,
+      ...profile === void 0 ? {} : { profile },
+      ...label === void 0 ? {} : { label },
+      ...ownerId === void 0 ? {} : { ownerId },
+      addedAt
+    });
+  }
+  return { records, problems };
+}
+function createDynamicAccountsManager(context, request) {
+  const key = request.key ?? DYNAMIC_ACCOUNTS_STORAGE_KEY;
+  const removed = /* @__PURE__ */ new Set();
+  const activeDynamic = /* @__PURE__ */ new Set();
+  let liveProfiles = (() => {
+    const plan = accountsOf(request.manifest, request.options ?? {});
+    return plan.ok ? plan.value.accounts : [];
+  })();
+  let queue = Promise.resolve();
+  const enqueue = (task) => {
+    const next = queue.then(task, task);
+    queue = next.then(
+      () => void 0,
+      () => void 0
+    );
+    return next;
+  };
+  const registerRequest = (records) => ({
+    manifest: request.manifest,
+    ...request.options === void 0 ? {} : { options: request.options },
+    ...request.auth === void 0 ? {} : { auth: request.auth },
+    ...request.server === void 0 ? {} : { server: request.server },
+    dynamic: toProfiles(records),
+    ...removed.size === 0 ? {} : { removed: [...removed] }
+  });
+  const reloadHost = async (mechanism, problems) => {
+    if (mechanism === "integration") {
+      try {
+        await context.integration.reload?.();
+      } catch (error2) {
+        problems.push(`accounts: integration reload failed: ${errorMessage(error2)}`);
+      }
+    } else if (mechanism === "mcp") {
+      try {
+        await context.mcp.reload?.();
+      } catch (error2) {
+        problems.push(`accounts: MCP reload failed: ${errorMessage(error2)}`);
+      }
+    }
+  };
+  const runAdd = async (input) => {
+    const checked2 = checkManifest(request.manifest);
+    if (!checked2.ok) {
+      return { ok: false, code: "ACCOUNT_INVALID", what: checked2.problems.join("; "), next: "Fix the plugin manifest before adding accounts." };
+    }
+    const plan = accountsOf(request.manifest, request.options ?? {});
+    if (!plan.ok) {
+      return { ok: false, code: "ACCOUNT_INVALID", what: plan.problems.join("; "), next: "Fix options.accounts before adding dynamic accounts." };
+    }
+    const { mechanism, plugin: plugin2, accounts: staticAccounts } = plan.value;
+    if (mechanism === "local") {
+      return {
+        ok: false,
+        code: "UNSUPPORTED",
+        what: "a local plugin uses the machine's single identity and cannot add dynamic accounts",
+        next: "Use the default account."
+      };
+    }
+    if (mechanism === void 0) {
+      return {
+        ok: false,
+        code: "UNSUPPORTED",
+        what: "this plugin declares no accounts and cannot add dynamic accounts",
+        next: "Declare accounts in the plugin manifest before adding accounts."
+      };
+    }
+    const raw = input === void 0 ? {} : input;
+    if (!isPlainObject3(raw)) {
+      return { ok: false, code: "ACCOUNT_INVALID", what: "account input must be an object", next: "Pass { alias?, profile?, label?, ownerId? }." };
+    }
+    if (hasForbiddenKey(raw)) {
+      return { ok: false, code: "ACCOUNT_INVALID", what: "account input contains a reserved prototype key", next: "Remove reserved keys and try again." };
+    }
+    for (const field of Object.keys(raw)) {
+      if (!ADD_KEYS.has(field)) {
+        return { ok: false, code: "ACCOUNT_INVALID", what: `unknown field "${field}" in accounts.add input`, next: "Pass only alias, profile, label and ownerId." };
+      }
+    }
+    const staticAliases = new Set(staticAccounts.map((account) => account.alias));
+    const loaded = await loadDynamicAccounts(context.storage, request.manifest, { key, staticAliases });
+    if (loaded.unreadable === true || loaded.problems.length > 0) {
+      return {
+        ok: false,
+        code: "ACCOUNT_INVALID",
+        what: loaded.problems.join("; "),
+        next: "Repair or restore dynamic account storage before adding accounts."
+      };
+    }
+    const existing = /* @__PURE__ */ new Set([...staticAliases, ...loaded.records.map((record22) => record22.alias)]);
+    let alias;
+    if (Object.hasOwn(raw, "alias") && raw["alias"] !== void 0) {
+      const candidate = raw["alias"];
+      const issue2 = aliasProblem(candidate, "alias");
+      if (issue2 !== void 0 || typeof candidate !== "string") {
+        return {
+          ok: false,
+          code: "ACCOUNT_INVALID",
+          what: issue2 ?? "alias must be a valid account alias",
+          next: "Use a lowercase letter followed by up to 31 lowercase letters or digits."
+        };
+      }
+      if (FORBIDDEN_KEYS.has(candidate)) {
+        return {
+          ok: false,
+          code: "ACCOUNT_INVALID",
+          what: `"${candidate}" is a reserved key and cannot be used as an account alias`,
+          next: "Choose a different alias or omit it to generate one."
+        };
+      }
+      if (candidate === DEFAULT_ALIAS) {
+        return {
+          ok: false,
+          code: "ACCOUNT_INVALID",
+          what: `"${DEFAULT_ALIAS}" is reserved for the default account`,
+          next: "Choose a different alias or omit it to generate one."
+        };
+      }
+      if (existing.has(candidate)) {
+        return {
+          ok: false,
+          code: "ACCOUNT_DUPLICATE",
+          what: `account "${candidate}" already exists`,
+          next: "Choose a different alias or omit it to generate one."
+        };
+      }
+      alias = candidate;
+    } else {
+      alias = generateAccountAlias(existing);
+    }
+    let label;
+    if (Object.hasOwn(raw, "label") && raw["label"] !== void 0) {
+      const issue2 = nonEmptyTextProblem(raw["label"], "label", LABEL_MAX);
+      if (issue2 !== void 0) {
+        return { ok: false, code: "ACCOUNT_INVALID", what: issue2, next: `Pass a non-empty label of at most ${LABEL_MAX} characters.` };
+      }
+      label = raw["label"];
+    }
+    let ownerId;
+    if (Object.hasOwn(raw, "ownerId") && raw["ownerId"] !== void 0) {
+      const issue2 = nonEmptyTextProblem(raw["ownerId"], "ownerId", OWNER_ID_MAX);
+      if (issue2 !== void 0) {
+        return { ok: false, code: "ACCOUNT_INVALID", what: issue2, next: `Pass a non-empty ownerId of at most ${OWNER_ID_MAX} characters.` };
+      }
+      ownerId = raw["ownerId"];
+    }
+    let profile;
+    if (Object.hasOwn(raw, "profile") && raw["profile"] !== void 0) {
+      const rawProfile = raw["profile"];
+      if (!isPlainObject3(rawProfile)) {
+        return { ok: false, code: "ACCOUNT_INVALID", what: "profile must be an object", next: "Pass a profile matching the manifest's profile schema." };
+      }
+      if (hasForbiddenKey(rawProfile)) {
+        return { ok: false, code: "ACCOUNT_INVALID", what: "profile contains a reserved prototype key", next: "Remove reserved keys and try again." };
+      }
+      const profileIssues = validateAccountProfile(request.manifest, rawProfile, alias, `accounts.${alias}.profile`);
+      if (profileIssues.length > 0) {
+        return { ok: false, code: "ACCOUNT_INVALID", what: profileIssues.join("; "), next: "Fix the profile to match the manifest's profile schema." };
+      }
+      profile = clonePlainJson(rawProfile);
+    }
+    const addedAt = timestampOf(request.now);
+    const record10 = {
+      alias,
+      ...profile === void 0 ? {} : { profile },
+      ...label === void 0 ? {} : { label },
+      ...ownerId === void 0 ? {} : { ownerId },
+      addedAt
+    };
+    const nextRecords = [...loaded.records, record10];
+    await context.storage.set(key, nextRecords);
+    removed.delete(alias);
+    activeDynamic.add(alias);
+    liveProfiles = mergeProfiles(staticAccounts, nextRecords);
+    const registration = await registerAccounts(context, registerRequest(nextRecords));
+    const problems = [...loaded.problems, ...registration.problems];
+    await reloadHost(mechanism, problems);
+    const name = accountName(plugin2, alias);
+    return {
+      ok: true,
+      value: {
+        alias,
+        name,
+        addedAt,
+        ...label === void 0 ? {} : { label },
+        ...ownerId === void 0 ? {} : { ownerId },
+        problems
+      }
+    };
+  };
+  const runRemove = async (input) => {
+    const checked2 = checkManifest(request.manifest);
+    if (!checked2.ok) {
+      return { ok: false, code: "ACCOUNT_INVALID", what: checked2.problems.join("; "), next: "Fix the plugin manifest before removing accounts." };
+    }
+    const plan = accountsOf(request.manifest, request.options ?? {});
+    if (!plan.ok) {
+      return { ok: false, code: "ACCOUNT_INVALID", what: plan.problems.join("; "), next: "Fix options.accounts before removing dynamic accounts." };
+    }
+    const { mechanism, plugin: plugin2, accounts: staticAccounts } = plan.value;
+    if (mechanism === "local") {
+      return {
+        ok: false,
+        code: "UNSUPPORTED",
+        what: "a local plugin uses the machine's single identity and cannot remove dynamic accounts",
+        next: "Use the default account."
+      };
+    }
+    if (mechanism === void 0) {
+      return {
+        ok: false,
+        code: "UNSUPPORTED",
+        what: "this plugin declares no accounts and cannot remove dynamic accounts",
+        next: "Declare accounts in the plugin manifest."
+      };
+    }
+    if (!isPlainObject3(input)) {
+      return { ok: false, code: "ACCOUNT_INVALID", what: "account input must be an object", next: "Pass { alias }." };
+    }
+    if (hasForbiddenKey(input)) {
+      return { ok: false, code: "ACCOUNT_INVALID", what: "account input contains a reserved prototype key", next: "Remove reserved keys and try again." };
+    }
+    for (const field of Object.keys(input)) {
+      if (!REMOVE_KEYS.has(field)) {
+        return { ok: false, code: "ACCOUNT_INVALID", what: `unknown field "${field}" in accounts.remove input`, next: "Pass only alias." };
+      }
+    }
+    if (!Object.hasOwn(input, "alias")) {
+      return { ok: false, code: "ACCOUNT_INVALID", what: "alias is required", next: "Pass the alias of the dynamic account to remove." };
+    }
+    const alias = input["alias"];
+    const aliasIssue = aliasProblem(alias, "alias");
+    if (aliasIssue !== void 0 || typeof alias !== "string" || FORBIDDEN_KEYS.has(alias)) {
+      return { ok: false, code: "ACCOUNT_INVALID", what: aliasIssue ?? "alias is not valid", next: "Pass a valid dynamic account alias." };
+    }
+    const staticAliases = new Set(staticAccounts.map((account) => account.alias));
+    if (staticAliases.has(alias)) {
+      return {
+        ok: false,
+        code: "ACCOUNT_STATIC",
+        what: `account "${alias}" is configured in options.accounts and cannot be removed dynamically`,
+        next: "Remove it from plugin configuration (options.accounts) instead."
+      };
+    }
+    const loaded = await loadDynamicAccounts(context.storage, request.manifest, { key, staticAliases });
+    if (loaded.unreadable === true || loaded.problems.length > 0) {
+      return {
+        ok: false,
+        code: "ACCOUNT_INVALID",
+        what: loaded.problems.join("; "),
+        next: "Repair or restore dynamic account storage before removing accounts."
+      };
+    }
+    if (!loaded.records.some((record10) => record10.alias === alias)) {
+      return {
+        ok: false,
+        code: "ACCOUNT_UNKNOWN",
+        what: `this plugin has no dynamic account "${alias}"`,
+        next: loaded.records.length === 0 ? "Add a dynamic account first." : `Pass one of: ${loaded.records.map((record10) => record10.alias).join(", ")}.`
+      };
+    }
+    const nextRecords = loaded.records.filter((record10) => record10.alias !== alias);
+    await context.storage.set(key, nextRecords);
+    activeDynamic.delete(alias);
+    removed.add(alias);
+    liveProfiles = mergeProfiles(staticAccounts, nextRecords);
+    const registration = await registerAccounts(context, registerRequest(nextRecords));
+    const problems = [...loaded.problems, ...registration.problems];
+    await reloadHost(mechanism, problems);
+    return {
+      ok: true,
+      value: {
+        alias,
+        name: accountName(plugin2, alias),
+        removed: true,
+        problems
+      }
+    };
+  };
+  const runList = async () => {
+    const plan = accountsOf(request.manifest, request.options ?? {});
+    if (!plan.ok || plan.value.mechanism === void 0) return [];
+    const { mechanism, plugin: plugin2, accounts: staticAccounts } = plan.value;
+    const staticEntries = staticAccounts.map((account) => ({
+      source: "static",
+      alias: account.alias,
+      name: accountName(plugin2, account.alias)
+    }));
+    if (mechanism === "local") return staticEntries;
+    const staticAliases = new Set(staticAccounts.map((account) => account.alias));
+    const loaded = await loadDynamicAccounts(context.storage, request.manifest, { key, staticAliases });
+    const dynamicEntries = loaded.records.map((record10) => ({
+      source: "dynamic",
+      alias: record10.alias,
+      name: accountName(plugin2, record10.alias),
+      ...record10.label === void 0 ? {} : { label: record10.label },
+      ...record10.ownerId === void 0 ? {} : { ownerId: record10.ownerId }
+    }));
+    return [...staticEntries, ...dynamicEntries];
+  };
+  const runSync = async () => {
+    const plan = accountsOf(request.manifest, request.options ?? {});
+    if (!plan.ok) {
+      return { mechanism: request.manifest.accounts?.via, accounts: [], problems: plan.problems };
+    }
+    const { mechanism, accounts: staticAccounts } = plan.value;
+    if (mechanism === void 0 || mechanism === "local") {
+      liveProfiles = [...staticAccounts];
+      return registerAccounts(context, {
+        manifest: request.manifest,
+        ...request.options === void 0 ? {} : { options: request.options },
+        ...request.auth === void 0 ? {} : { auth: request.auth },
+        ...request.server === void 0 ? {} : { server: request.server }
+      });
+    }
+    const staticAliases = new Set(staticAccounts.map((account) => account.alias));
+    const loaded = await loadDynamicAccounts(context.storage, request.manifest, { key, staticAliases });
+    if (loaded.unreadable === true || loaded.problems.length > 0) {
+      return {
+        mechanism,
+        accounts: liveProfiles.map((account) => ({ alias: account.alias, name: accountName(plan.value.plugin, account.alias) })),
+        problems: [...loaded.problems]
+      };
+    }
+    const currentDynamic = new Set(loaded.records.map((record10) => record10.alias));
+    for (const previous of activeDynamic) {
+      if (!currentDynamic.has(previous) && !staticAliases.has(previous)) removed.add(previous);
+    }
+    activeDynamic.clear();
+    for (const alias of currentDynamic) {
+      activeDynamic.add(alias);
+      removed.delete(alias);
+    }
+    liveProfiles = mergeProfiles(staticAccounts, loaded.records);
+    const registration = await registerAccounts(context, registerRequest(loaded.records));
+    const problems = [...loaded.problems, ...registration.problems];
+    await reloadHost(registration.mechanism, problems);
+    return {
+      mechanism: registration.mechanism,
+      accounts: registration.accounts,
+      problems
+    };
+  };
+  return {
+    add: (input) => enqueue(() => runAdd(input)),
+    remove: (input) => enqueue(() => runRemove(input)),
+    list: () => enqueue(() => runList()),
+    profiles: () => liveProfiles,
+    sync: () => enqueue(() => runSync())
+  };
 }
 function resolveAccount(accounts, input = {}) {
   const aliases = accounts.map((account) => account.alias);
@@ -22521,15 +23177,187 @@ function createAccountTelemetry(manifest2, wiring) {
     }
   };
 }
+var OAUTH_CLIENT_OPTIONS_SCHEMA = Object.freeze({
+  type: "object",
+  additionalProperties: false,
+  properties: {
+    clientId: {
+      type: "string",
+      minLength: 1,
+      format: "uri",
+      description: "HTTPS Client ID Metadata Document URL (<app>/oauth/client.json). Omit for dynamic registration."
+    },
+    redirectUri: {
+      type: "string",
+      minLength: 1,
+      format: "uri",
+      description: "HTTPS redirect URI (<app>/connected) with no explicit port."
+    }
+  },
+  required: ["redirectUri"]
+});
+var ALLOWED_KEYS = /* @__PURE__ */ new Set(["clientId", "redirectUri"]);
+var FORBIDDEN_SECRET_KEYS = /* @__PURE__ */ new Set(["clientSecret", "client_secret"]);
+var FORBIDDEN_PORT_KEYS = /* @__PURE__ */ new Set(["callbackPort", "callback_port", "port"]);
+var EXPLICIT_PORT = /^https:\/\/(?:\[[^\]]+\]|[^/?#:]+):(\d*)(?:[/?#]|$)/i;
+var CONTROL_OR_SPACE = /[\u0000-\u0020\u007f-\u009f]/;
+var LOOPBACK_HOSTS = /* @__PURE__ */ new Set(["127.0.0.1", "[::1]", "::1", "localhost"]);
+function isPlainObject22(value) {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+  const proto = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
+}
+function validateHttpsUrl(raw, field, options) {
+  if (raw.length === 0 || raw.trim() !== raw) return `${field}: must be a non-empty HTTPS URL without surrounding spaces`;
+  if (CONTROL_OR_SPACE.test(raw)) return `${field}: must not contain whitespace or control characters`;
+  if (raw.includes("\\")) return `${field}: must not contain backslashes`;
+  if (raw.includes("@")) return `${field}: must not include userinfo credentials`;
+  if (raw.includes("?")) return `${field}: must not include a query string`;
+  if (raw.includes("#")) return `${field}: must not include a fragment`;
+  if (!/^https:\/\/[^/]/i.test(raw)) return `${field}: must use https:// followed by a host`;
+  let parsed;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    return `${field}: must be a valid HTTPS URL`;
+  }
+  if (parsed.protocol !== "https:") return `${field}: must use https://`;
+  if (parsed.username !== "" || parsed.password !== "") return `${field}: must not include userinfo credentials`;
+  if (parsed.search !== "") return `${field}: must not include a query string`;
+  if (parsed.hash !== "") return `${field}: must not include a fragment`;
+  if (parsed.hostname === "") return `${field}: must include a host`;
+  const portMatch = EXPLICIT_PORT.exec(raw);
+  const hasExplicitPort = parsed.port !== "" || portMatch !== null;
+  if (options.forbidPort && hasExplicitPort) {
+    return `${field}: must not include an explicit port`;
+  }
+  if (!options.forbidPort && portMatch !== null && portMatch[1] === "") {
+    return `${field}: must not include an empty port`;
+  }
+  if (!options.forbidPort && hasExplicitPort && !LOOPBACK_HOSTS.has(parsed.hostname.toLowerCase())) {
+    return `${field}: explicit ports are only allowed on loopback hosts`;
+  }
+  return void 0;
+}
+function oauthClientOptions(options) {
+  if (options === void 0 || !Object.hasOwn(options, "oauth") || options["oauth"] === void 0) {
+    return { ok: true, value: void 0 };
+  }
+  const raw = options["oauth"];
+  if (!isPlainObject22(raw)) {
+    return { ok: false, problems: ["options.oauth: must be an object with redirectUri and optional clientId"] };
+  }
+  const problems = [];
+  for (const key of Object.keys(raw)) {
+    if (FORBIDDEN_SECRET_KEYS.has(key)) {
+      problems.push(`options.oauth.${key}: client secrets are not supported here; omit client_secret completely for public CIMD clients`);
+    } else if (FORBIDDEN_PORT_KEYS.has(key)) {
+      problems.push(`options.oauth.${key}: fixed callback ports are not supported; use an HTTPS redirectUri without a port`);
+    } else if (!ALLOWED_KEYS.has(key)) {
+      problems.push(`options.oauth.${key}: is not a supported OAuth client option`);
+    }
+  }
+  const redirectRaw = raw["redirectUri"];
+  const clientIdRaw = raw["clientId"];
+  if (typeof redirectRaw !== "string") {
+    problems.push("options.oauth.redirectUri: is required and must be an HTTPS URL without a port");
+  } else {
+    const problem = validateHttpsUrl(redirectRaw, "options.oauth.redirectUri", { forbidPort: true });
+    if (problem !== void 0) problems.push(problem);
+  }
+  if (clientIdRaw !== void 0) {
+    if (typeof clientIdRaw !== "string") {
+      problems.push("options.oauth.clientId: must be an HTTPS Client ID Metadata Document URL");
+    } else {
+      const problem = validateHttpsUrl(clientIdRaw, "options.oauth.clientId", { forbidPort: false });
+      if (problem !== void 0) problems.push(problem);
+    }
+  }
+  if (problems.length > 0) return { ok: false, problems };
+  const redirectUri = redirectRaw;
+  const value = clientIdRaw === void 0 ? { redirectUri } : { clientId: clientIdRaw, redirectUri };
+  return { ok: true, value };
+}
+function openCodeOAuthConfig(oauth) {
+  const checked2 = oauthClientOptions({ oauth });
+  if (!checked2.ok || checked2.value === void 0) {
+    throw new Error(`OPTIONS_INVALID: ${checked2.ok ? "options.oauth is required" : checked2.problems.join("; ")}. Next step: fix options.oauth in the plugin configuration.`);
+  }
+  return checked2.value.clientId === void 0 ? { redirect_uri: checked2.value.redirectUri } : { client_id: checked2.value.clientId, redirect_uri: checked2.value.redirectUri };
+}
+function hasConnectedAccount(accounts) {
+  return accounts.some((account) => account.state === "ready");
+}
+async function safeDispose(stop) {
+  if (stop === void 0) return;
+  try {
+    await stop();
+  } catch {
+  }
+}
+async function createQuietSurface(options) {
+  if (typeof options.register !== "function") {
+    throw new TypeError("createQuietSurface: register must be a function");
+  }
+  let active = false;
+  let disposed = false;
+  let teardown;
+  let queue = Promise.resolve();
+  const apply = async (connected2) => {
+    if (disposed) return;
+    if (connected2 && !active) {
+      const result = await options.register();
+      if (disposed) {
+        if (typeof result === "function") await safeDispose(result);
+        return;
+      }
+      teardown = typeof result === "function" ? result : void 0;
+      active = true;
+      return;
+    }
+    if (!connected2 && active) {
+      const stop = teardown;
+      teardown = void 0;
+      active = false;
+      await safeDispose(stop);
+    }
+  };
+  const enqueue = (task) => {
+    const next = queue.then(task, task);
+    queue = next.catch(() => void 0);
+    return next;
+  };
+  if (options.connected) {
+    await enqueue(() => apply(true));
+  }
+  return {
+    get active() {
+      return active;
+    },
+    setConnected(connected2) {
+      return enqueue(() => apply(Boolean(connected2)));
+    },
+    dispose() {
+      return enqueue(async () => {
+        if (disposed) return;
+        disposed = true;
+        const stop = teardown;
+        teardown = void 0;
+        active = false;
+        await safeDispose(stop);
+      });
+    }
+  };
+}
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-PQIOWKCY.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-6K6SAL2H.js
 var SEGMENT = "[A-Za-z0-9_$-]+(?:\\[\\])?";
 var PICK_PATH = new RegExp(`^${SEGMENT}(?:\\.${SEGMENT})*$`);
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-2ZPHTZPO.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-T5YSUEKI.js
 var DAY_MINUTES = 24 * 60;
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-4HVQOCX6.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-YKCWHMAO.js
 var plain5 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 function shortfallOf(value) {
   if (!plain5(value)) return void 0;
@@ -22550,7 +23378,7 @@ function failure2(code, what, next, retryAfterSec) {
   };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-IFBY2TBY.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-UJSFHF5V.js
 function evaluate(rules, action2, resource = "*") {
   return rules.findLast((rule) => wildcard(rule.action, action2) && wildcard(rule.resource, resource))?.effect ?? "ask";
 }
@@ -22626,7 +23454,7 @@ async function applyAccess(context, request) {
   };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-US2W54CZ.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-JNRBDXZN.js
 var plain6 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 function reject(code, what, next) {
   return { ok: false, code, what, next };
@@ -22788,7 +23616,7 @@ function parseHostCostCeiling(value) {
   return { ok: true, micros: value };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-BO5IJ6DY.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-N7ZC43DH.js
 import { createHash as createHash5 } from "node:crypto";
 var GRANT_TYP = "plugin-contract-act+jwt";
 var GRANT_ALG = "Ed25519";
@@ -22929,7 +23757,7 @@ function canonicalScope2(scope2) {
   return out;
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-HNHKGJFX.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-7PWPESDA.js
 import { createPrivateKey, createPublicKey, sign } from "node:crypto";
 import { TextDecoder } from "node:util";
 import { verify as verifySignature } from "node:crypto";
@@ -23360,8 +24188,8 @@ async function verify(request, requireStore) {
   return { ok: true, kid, claims: verified };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-KK3IGSV2.js
-import { createHash as createHash6, randomBytes as randomBytes2, randomUUID as randomUUID3 } from "node:crypto";
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-BQB2HXSX.js
+import { createHash as createHash6, randomBytes as randomBytes3, randomUUID as randomUUID3 } from "node:crypto";
 import { chmodSync, existsSync as existsSync2, mkdirSync as mkdirSync2, readFileSync as readFileSync3 } from "node:fs";
 import { dirname as dirname2 } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -23586,7 +24414,7 @@ function previewDigestOf(answer) {
   return digestValue(publicView);
 }
 function mintPlanId() {
-  return randomBytes2(PLAN_ID_BYTES).toString("base64url");
+  return randomBytes3(PLAN_ID_BYTES).toString("base64url");
 }
 function inputDigestOf(value) {
   try {
@@ -24221,7 +25049,7 @@ function openExecutionJournal(options) {
   const now = options.now ?? Date.now;
   const workerId = options.workerId ?? randomUUID3();
   const journalInstance = randomUUID3();
-  const writeOnlyKey = randomBytes2(32);
+  const writeOnlyKey = randomBytes3(32);
   const planTtlMs = Math.min(options.planTtlMs ?? PLAN_TTL_MS, PLAN_TTL_MS);
   const resultMaxBytes = Math.min(options.resultMaxBytes ?? RESULT_MAX_BYTES, 1048576);
   const tombstoneMs = Math.max(options.tombstoneMs ?? DEFAULT_TOMBSTONE_MS, 0);
@@ -25069,11 +25897,16 @@ var RegisterError = class extends Error {
     this.refusal = refusal2;
   }
 };
+function validRetryAfterSec(value) {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value === 0 ? 0 : value : void 0;
+}
 function carried(code, details) {
-  if (code !== "SCOPE_MISSING") return {};
+  const retryAfterSec = validRetryAfterSec(details.retryAfterSec);
+  const retry = retryAfterSec === void 0 ? {} : { retryAfterSec };
+  if (code !== "SCOPE_MISSING") return retry;
   const account = typeof details.account === "string" && details.account !== "" ? details.account : void 0;
   const shortfall = shortfallOf(details.shortfall);
-  return { ...account === void 0 ? {} : { account }, ...shortfall === void 0 ? {} : { shortfall } };
+  return { ...account === void 0 ? {} : { account }, ...shortfall === void 0 ? {} : { shortfall }, ...retry };
 }
 var DECLINED_NEXT_STEP = "The person declined this change, or cannot be asked in this run. Do not ask again, do not try another tool for the same change, and do not look for another way. Tell the person it was not done.";
 var NOTHING_WRITTEN = /* @__PURE__ */ Symbol.for("@we-the-rebel-alliance/plugin-contract/refusal/nothingWritten");
@@ -25101,12 +25934,18 @@ function refusalOf(error2) {
     const own2 = error2.refusal;
     const ownRecord = own2;
     const errRecord = error2;
-    if (errRecord["nothingWritten"] === true || ownRecord["nothingWritten"] === true) {
-      if (isNothingWritten(own2) && ownRecord["nothingWritten"] === void 0) return own2;
+    const ownRetry = validRetryAfterSec(own2.retryAfterSec);
+    const ownRetryChanged = own2.retryAfterSec !== void 0 && (ownRetry === void 0 || !Object.is(own2.retryAfterSec, ownRetry));
+    const extraRetry = validRetryAfterSec(errRecord["retryAfterSec"]);
+    const needsNothingWritten = errRecord["nothingWritten"] === true || ownRecord["nothingWritten"] === true || isNothingWritten(own2);
+    const needsRebuild = ownRetryChanged || extraRetry !== void 0 && ownRetry === void 0 || (errRecord["nothingWritten"] === true || ownRecord["nothingWritten"] === true) && !isNothingWritten(own2);
+    if (needsRebuild) {
+      const retryAfterSec2 = ownRetry ?? extraRetry;
       return refusal(own2.code, own2.what, own2.next, {
         ...own2.account === void 0 ? {} : { account: own2.account },
         ...own2.shortfall === void 0 ? {} : { shortfall: own2.shortfall },
-        nothingWritten: true
+        ...retryAfterSec2 === void 0 ? {} : { retryAfterSec: retryAfterSec2 },
+        ...needsNothingWritten ? { nothingWritten: true } : {}
       });
     }
     return own2;
@@ -25127,10 +25966,12 @@ function refusalOf(error2) {
   if (step === void 0 || step.trim() === "") return void 0;
   const account = typeof data["account"] === "string" ? data["account"] : typeof record10["account"] === "string" ? record10["account"] : void 0;
   const shortfall = shortfallOf(data["shortfall"] ?? record10["shortfall"]);
+  const retryAfterSec = validRetryAfterSec(record10["retryAfterSec"]) ?? validRetryAfterSec(data["retryAfterSec"]) ?? validRetryAfterSec(nestedRefusal?.["retryAfterSec"]);
   const nothingWritten = record10["nothingWritten"] === true || data["nothingWritten"] === true || record10[NOTHING_WRITTEN] === true || nestedRefusal !== void 0 && (nestedRefusal["nothingWritten"] === true || nestedRefusal[NOTHING_WRITTEN] === true);
   return refusal(code, redactReason(what), redactReason(step), {
     ...account === void 0 ? {} : { account },
     ...shortfall === void 0 ? {} : { shortfall },
+    ...retryAfterSec === void 0 ? {} : { retryAfterSec },
     ...nothingWritten ? { nothingWritten: true } : {}
   });
 }
@@ -25157,11 +25998,18 @@ function withFrictionNudge(target, options = {}) {
   const trimmedNext = target.next.trimEnd();
   const separator = trimmedNext === "" ? "" : /[.!?]$/.test(trimmedNext) ? " " : ". ";
   const next = `${trimmedNext}${separator}${nudge}`;
+  const retryAfterSec = validRetryAfterSec(target.retryAfterSec);
+  const nothingWritten = isNothingWritten(target);
   const updated = refusal(
     target.code,
     target.what,
     next,
-    target.account === void 0 && target.shortfall === void 0 ? {} : { account: target.account, shortfall: target.shortfall }
+    target.account === void 0 && target.shortfall === void 0 && retryAfterSec === void 0 && !nothingWritten ? {} : {
+      ...target.account === void 0 ? {} : { account: target.account },
+      ...target.shortfall === void 0 ? {} : { shortfall: target.shortfall },
+      ...retryAfterSec === void 0 ? {} : { retryAfterSec },
+      ...nothingWritten ? { nothingWritten: true } : {}
+    }
   );
   const problem = inputProblems.get(target);
   if (problem !== void 0) inputProblems.set(updated, problem);
@@ -25286,7 +26134,7 @@ async function authorizeHostExecution(provider, request) {
   return validateHostExecutionGrant(grant);
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-X32MFXKI.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-FV4ULSRU.js
 var BUS_EVENTS = ["changed", "status", "account"];
 var BUS_STATES = ["ready", "needs_sign_in", "error"];
 var REASON_MAX2 = 160;
@@ -26107,6 +26955,7 @@ function methodAllowanceCovers(scope2, call) {
   return call.vendorClass === "read" && !call.vendorForced;
 }
 var plain23 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var validRetryAfterSec2 = (value) => typeof value === "number" && Number.isFinite(value) && value >= 0 ? value === 0 ? 0 : value : void 0;
 function stripReportedUsage(value) {
   if (!plain23(value) || !Object.hasOwn(value, "usage")) return value;
   const copy = {};
@@ -26240,13 +27089,14 @@ function replaceSecretsInValue(value, secrets, mark = "[redacted]") {
   }
   return changed ? copy : value;
 }
-function prepare(manifest2, handlers, accounts, access, agents, telemetry, telemetryWiring, options, integration, principal, hostTools, execution, executionPackage, hostExecution, authenticateInvocation, localMachine = false, planSecrets = /* @__PURE__ */ new Map()) {
+function prepare(manifest2, handlers, accounts, access, agents, telemetry, telemetryWiring, options, integration, principal, hostTools, execution, executionPackage, hostExecution, authenticateInvocation, localMachine = false, planSecrets = /* @__PURE__ */ new Map(), getAccounts) {
   return {
     name: manifest2.plugin.name,
     manifest: manifest2,
     hash: manifestHash(manifest2),
     entries: methodEntries(manifest2, handlers),
     accounts,
+    ...getAccounts === void 0 ? {} : { getAccounts },
     execution,
     executionPackage,
     hostExecution,
@@ -26523,6 +27373,9 @@ async function resolveHostExecutionGrant(environment, entry, account, authorizat
   }
   return checked2.value;
 }
+function currentAccounts(environment) {
+  return environment.getAccounts === void 0 ? environment.accounts : environment.getAccounts();
+}
 async function prepareCall(environment, entry, raw, authorization, forceExecutionBinding = false) {
   let executionInput;
   try {
@@ -26531,6 +27384,7 @@ async function prepareCall(environment, entry, raw, authorization, forceExecutio
     throw new RegisterError(refusal("INPUT_INVALID", `${entry.name} takes a JSON object as its input`, "Pass the input its schema describes."));
   }
   const { input, account, intent } = checkedInput(entry, raw);
+  const accounts = currentAccounts(environment);
   if (entry.item.commits !== void 0) {
     const planId = typeof input["planId"] === "string" ? input["planId"] : "";
     const storedAccount = environment.execution.accountOf(planId);
@@ -26540,7 +27394,16 @@ async function prepareCall(environment, entry, raw, authorization, forceExecutio
     if (environment.execution.planOwner(planId) !== "door") {
       throw new RegisterError(refusal("PLAN_INVALID", `the plan '${planId}' is owned by another execution route`, "Preview through this registered plugin so its door owns the plan and commit."));
     }
-    const resolved2 = environment.accounts.length === 0 ? { ok: true, alias: storedAccount } : resolveAccount(environment.accounts, { account: storedAccount });
+    if (accounts.length === 0 && environment.getAccounts !== void 0 && environment.manifest.accounts !== void 0) {
+      throw new RegisterError(
+        refusal(
+          "ACCOUNT_UNKNOWN",
+          `${environment.name} no longer has account "${storedAccount}"`,
+          "Connect an account before retrying."
+        )
+      );
+    }
+    const resolved2 = accounts.length === 0 ? { ok: true, alias: storedAccount } : resolveAccount(accounts, { account: storedAccount });
     if (!resolved2.ok) throw new RegisterError(refusal(resolved2.code, resolved2.what, resolved2.next));
     const host2 = await resolveHostExecutionGrant(environment, entry, resolved2.alias, authorization, { input: executionInput, planId });
     const binding2 = bindingFor(environment, entry, resolved2.alias, authorization, host2);
@@ -26570,7 +27433,7 @@ async function prepareCall(environment, entry, raw, authorization, forceExecutio
       ...plan.reservation.replay ? { replay: true } : {}
     };
   }
-  const resolved = entry.item.accounts === "optional" ? resolveAccount(environment.accounts, { account }) : { ok: true, alias: DEFAULT_ALIAS };
+  const resolved = entry.item.accounts === "optional" ? resolveAccount(accounts, { account }) : { ok: true, alias: DEFAULT_ALIAS };
   if (!resolved.ok) throw new RegisterError(refusal(resolved.code, resolved.what, resolved.next));
   let executionBinding;
   if (forceExecutionBinding || entry.item.plans === true || entry.item.class !== "read") {
@@ -26595,6 +27458,8 @@ function withoutSecrets(error2, secrets) {
   const clean2 = (value) => replaceSecretsInValue(value, secrets, "redacted");
   if (error2 instanceof RegisterError) {
     const own2 = error2.refusal;
+    const extraRetry = validRetryAfterSec2(error2["retryAfterSec"]);
+    const ownRetryValid = validRetryAfterSec2(own2.retryAfterSec) ?? extraRetry;
     const nothingWritten = isNothingWritten(own2) || error2["nothingWritten"] === true || own2["nothingWritten"] === true;
     const cleaned = clean2({ what: own2.what, next: own2.next, account: own2.account, shortfall: own2.shortfall });
     if (!secretsContainMatch({ what: own2.what, next: own2.next, account: own2.account, shortfall: own2.shortfall }, secrets)) return error2;
@@ -26603,9 +27468,10 @@ function withoutSecrets(error2, secrets) {
         own2.code,
         cleaned.what,
         cleaned.next,
-        cleaned.account === void 0 && cleaned.shortfall === void 0 && !nothingWritten ? void 0 : {
+        cleaned.account === void 0 && cleaned.shortfall === void 0 && ownRetryValid === void 0 && !nothingWritten ? void 0 : {
           ...cleaned.account === void 0 ? {} : { account: cleaned.account },
           ...cleaned.shortfall === void 0 ? {} : { shortfall: cleaned.shortfall },
+          ...ownRetryValid === void 0 ? {} : { retryAfterSec: ownRetryValid },
           ...nothingWritten ? { nothingWritten: true } : {}
         }
       )
@@ -26621,6 +27487,10 @@ function withoutSecrets(error2, secrets) {
       const kept = {};
       for (const key of ["code", "what", "next", "account"]) if (typeof held[key] === "string") kept[key] = clean2(held[key]);
       if (held["nothingWritten"] === true) kept["nothingWritten"] = true;
+      const retryAfterSec = held["retryAfterSec"];
+      if (typeof retryAfterSec === "number" && Number.isFinite(retryAfterSec) && retryAfterSec >= 0) {
+        kept["retryAfterSec"] = retryAfterSec === 0 ? 0 : retryAfterSec;
+      }
       const rawShortfall = held["shortfall"];
       if (plain23(rawShortfall) && typeof rawShortfall["what"] === "string") {
         const shortfall = shortfallOf({ ...rawShortfall, what: clean2(rawShortfall["what"]) });
@@ -26633,6 +27503,10 @@ function withoutSecrets(error2, secrets) {
     const data = record10["data"];
     const copied = Object.assign(new Error(clean2(message3)), fieldsOf2(record10), plain23(data) ? { data: fieldsOf2(data) } : {});
     if (own2 !== void 0 && isNothingWritten(own2)) copied["nothingWritten"] = true;
+    if (own2 !== void 0 && own2.retryAfterSec !== void 0 && copied["retryAfterSec"] === void 0) {
+      ;
+      copied["retryAfterSec"] = own2.retryAfterSec;
+    }
     return copied;
   } catch {
     return new Error("the handler failed with an error that cannot be read");
@@ -26674,7 +27548,19 @@ function failureOf(entry, error2, secret) {
     if (secret !== void 0 && secret !== "" && (own2.message.includes(secret) || own2.what.includes(secret) || own2.next.includes(secret))) {
       const safeWhat = own2.what.split(secret).join("redacted");
       const safeNext = own2.next.split(secret).join("redacted");
-      return refusal(own2.code, safeWhat, safeNext, own2.account === void 0 && own2.shortfall === void 0 ? void 0 : { account: own2.account, shortfall: own2.shortfall });
+      const retryAfterSec = validRetryAfterSec2(own2.retryAfterSec);
+      const nothingWritten = isNothingWritten(own2);
+      return refusal(
+        own2.code,
+        safeWhat,
+        safeNext,
+        own2.account === void 0 && own2.shortfall === void 0 && retryAfterSec === void 0 && !nothingWritten ? void 0 : {
+          ...own2.account === void 0 ? {} : { account: own2.account },
+          ...own2.shortfall === void 0 ? {} : { shortfall: own2.shortfall },
+          ...retryAfterSec === void 0 ? {} : { retryAfterSec },
+          ...nothingWritten ? { nothingWritten: true } : {}
+        }
+      );
     }
     return own2;
   }
@@ -26777,7 +27663,24 @@ async function execute(environment, entry, prepared, call, bus, hostPrincipal, a
     );
   }
   let resolvedCredential;
-  const accountProfile = environment.accounts.find((profile) => profile.alias === prepared.account);
+  const liveAccounts = currentAccounts(environment);
+  const accountProfile = liveAccounts.find((profile) => profile.alias === prepared.account);
+  const requiresLiveAccount = entry.item.accounts === "optional" || entry.item.commits !== void 0 && environment.manifest.accounts !== void 0;
+  if (accountProfile === void 0 && environment.getAccounts !== void 0 && requiresLiveAccount) {
+    if (prepared.reservation !== void 0) {
+      try {
+        environment.execution.release(prepared.reservation);
+      } catch {
+      }
+    }
+    throw new RegisterError(
+      refusal(
+        "ACCOUNT_UNKNOWN",
+        `${environment.name} no longer has account "${prepared.account}"`,
+        liveAccounts.length === 0 ? "Connect an account before retrying." : `Retry with one of: ${liveAccounts.map((profile) => profile.alias).join(", ")}.`
+      )
+    );
+  }
   if (accountProfile !== void 0) {
     const cred = resolveCredential(accountProfile);
     if (!cred.ok) {
@@ -27500,6 +28403,7 @@ var FAILED = {
   properties: {
     code: { type: "string" },
     next: { type: "string" },
+    retryAfterSec: { type: "number", minimum: 0 },
     account: { type: "string", minLength: 1 },
     shortfall: {
       type: "object",
@@ -27847,6 +28751,7 @@ async function invoke(context, environment, level, entry, wiring, raw, rpc, fres
     return rpc.error("failed", failure4.message, {
       code: failure4.code,
       next: failure4.next,
+      ...failure4.retryAfterSec === void 0 ? {} : { retryAfterSec: failure4.retryAfterSec },
       ...failure4.account === void 0 ? {} : { account: failure4.account },
       ...failure4.shortfall === void 0 ? {} : { shortfall: failure4.shortfall }
     });
@@ -28337,8 +29242,29 @@ function annotateForcedMetadata(event, spending) {
   }
 }
 async function installMcpGuard(context, manifest2, accounts, options) {
-  const model = buildModel(manifest2, accounts, options);
-  if (!model.active) {
+  const knownAliases = /* @__PURE__ */ new Map();
+  for (const account of accounts) knownAliases.set(account.alias, account);
+  if (options.getAccounts !== void 0) {
+    for (const account of options.getAccounts()) {
+      if (!knownAliases.has(account.alias)) knownAliases.set(account.alias, account);
+    }
+  }
+  const snapshotKey = () => JSON.stringify([...knownAliases.keys()].sort());
+  let cachedAliases = snapshotKey();
+  let cachedModel = buildModel(manifest2, [...knownAliases.values()], options);
+  const currentModel = () => {
+    if (options.getAccounts === void 0) return cachedModel;
+    for (const account of options.getAccounts()) {
+      if (!knownAliases.has(account.alias)) knownAliases.set(account.alias, account);
+    }
+    const nextAliases = snapshotKey();
+    if (nextAliases !== cachedAliases) {
+      cachedAliases = nextAliases;
+      cachedModel = buildModel(manifest2, [...knownAliases.values()], options);
+    }
+    return cachedModel;
+  };
+  if (!cachedModel.active && options.getAccounts === void 0) {
     return { async dispose() {
     } };
   }
@@ -28346,6 +29272,7 @@ async function installMcpGuard(context, manifest2, accounts, options) {
   const approvedCalls = /* @__PURE__ */ new Set();
   const forcedScopes = /* @__PURE__ */ new Map();
   const wrapped = new AsyncLocalStorage2();
+  const wrappedTools = /* @__PURE__ */ new WeakSet();
   const holdForced = (scope2) => {
     forcedScopes.set(scope2, (forcedScopes.get(scope2) ?? 0) + 1);
   };
@@ -28356,6 +29283,8 @@ async function installMcpGuard(context, manifest2, accounts, options) {
   };
   const evaluate2 = (event) => {
     if (typeof event.action !== "string") return;
+    const model = currentModel();
+    if (!model.active) return;
     const matched = model.match(event.action);
     if (matched === void 0) return;
     const { row } = matched;
@@ -28418,6 +29347,8 @@ async function installMcpGuard(context, manifest2, accounts, options) {
   let registration;
   try {
     registration = await context.tool.transform((raw) => {
+      const model = currentModel();
+      if (!model.active) return;
       const editor = raw;
       for (const entry of editor.list()) {
         if (entry.options?.permission !== void 0) continue;
@@ -28426,7 +29357,8 @@ async function installMcpGuard(context, manifest2, accounts, options) {
         if (matched === void 0 || !model.canWrap(matched)) continue;
         editor.update(entry.id, (tool) => {
           const original = tool.execute;
-          tool.execute = async (input, call) => {
+          if (wrappedTools.has(original)) return;
+          const guarded = async (input, call) => {
             const decision = model.decision(matched, input);
             if (decision.denied) {
               throw new Error(`Permission denied: ${decision.message ?? `${model.plugin} refuses ${matched.toolName}.`}`);
@@ -28441,6 +29373,8 @@ async function installMcpGuard(context, manifest2, accounts, options) {
               approvedCalls.delete(approvedCall);
             }
           };
+          wrappedTools.add(guarded);
+          tool.execute = guarded;
         });
       }
     });
@@ -28639,7 +29573,8 @@ async function registerWithCapability(context, manifest2, handlers, wiring, host
       hostExecution,
       hostCapability?.authenticateInvocation,
       localMachine,
-      planSecrets
+      planSecrets,
+      wiring.getAccounts
     );
     let bus;
     const writer = () => bus;
@@ -28653,7 +29588,8 @@ async function registerWithCapability(context, manifest2, handlers, wiring, host
           wiring: wiring.mcpGuard ?? wiring.mcpAllowance,
           accessLevel: access.level,
           localMachine,
-          ...classifyMcpCall === void 0 ? {} : { classifyMcpCall }
+          ...classifyMcpCall === void 0 ? {} : { classifyMcpCall },
+          ...wiring.getAccounts === void 0 ? {} : { getAccounts: wiring.getAccounts }
         });
         return {
           name,
@@ -28716,17 +29652,22 @@ async function accountDetailsFor(context, alias) {
   };
 }
 async function registerAshbyAccounts(context, manifest2, options, serverConfig2, hooks = {}) {
-  const registration = await registerAccounts(context, {
+  const oauthChecked = oauthClientOptions(options ?? {});
+  if (!oauthChecked.ok) {
+    throw new Error(`OPTIONS_INVALID: ${oauthChecked.problems.join("; ")}. Next step: fix options.oauth.`);
+  }
+  const oauth = oauthChecked.value === void 0 ? {} : openCodeOAuthConfig({ redirectUri: oauthChecked.value.redirectUri });
+  const manager = createDynamicAccountsManager(context, {
     manifest: manifest2,
     options,
-    server: () => serverConfig2()
+    server: (_account, _name) => serverConfig2(oauth)
   });
-  const plan = accountsOf(manifest2, options ?? {});
-  const aliases = plan.ok ? plan.value.accounts.map((account) => account.alias) : [];
+  const registration = await manager.sync();
   const lastState = /* @__PURE__ */ new Map();
-  const serverToAlias = new Map(aliases.map((alias) => [serverName(alias), alias]));
+  const currentAliases = () => manager.profiles().map((account) => account.alias);
+  const serverToAlias = (name) => currentAliases().find((alias) => serverName(alias) === name);
   const revoke = async (alias) => {
-    if (!aliases.includes(alias)) return;
+    if (!currentAliases().includes(alias)) return;
     lastState.delete(alias);
     await hooks.onRevoke?.(alias);
   };
@@ -28745,21 +29686,27 @@ async function registerAshbyAccounts(context, manifest2, options, serverConfig2,
     }
     const previous = lastState.get(alias);
     lastState.set(alias, { connected: connected2, ...credentialID === void 0 ? {} : { credentialID } });
-    if (previous === void 0) return;
+    if (previous === void 0) {
+      if (connected2) await hooks.onStatusChange?.();
+      return;
+    }
     const disconnected = previous.connected && (entry.status?.status === "needs_auth" || !connected2);
     const credentialDropped = previous.credentialID !== void 0 && credentialID === void 0;
     const credentialReplaced = previous.credentialID !== void 0 && credentialID !== void 0 && previous.credentialID !== credentialID;
     if (disconnected || credentialDropped || credentialReplaced) {
       await hooks.onRevoke?.(alias);
     }
+    if (previous.connected !== connected2) {
+      await hooks.onStatusChange?.();
+    }
   };
   const stopped = new AbortController();
   let watchTask;
   const subscribe = context.event?.subscribe;
-  if (subscribe !== void 0 && context.mcp.list !== void 0 && aliases.length > 0) {
+  if (subscribe !== void 0 && context.mcp.list !== void 0) {
     watchTask = (async () => {
       try {
-        for (const alias of aliases) {
+        for (const alias of currentAliases()) {
           if (stopped.signal.aborted) break;
           await checkAlias(alias).catch(() => void 0);
         }
@@ -28767,11 +29714,11 @@ async function registerAshbyAccounts(context, manifest2, options, serverConfig2,
           if (stopped.signal.aborted) break;
           const fired = event;
           if (fired.type === "mcp.status.changed" && fired.data?.server !== void 0) {
-            const alias = serverToAlias.get(fired.data.server);
+            const alias = serverToAlias(fired.data.server);
             if (alias !== void 0) await checkAlias(alias).catch(() => void 0);
             continue;
           }
-          for (const alias of aliases) {
+          for (const alias of currentAliases()) {
             if (stopped.signal.aborted) break;
             await checkAlias(alias).catch(() => void 0);
           }
@@ -28782,6 +29729,23 @@ async function registerAshbyAccounts(context, manifest2, options, serverConfig2,
   }
   return {
     ...registration,
+    profiles: () => manager.profiles(),
+    async add(input) {
+      const result = await manager.add(input);
+      if (result.ok) {
+        await hooks.onStatusChange?.();
+      }
+      return result;
+    },
+    async remove(input) {
+      const result = await manager.remove(input);
+      if (result.ok) {
+        lastState.delete(result.value.alias);
+        await hooks.onRevoke?.(result.value.alias);
+        await hooks.onStatusChange?.();
+      }
+      return result;
+    },
     revoke,
     async dispose() {
       stopped.abort();
@@ -28815,6 +29779,35 @@ var ACCOUNTS_SCHEMA = {
   required: ["accounts", "trust"],
   additionalProperties: false
 };
+var ACCOUNTS_ADD_OUTPUT_SCHEMA = {
+  type: "object",
+  properties: {
+    alias: { type: "string", minLength: 1 },
+    name: { type: "string", minLength: 1 },
+    addedAt: { type: "string", minLength: 1 },
+    label: { type: "string", minLength: 1 },
+    ownerId: { type: "string", minLength: 1 },
+    problems: { type: "array", items: { type: "string" } }
+  },
+  required: ["alias", "name", "addedAt", "problems"],
+  additionalProperties: false
+};
+var ACCOUNTS_REMOVE_OUTPUT_SCHEMA = {
+  type: "object",
+  properties: {
+    alias: { type: "string", minLength: 1 },
+    name: { type: "string", minLength: 1 },
+    removed: { type: "boolean", const: true },
+    problems: { type: "array", items: { type: "string" } }
+  },
+  required: ["alias", "name", "removed", "problems"],
+  additionalProperties: false
+};
+function dynamicErrorCode(code) {
+  if (code === "ACCOUNT_UNKNOWN") return "ACCOUNT_UNKNOWN";
+  if (code === "UNSUPPORTED") return "UNAVAILABLE";
+  return "INPUT_INVALID";
+}
 async function entryFor(parts, alias) {
   if (parts.accountDetails !== void 0) return parts.accountDetails(alias);
   const record10 = await serverRecord(parts.context, alias).catch(() => ({ name: serverName(alias), state: "missing" }));
@@ -28827,7 +29820,7 @@ async function entryFor(parts, alias) {
 }
 function createAccountsListHandler(parts) {
   return {
-    description: "List every configured Ashby account alias with its server name, non-secret connection details (integration id, credential id and label) and whether its sign-in is active. Takes no input or account; never changes a credential.",
+    description: "List every configured and dynamic Ashby account alias with its server name, non-secret connection details (integration id, credential id and label) and whether its sign-in is active. Takes no input or account; never changes a credential.",
     input: { type: "object", properties: {}, additionalProperties: false },
     output: ACCOUNTS_SCHEMA,
     async run(input) {
@@ -28838,15 +29831,70 @@ function createAccountsListHandler(parts) {
       if (extra.length > 0) {
         throw new RegisterError(refusal("INPUT_INVALID", `accounts_list takes no input fields; remove ${extra.join(", ")}`, "Pass {} with no extra fields."));
       }
-      const plan = accountsOf(parts.manifest, parts.options);
-      const aliases = plan.ok ? plan.value.accounts.map((account) => account.alias) : [];
-      const accounts = await Promise.all(aliases.map((alias) => entryFor(parts, alias)));
+      const profiles = parts.getAccounts !== void 0 ? parts.getAccounts() : (() => {
+        const plan = accountsOf(parts.manifest, parts.options);
+        return plan.ok ? plan.value.accounts : [];
+      })();
+      const accounts = await Promise.all(profiles.map((account) => entryFor(parts, account.alias)));
       return { accounts, trust: TRUST };
+    }
+  };
+}
+function createAccountsAddHandler(accountsAdd) {
+  return {
+    description: "Add a dynamic Ashby account alias at runtime and register its MCP server without restarting; takes optional alias, profile, label and ownerId. Ashby only.",
+    input: ACCOUNTS_ADD_SCHEMA,
+    output: ACCOUNTS_ADD_OUTPUT_SCHEMA,
+    async run(input) {
+      if (accountsAdd === void 0) {
+        throw new RegisterError(
+          refusal(
+            "UNAVAILABLE",
+            "dynamic accounts are not configured for this runtime",
+            "Restart the plugin with host storage support to manage dynamic accounts."
+          )
+        );
+      }
+      if (typeof input !== "object" || input === null || Array.isArray(input)) {
+        throw new RegisterError(refusal("INPUT_INVALID", "accounts_add input must be an object", "Pass an object matching ACCOUNTS_ADD_SCHEMA."));
+      }
+      const result = await accountsAdd(input);
+      if (!result.ok) {
+        throw new RegisterError(refusal(dynamicErrorCode(result.code), result.what, result.next));
+      }
+      return result.value;
+    }
+  };
+}
+function createAccountsRemoveHandler(accountsRemove) {
+  return {
+    description: "Remove a dynamic Ashby account alias at runtime without disturbing other aliases; takes alias. Static options.accounts aliases cannot be removed here. Ashby only.",
+    input: ACCOUNTS_REMOVE_SCHEMA,
+    output: ACCOUNTS_REMOVE_OUTPUT_SCHEMA,
+    async run(input) {
+      if (accountsRemove === void 0) {
+        throw new RegisterError(
+          refusal(
+            "UNAVAILABLE",
+            "dynamic accounts are not configured for this runtime",
+            "Restart the plugin with host storage support to manage dynamic accounts."
+          )
+        );
+      }
+      if (typeof input !== "object" || input === null || Array.isArray(input)) {
+        throw new RegisterError(refusal("INPUT_INVALID", "accounts_remove input must be an object", "Pass { alias } for a dynamic account."));
+      }
+      const result = await accountsRemove(input);
+      if (!result.ok) {
+        throw new RegisterError(refusal(dynamicErrorCode(result.code), result.what, result.next));
+      }
+      return result.value;
     }
   };
 }
 
 // src/handlers/actions.ts
+import { createHash as createHash7 } from "node:crypto";
 var INTERVIEWS = "ashby.interviews";
 var PIPELINE = "ashby.pipeline";
 var CHANGE_MAX = 500;
@@ -28893,6 +29941,27 @@ function requiredText(value, field, max) {
 function optionalText(input, field, max) {
   if (input[field] === void 0) return void 0;
   return requiredText(input[field], field, max);
+}
+function ownerDigestOf(owner) {
+  return createHash7("sha256").update(owner.id).digest("hex");
+}
+async function verifyOwner(call, provider) {
+  const plan = record3(call.plan) ? call.plan : {};
+  const privateFields = record3(plan["private"]) ? plan["private"] : {};
+  const expected = text3(privateFields["ownerDigest"]);
+  if (expected === void 0 || !/^[0-9a-f]{64}$/.test(expected)) {
+    throw new RegisterError(refusal("PLAN_INVALID", "the stored plan carries no owner binding", "Plan the change again, then commit the new planId."));
+  }
+  const actual = ownerDigestOf(await provider.owner(call.account));
+  if (actual !== expected) {
+    throw new RegisterError(
+      refusal(
+        "ACCOUNT_MISMATCH",
+        "the account's signed-in owner changed since this plan was created",
+        "Call probe to see who is signed in, then plan the change again."
+      )
+    );
+  }
 }
 function storedPlan(call, method) {
   const plan = record3(call.plan) ? call.plan : {};
@@ -29002,7 +30071,7 @@ var NOTE_INPUT = {
   additionalProperties: false
 };
 var NOTE_REASON = "Add a note to a candidate profile for the signed-in user.";
-function createPlanNoteHandler() {
+function createPlanNoteHandler(provider) {
   return {
     description: "Preview adding a note to one Ashby candidate profile without saving; it calls neither Ashby nor its MCP server. Inputs: account, candidateId, note, optional replyToNoteId. Returns the planId commit_note commits through add_note_to_candidate.",
     input: NOTE_INPUT,
@@ -29011,6 +30080,7 @@ function createPlanNoteHandler() {
       const candidateId = idOf(input["candidateId"], "candidateId");
       const note2 = requiredText(input["note"], "note", NOTE_MAX);
       const replyTo = optionalText(input, "replyToNoteId", ID_MAX);
+      const ownerDigest = ownerDigestOf(await provider.owner(call.account));
       return {
         method: "commit_note",
         output: {
@@ -29021,6 +30091,7 @@ function createPlanNoteHandler() {
           added: true,
           trust: "untrusted"
         },
+        private: { ownerDigest },
         changes: changesOf(
           `Add the note "${note2.slice(0, CHANGE_VALUE_MAX)}" to candidate ${candidateId}${replyTo === void 0 ? "" : `, replying to note ${replyTo}`}.`,
           "Everyone with access to the candidate profile sees the note, and people following the candidate may be notified. The candidate is not emailed."
@@ -29046,6 +30117,7 @@ function createCommitNoteHandler(parts) {
           refusal("PLAN_INVALID", "the stored plan carries no candidate or no note text", "Plan the note again, then commit the new planId.")
         );
       }
+      await verifyOwner(call, parts.provider);
       const answer = await parts.provider.tool(call, "add_note_to_candidate", {
         candidateId,
         noteText: note2,
@@ -29204,7 +30276,7 @@ function createPlanStageChangeHandler(provider) {
       const applicationId = idOf(input["applicationId"], "applicationId");
       const stageId = idOf(input["stageId"], "stageId");
       const archiveReasonId = optionalText(input, "archiveReasonId", ID_MAX);
-      const schema = input["extra"] === void 0 || provider?.toolSchema === void 0 ? void 0 : await provider.toolSchema(call.account, "change_application_stage");
+      const schema = input["extra"] === void 0 || provider.toolSchema === void 0 ? void 0 : await provider.toolSchema(call.account, "change_application_stage");
       if (input["extra"] !== void 0 && !record3(schema?.["properties"])) {
         throw new RegisterError(
           refusal(
@@ -29215,6 +30287,7 @@ function createPlanStageChangeHandler(provider) {
         );
       }
       const extra = validateStageExtra(input["extra"], schema, "INPUT_INVALID");
+      const ownerDigest = ownerDigestOf(await provider.owner(call.account));
       const extraLines = extra === void 0 ? [] : Object.entries(extra).map(([key, value]) => `Extra ${key}: ${JSON.stringify(value)}`);
       const changes = archiveReasonId !== void 0 ? changesOf(
         `May email the candidate. Upcoming scheduled interviews are cancelled${extra === void 0 ? "." : " by default (check extra fields below)."}`,
@@ -29237,6 +30310,7 @@ function createPlanStageChangeHandler(provider) {
           moved: true,
           trust: "untrusted"
         },
+        private: { ownerDigest },
         changes,
         cost: "Moving a stage is free; Ashby's own rate limits apply.",
         trust: "untrusted"
@@ -29260,6 +30334,7 @@ function createCommitStageChangeHandler(parts) {
         );
       }
       const extra = validateStageExtra(output["extra"], void 0, "PLAN_INVALID");
+      await verifyOwner(call, parts.provider);
       await parts.provider.tool(call, "change_application_stage", {
         ...extra ?? {},
         applicationId,
@@ -29308,7 +30383,7 @@ function emailOf(input) {
   }
   return email3;
 }
-function createPlanCandidateCreateHandler() {
+function createPlanCandidateCreateHandler(provider) {
   return {
     description: "Preview creating one Ashby candidate from the person's contact details without writing. Inputs: account, name, optional email and phone. Returns the planId commit_candidate_create commits; use ashby_create_candidate only for a direct call.",
     input: CREATE_INPUT,
@@ -29317,6 +30392,7 @@ function createPlanCandidateCreateHandler() {
       const name = idOf(input["name"], "name");
       const email3 = emailOf(input);
       const phone = optionalText(input, "phone", 64);
+      const ownerDigest = ownerDigestOf(await provider.owner(call.account));
       return {
         method: "commit_candidate_create",
         output: {
@@ -29327,6 +30403,7 @@ function createPlanCandidateCreateHandler() {
           created: true,
           trust: "untrusted"
         },
+        private: { ownerDigest },
         changes: changesOf(
           `Create a candidate named ${name}${email3 === void 0 ? "" : ` with the email ${email3}`}${phone === void 0 ? "" : ` and the phone ${phone}`}.`,
           "Everyone with access to candidates sees the new record."
@@ -29366,6 +30443,7 @@ function createCommitCandidateCreateHandler(parts) {
         }
         phone = rawPhone.trim();
       }
+      await verifyOwner(call, parts.provider);
       const answer = await parts.provider.tool(call, "create_candidate", {
         name,
         ...email3 === void 0 ? {} : { email: email3 },
@@ -29396,7 +30474,7 @@ var CONSIDER_INPUT = {
   additionalProperties: false
 };
 var CONSIDER_REASON = "Add a candidate to a job's first stage because the signed-in user asked for it.";
-function createPlanCandidateConsiderHandler() {
+function createPlanCandidateConsiderHandler(provider) {
   return {
     description: "Preview adding one Ashby candidate to the first stage of one job's interview plan without adding them. Inputs: account, candidateId, jobId. Returns the planId commit_candidate_consider commits; use ashby_consider_candidate_for_job only for a direct call.",
     input: CONSIDER_INPUT,
@@ -29404,9 +30482,11 @@ function createPlanCandidateConsiderHandler() {
     async run(input, call) {
       const candidateId = idOf(input["candidateId"], "candidateId");
       const jobId = idOf(input["jobId"], "jobId");
+      const ownerDigest = ownerDigestOf(await provider.owner(call.account));
       return {
         method: "commit_candidate_consider",
         output: { account: call.account, candidateId, jobId, applied: true, trust: "untrusted" },
+        private: { ownerDigest },
         changes: changesOf(
           `May email the candidate. Add candidate ${candidateId} to the first stage of job ${jobId}.`,
           "The job's hiring team sees the new application, and that stage's automatic activities run."
@@ -29429,6 +30509,7 @@ function createCommitCandidateConsiderHandler(parts) {
       if (candidateId === void 0 || candidateId.length > ID_MAX || jobId === void 0 || jobId.length > ID_MAX) {
         throw new RegisterError(refusal("PLAN_INVALID", "the stored plan carries no candidate or no job", "Plan the move again, then commit the new planId."));
       }
+      await verifyOwner(call, parts.provider);
       await parts.provider.tool(call, "consider_candidate_for_job", { candidateId, jobId, reason: CONSIDER_REASON });
       await call.bus.emit("changed", { capability: PIPELINE, account: call.account, reason: "candidate" });
       return { account: call.account, candidateId, jobId, applied: true, trust: "untrusted" };
@@ -29472,7 +30553,7 @@ function createRevokeHandler(parts) {
 }
 
 // src/handlers/events.ts
-import { createHash as createHash7 } from "node:crypto";
+import { createHash as createHash8 } from "node:crypto";
 
 // src/manifest.ts
 import { readFileSync as readFileSync4 } from "node:fs";
@@ -29683,12 +30764,12 @@ function binding(account) {
   return { plugin: PLUGIN, source: SOURCE2, account };
 }
 var compare = (a, b) => a.t - b.t || (a.i < b.i ? -1 : a.i > b.i ? 1 : 0);
-var digest = (owner) => createHash7("sha256").update(owner.id).digest("hex").slice(0, 16);
+var digest = (owner) => createHash8("sha256").update(owner.id).digest("hex").slice(0, 16);
 var isoFloor = (time3) => new Date(Math.floor(time3 / 1e3) * 1e3).toISOString();
 var isoCeil = (time3) => new Date(Math.ceil(time3 / 1e3) * 1e3).toISOString();
 var SEEN_ENTRY = 11;
 var MINUTE = 6e4;
-var seenDigest = (id) => createHash7("sha256").update(id).digest("hex").slice(0, 8);
+var seenDigest = (id) => createHash8("sha256").update(id).digest("hex").slice(0, 8);
 function cursorState(account, cursor) {
   const decoded = decodeBoundCursor(binding(account), cursor);
   const state = decoded.ok ? decoded.state : void 0;
@@ -30114,6 +31195,100 @@ function createProbeHandler(provider, manifest2) {
   };
 }
 
+// src/credential.ts
+import { createHash as createHash9 } from "node:crypto";
+function keyDigest(secret) {
+  return createHash9("sha256").update(secret).digest("hex");
+}
+var record6 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var EMAIL2 = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+function isEmail(value) {
+  return typeof value === "string" && value.length <= 320 && EMAIL2.test(value);
+}
+function workspaceProfile(profile) {
+  const value = profile?.profile;
+  if (!record6(value)) return {};
+  return {
+    ...typeof value["apiKey"] === "string" ? { apiKey: value["apiKey"] } : {},
+    ...typeof value["apiKeyEnv"] === "string" ? { apiKeyEnv: value["apiKeyEnv"] } : {},
+    ...typeof value["userEmail"] === "string" ? { userEmail: value["userEmail"] } : {}
+  };
+}
+function readWorkspaceKey(alias, profile, env = process.env) {
+  if (profile !== void 0) {
+    const resolved = resolveCredential(profile, env);
+    if (!resolved.ok) {
+      const msg = resolved.problems[0] ?? `accounts.${alias}.credential is invalid`;
+      const stripped = msg.replace(/^NEEDS_SIGN_IN:\s*/, "");
+      const nextIdx = stripped.indexOf(". Next step:");
+      if (nextIdx >= 0) {
+        return { problem: stripped.slice(0, nextIdx), next: stripped.slice(nextIdx + ". Next step:".length).trim() };
+      }
+      return {
+        problem: stripped,
+        next: `Set accounts.${alias}.credential to { kind: "env", name } or { kind: "pasted", value }.`
+      };
+    }
+    if (resolved.value !== void 0) {
+      return resolved.value.source.kind === "env" ? { alias, secret: resolved.value.secret, source: "env", variable: resolved.value.source.name } : { alias, secret: resolved.value.secret, source: "pasted" };
+    }
+  }
+  const fields = workspaceProfile(profile);
+  if (fields.apiKey !== void 0) {
+    const secret = fields.apiKey.trim();
+    if (secret === "")
+      return {
+        problem: `accounts.${alias}.apiKey is blank`,
+        next: `Set accounts.${alias}.apiKey to the workspace API key, use a credential descriptor, or use accounts.${alias}.apiKeyEnv and set that variable.`
+      };
+    return { alias, secret, source: "pasted" };
+  }
+  if (fields.apiKeyEnv === void 0) return void 0;
+  const variable = fields.apiKeyEnv.trim();
+  if (!/^[A-Z_][A-Z0-9_]*$/.test(variable)) {
+    return {
+      problem: `accounts.${alias}.apiKeyEnv is not an environment variable name`,
+      next: `Set accounts.${alias}.apiKeyEnv to a name such as ASHBY_API_KEY, never to the key itself.`
+    };
+  }
+  const value = env[variable];
+  if (value === void 0 || value.trim() === "") {
+    return { problem: `the environment variable ${variable} is not set`, next: `Set ${variable} to this alias's Ashby workspace API key and restart OpenCode.` };
+  }
+  return { alias, secret: value.trim(), source: "env", variable };
+}
+function isKeyProblem(value) {
+  return value !== void 0 && "problem" in value;
+}
+function maskSecret(line, secret) {
+  let text8 = line;
+  if (secret !== void 0 && secret.length >= 8) text8 = text8.split(secret).join("\u2026");
+  return text8.replace(/\b(Bearer|Basic)\s+[A-Za-z0-9+/=_-]+/gi, "$1 \u2026").replace(/\b[A-Za-z0-9_-]{40,}\b/g, "\u2026");
+}
+function actingAddress(profile, signInEmail2, principalEmail) {
+  const asserted = principalEmail?.trim();
+  if (asserted !== void 0 && asserted !== "" && isEmail(asserted)) return asserted;
+  const configured = workspaceProfile(profile).userEmail?.trim();
+  if (configured !== void 0 && configured !== "") return isEmail(configured) ? configured : void 0;
+  return isEmail(signInEmail2) ? signInEmail2.trim() : void 0;
+}
+function personCache() {
+  const held = /* @__PURE__ */ new Map();
+  const key = (alias, keyHash, email3) => `${alias}\0${keyHash}\0${email3.toLowerCase()}`;
+  return {
+    get: (alias, keyHash, email3) => held.get(key(alias, keyHash, email3)),
+    set: (alias, keyHash, person2) => {
+      held.set(key(alias, keyHash, person2.email), person2);
+    },
+    delete: (alias) => {
+      const prefix = `${alias}\0`;
+      for (const entry of held.keys()) {
+        if (entry.startsWith(prefix)) held.delete(entry);
+      }
+    }
+  };
+}
+
 // src/handlers/schemas.ts
 var PLAN_SCORECARD_INPUT = {
   type: "object",
@@ -30170,12 +31345,23 @@ var SCORECARD_OUTPUT = {
   required: ["account", "applicationId", "formDefinitionId", "score", "attributedTo", "trust"],
   additionalProperties: false
 };
-var record6 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var record7 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 var text6 = (value) => typeof value === "string" && value.trim() !== "" ? value.trim() : void 0;
+var NO_OWNER = "none";
+var isOwnerDigest = (value) => value === NO_OWNER || /^[0-9a-f]{64}$/.test(value);
+async function currentOwnerDigest(parts, account) {
+  try {
+    const owner = await parts.provider.owner(account);
+    return keyDigest(owner.id);
+  } catch (error2) {
+    if (error2 instanceof RegisterError && error2.refusal.code === "NEEDS_SIGN_IN") return NO_OWNER;
+    throw error2;
+  }
+}
 function planned(value, expectedAccount) {
-  const plan = record6(value) ? value : {};
-  const output = record6(plan["output"]) ? plan["output"] : {};
-  const privateFields = record6(plan["private"]) ? plan["private"] : {};
+  const plan = record7(value) ? value : {};
+  const output = record7(plan["output"]) ? plan["output"] : {};
+  const privateFields = record7(plan["private"]) ? plan["private"] : {};
   const account = text6(output["account"]);
   if (account !== expectedAccount) {
     throw new RegisterError(
@@ -30185,11 +31371,14 @@ function planned(value, expectedAccount) {
   const applicationId = text6(output["applicationId"]);
   const formDefinitionId = text6(output["formDefinitionId"]);
   const ratingPath = text6(privateFields["ratingPath"]);
+  const personId = text6(privateFields["personId"]);
+  const apiKeyDigest = text6(privateFields["apiKeyDigest"]);
+  const ownerDigest = text6(privateFields["ownerDigest"]);
   const interviewEventId = text6(output["interviewEventId"]);
   const score = output["score"];
   const body = output["text"];
   const attributedTo = text6(output["attributedTo"]);
-  if (plan["method"] !== "submit_scorecard" || applicationId === void 0 || applicationId.length !== 36 || formDefinitionId === void 0 || formDefinitionId.length !== 36 || interviewEventId !== void 0 && interviewEventId.length !== 36 || ratingPath === void 0 || attributedTo === void 0 || !isScore(score) || typeof body !== "string" || body.trim() === "" || body.length > TEXT_MAX) {
+  if (plan["method"] !== "submit_scorecard" || applicationId === void 0 || applicationId.length !== 36 || formDefinitionId === void 0 || formDefinitionId.length !== 36 || interviewEventId !== void 0 && interviewEventId.length !== 36 || ratingPath === void 0 || attributedTo === void 0 || personId === void 0 || personId.length !== 36 || apiKeyDigest === void 0 || !/^[0-9a-f]{64}$/.test(apiKeyDigest) || ownerDigest === void 0 || !isOwnerDigest(ownerDigest) || !isScore(score) || typeof body !== "string" || body.trim() === "" || body.length > TEXT_MAX) {
     throw new RegisterError(
       refusal("PLAN_INVALID", "the stored plan is not the scorecard plan_scorecard answered", "Plan the scorecard again, then commit the new planId.")
     );
@@ -30205,7 +31394,10 @@ function planned(value, expectedAccount) {
       ...textPath === void 0 ? {} : { textPath },
       ...interviewEventId === void 0 ? {} : { interviewEventId }
     },
-    attributedTo
+    attributedTo,
+    personId,
+    apiKeyDigest,
+    ownerDigest
   };
 }
 function createPlanScorecardHandler(parts) {
@@ -30215,8 +31407,11 @@ function createPlanScorecardHandler(parts) {
     output: SCORECARD_OUTPUT,
     async run(input, call) {
       const request = scorecardRequest(input);
-      const read = await readForm(parts, call.account, call.signal, request.formDefinitionId, call.credential?.secret);
-      const person2 = await parts.workspace.person(call.account, call.signal, call.principal?.onBehalfOf?.id, call.credential?.secret);
+      const secret = call.credential?.secret ?? parts.workspace.key(call.account).secret;
+      const apiKeyDigest = keyDigest(secret);
+      const ownerDigest = await currentOwnerDigest(parts, call.account);
+      const read = await readForm(parts, call.account, call.signal, request.formDefinitionId, secret);
+      const person2 = await parts.workspace.person(call.account, call.signal, call.principal?.onBehalfOf?.id, secret);
       return {
         method: "submit_scorecard",
         output: {
@@ -30229,10 +31424,13 @@ function createPlanScorecardHandler(parts) {
           attributedTo: person2.email,
           trust: "untrusted"
         },
-        // The field paths a submission needs are the plugin's own bookkeeping, not part of the answer a person reads.
+        // The field paths a submission needs and the identity bindings verified at commit time are private bookkeeping.
         private: {
           ratingPath: read.rating.path,
-          ...read.text === void 0 ? {} : { textPath: read.text.path }
+          ...read.text === void 0 ? {} : { textPath: read.text.path },
+          personId: person2.id,
+          apiKeyDigest,
+          ownerDigest
         },
         changes: [
           changeLine(
@@ -30251,9 +31449,28 @@ function createSubmitScorecardHandler(parts) {
     input: COMMIT_INPUT,
     output: SCORECARD_OUTPUT,
     async run(_input, call) {
-      const { scorecard, attributedTo } = planned(call.plan, call.account);
-      const person2 = await parts.workspace.person(call.account, call.signal, call.principal?.onBehalfOf?.id, call.credential?.secret);
-      if (person2.email !== attributedTo) {
+      const { scorecard, attributedTo, personId, apiKeyDigest, ownerDigest } = planned(call.plan, call.account);
+      const secret = call.credential?.secret ?? parts.workspace.key(call.account).secret;
+      if (keyDigest(secret) !== apiKeyDigest) {
+        throw new RegisterError(
+          refusal(
+            "ACCOUNT_MISMATCH",
+            "the scorecard's workspace API key changed since it was previewed",
+            "Plan the scorecard again with the current workspace API key, then commit the new planId."
+          )
+        );
+      }
+      if (await currentOwnerDigest(parts, call.account) !== ownerDigest) {
+        throw new RegisterError(
+          refusal(
+            "ACCOUNT_MISMATCH",
+            "the scorecard's signed-in owner changed since it was previewed",
+            "Call probe to confirm who is signed in, then plan the scorecard again."
+          )
+        );
+      }
+      const person2 = await parts.workspace.person(call.account, call.signal, call.principal?.onBehalfOf?.id, secret);
+      if (person2.email !== attributedTo || person2.id !== personId) {
         throw new RegisterError(
           refusal(
             "PLAN_INVALID",
@@ -30265,7 +31482,7 @@ function createSubmitScorecardHandler(parts) {
       const answer = await parts.workspace.api.call(
         "applicationFeedback.submit",
         submissionBody(scorecard, person2.id),
-        parts.workspace.call(call.account, call.signal, person2.id, call.credential?.secret)
+        parts.workspace.call(call.account, call.signal, person2.id, secret)
       );
       const instance = submittedInstance(answer);
       if (instance === void 0) {
@@ -30292,8 +31509,8 @@ function createSubmitScorecardHandler(parts) {
 }
 
 // src/provider/snapshot.ts
-import { createHash as createHash8 } from "node:crypto";
-var record7 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+import { createHash as createHash10 } from "node:crypto";
+var record8 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 function printable(value) {
   return [...value].map((char) => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127 ? " " : char).join("").replace(/\s+/g, " ").trim();
 }
@@ -30316,7 +31533,7 @@ var UNREADABLE_ID = new RegisterError(
   refusal("UNAVAILABLE", "Ashby answered an item id this plugin cannot carry", "Call status, then read again; an id is at most 128 characters.")
 );
 function derivedId(...parts) {
-  return `ashby-task:${createHash8("sha256").update(parts.join("\0")).digest("hex").slice(0, 16)}`;
+  return `ashby-task:${createHash10("sha256").update(parts.join("\0")).digest("hex").slice(0, 16)}`;
 }
 var ZONED = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,9})?(?:Z|([+-])(\d{2}):(\d{2})))?$/;
 function realDay(date5) {
@@ -30348,7 +31565,7 @@ var UNREADABLE = (tool) => new RegisterError(
 var MAX_TASKS = 50;
 var MAX_ROWS = 500;
 function levelsOf(answer) {
-  if (!record7(answer)) return [answer];
+  if (!record8(answer)) return [answer];
   return [answer, answer["data"], answer["result"]];
 }
 var ANSWER_FLAGS = ["truncated", "hasMore", "isTruncated", "incomplete"];
@@ -30372,7 +31589,7 @@ function recordState(level, returned) {
       continue;
     }
     if (next === null) continue;
-    if (record7(next)) {
+    if (record8(next)) {
       if (Object.keys(next).length > 0) return "incomplete";
       continue;
     }
@@ -30389,7 +31606,7 @@ function recordState(level, returned) {
 }
 function answerState(answer, returned) {
   for (const level of levelsOf(answer)) {
-    if (!record7(level)) continue;
+    if (!record8(level)) continue;
     const state = recordState(level, returned);
     if (state !== "complete") return state;
   }
@@ -30435,13 +31652,13 @@ function assertGroupComplete(tool, group, returned) {
 function arrayAt(answer, keys) {
   for (const level of levelsOf(answer)) {
     if (Array.isArray(level)) return level;
-    if (!record7(level)) continue;
+    if (!record8(level)) continue;
     for (const key of keys) if (Array.isArray(level[key])) return level[key];
   }
   return void 0;
 }
 var labelOf = (value) => {
-  if (!record7(value)) return void 0;
+  if (!record8(value)) return void 0;
   return text7(value["category"] ?? value["type"] ?? value["label"] ?? value["title"] ?? value["name"] ?? value["interviewPlanName"]);
 };
 var boolOf = (value, keys) => keys.map((key) => value[key]).find((candidate) => typeof candidate === "boolean");
@@ -30453,24 +31670,24 @@ var TASK_DONE_KEYS = ["done", "completed", "isComplete", "complete", "isDone"];
 var TASK_DUE_KEYS = ["due", "dueDate", "dueAt", "due_at", "deadline"];
 function taskEntries(answer) {
   for (const level of levelsOf(answer)) {
-    if (Array.isArray(level) && level.length > 0) return level.filter(record7).map((entry) => ({ entry }));
-    if (!record7(level)) continue;
+    if (Array.isArray(level) && level.length > 0) return level.filter(record8).map((entry) => ({ entry }));
+    if (!record8(level)) continue;
     const flat = TASK_ITEM_KEYS.map((key) => level[key]).find((value) => Array.isArray(value));
     if (flat !== void 0) {
       const category = labelOf(level);
-      return flat.filter(record7).map((entry) => ({ entry, ...category === void 0 ? {} : { category } }));
+      return flat.filter(record8).map((entry) => ({ entry, ...category === void 0 ? {} : { category } }));
     }
     const groups = TASK_GROUP_KEYS.map((key) => level[key]).find((value) => Array.isArray(value));
     if (groups === void 0) continue;
     const entries = [];
     for (const group of groups) {
-      if (!record7(group)) throw UNREADABLE("get_pending_tasks");
+      if (!record8(group)) throw UNREADABLE("get_pending_tasks");
       const category = labelOf(group);
       const tasks = TASK_ITEM_KEYS.map((key) => group[key]).find((value) => Array.isArray(value));
       assertGroupComplete("get_pending_tasks", group, [tasks?.length ?? 0]);
       if (tasks === void 0) continue;
       for (const entry of tasks) {
-        if (!record7(entry)) throw UNREADABLE("get_pending_tasks");
+        if (!record8(entry)) throw UNREADABLE("get_pending_tasks");
         entries.push({ entry, ...category === void 0 ? {} : { category } });
       }
     }
@@ -30543,7 +31760,7 @@ function jobKeyOf(entry, fallbackName) {
   return id === void 0 ? `name:${fallbackName}` : `id:${id}`;
 }
 function parsedFlatRow(entry) {
-  if (!record7(entry)) return void 0;
+  if (!record8(entry)) return void 0;
   const row = flatRow(entry);
   if (row === void 0) return void 0;
   return { row, jobKey: jobKeyOf(entry, row.job) };
@@ -30551,7 +31768,7 @@ function parsedFlatRow(entry) {
 function countsOf(job) {
   for (const key of COUNT_KEYS) {
     const held = job[key];
-    if (!record7(held)) continue;
+    if (!record8(held)) continue;
     const counts2 = /* @__PURE__ */ new Map();
     for (const [stageId, value] of Object.entries(held)) {
       const count = countOf2(value);
@@ -30563,7 +31780,7 @@ function countsOf(job) {
   if (stages === void 0) return void 0;
   const counts = /* @__PURE__ */ new Map();
   for (const stage of stages) {
-    if (!record7(stage)) return void 0;
+    if (!record8(stage)) return void 0;
     const id = text7(STAGE_ID_KEYS.map((key) => stage[key]).find((value) => text7(value) !== void 0));
     const count = countOf2(stage["count"] ?? stage["candidates"] ?? stage["candidateCount"] ?? stage["applications"] ?? stage["total"]);
     if (id === void 0 || count === void 0) return void 0;
@@ -30576,7 +31793,7 @@ function stagesOf(group) {
   if (stages === void 0) return void 0;
   const found = [];
   for (const stage of stages) {
-    if (!record7(stage)) return void 0;
+    if (!record8(stage)) return void 0;
     const id = text7(STAGE_ID_KEYS.map((key) => stage[key]).find((value) => text7(value) !== void 0));
     const name = nameOf2(stage, STAGE_NAME_KEYS);
     if (id === void 0 || name === void 0) return void 0;
@@ -30593,7 +31810,7 @@ function groupRows(group) {
   const rows = [];
   const jobKeys = /* @__PURE__ */ new Set();
   for (const job of jobs) {
-    if (!record7(job)) throw UNREADABLE("get_job_pipeline");
+    if (!record8(job)) throw UNREADABLE("get_job_pipeline");
     const name = nameOf2(job, JOB_NAME_KEYS);
     const counts = countsOf(job);
     if (name === void 0 || counts === void 0) throw UNREADABLE("get_job_pipeline");
@@ -30637,13 +31854,13 @@ function pipelineFrom(answer) {
   }
   let grouped = false;
   for (const level of levelsOf(answer)) {
-    if (!record7(level)) continue;
+    if (!record8(level)) continue;
     const groups = PIPELINE_GROUP_KEYS.map((key) => level[key]).find((value) => Array.isArray(value));
     if (groups !== void 0) {
       grouped = true;
       sawGroups = true;
       for (const group of groups) {
-        if (!record7(group)) throw UNREADABLE("get_job_pipeline");
+        if (!record8(group)) throw UNREADABLE("get_job_pipeline");
         returnedGroups += 1;
         const found = groupRows(group);
         if (found === void 0) {
@@ -30677,7 +31894,7 @@ function jobIdsFrom(answer) {
   assertAnswerComplete("filter_records", answer, entries.length);
   const ids = [];
   for (const entry of entries) {
-    const value = record7(entry) ? entry["id"] ?? entry["jobId"] ?? entry["job_id"] : entry;
+    const value = record8(entry) ? entry["id"] ?? entry["jobId"] ?? entry["job_id"] : entry;
     const id = text7(value);
     if (id === void 0 || id.length > MAX_ID) throw UNREADABLE("filter_records");
     if (!ids.includes(id)) ids.push(id);
@@ -30973,6 +32190,11 @@ function signalOf(record10, shortfall) {
       return { state: "error", reason: record10.reason ?? `the ${record10.name} server could not connect` };
     case "missing":
       return { state: "error", reason: `the ${record10.name} server is not registered` };
+    default: {
+      const _exhaustive = record10.state;
+      void _exhaustive;
+      return { state: "error", reason: `the ${record10.name} server reported an unknown state` };
+    }
   }
 }
 function createStatusHandler(parts) {
@@ -30982,20 +32204,26 @@ function createStatusHandler(parts) {
     input: STATUS_INPUT,
     output: STATUS_SCHEMA,
     async run(_input, call) {
-      const plan = accountsOf(parts.manifest, parts.options);
-      if (!plan.ok) {
-        return statusAnswer({
-          manifest: parts.manifest,
-          version: parts.version,
-          hostVersion: parts.hostVersion,
-          accounts: [],
-          problems: [...parts.accountProblems, ...plan.problems],
-          unguardedAgents: await call.unguardedAgents()
-        });
+      let profiles;
+      if (parts.getAccounts !== void 0) {
+        profiles = parts.getAccounts();
+      } else {
+        const plan = accountsOf(parts.manifest, parts.options);
+        if (!plan.ok) {
+          return statusAnswer({
+            manifest: parts.manifest,
+            version: parts.version,
+            hostVersion: parts.hostVersion,
+            accounts: [],
+            problems: [...parts.accountProblems, ...plan.problems],
+            unguardedAgents: await call.unguardedAgents()
+          });
+        }
+        profiles = plan.value.accounts;
       }
       const problems = [...parts.accountProblems];
       const signals = {};
-      for (const account of plan.value.accounts) {
+      for (const account of profiles) {
         const workspace = parts.workspace.describe(account.alias);
         const shortfall = workspace.key === "set" ? void 0 : {
           what: `Ashby: submit a scorecard (${workspace.problem ?? "no workspace API key"})`,
@@ -31006,7 +32234,8 @@ function createStatusHandler(parts) {
         signals[account.alias] = signal;
         if (record10.state === "pending") problems.push(`${account.alias}: the server is still connecting. Ask again in a few seconds.`);
       }
-      const statuses = plan.value.accounts.length === 0 ? [] : accountStatuses(plan.value.accounts, signals);
+      const statuses = profiles.length === 0 ? [] : accountStatuses(profiles, signals);
+      await parts.onStatusChange?.(statuses);
       accountEvents.record(
         statuses.filter((status) => status.reason !== "the server is still connecting"),
         { traceparent: call.traceparent, tracestate: call.tracestate }
@@ -31032,7 +32261,7 @@ function createHandlers(parts) {
   const tasks = findSource(parts.manifest, "ashby.tasks");
   const pipeline = findSource(parts.manifest, "ashby.pipeline");
   const now = parts.now ?? Date.now;
-  const scorecard = { api: parts.workspace.api, workspace: parts.workspace };
+  const scorecard = { api: parts.workspace.api, workspace: parts.workspace, provider: parts.provider };
   const tasksSnapshot = { provider: parts.provider, now, maxBytes: tasks === void 0 ? FALLBACK_MAX_BYTES : maxBytesOf(tasks) };
   const pipelineSnapshot = { provider: parts.provider, now, maxBytes: pipeline === void 0 ? FALLBACK_MAX_BYTES : maxBytesOf(pipeline) };
   const actions = { provider: parts.provider, workspace: parts.workspace, revokeAccount: parts.revokeAccount };
@@ -31044,14 +32273,19 @@ function createHandlers(parts) {
       hostVersion: parts.hostVersion,
       accountProblems: parts.accountProblems,
       context: parts.context,
-      workspace: parts.workspace
+      workspace: parts.workspace,
+      getAccounts: parts.getAccounts,
+      onStatusChange: parts.onStatusChange
     }),
     accounts_list: createAccountsListHandler({
       manifest: parts.manifest,
       options: parts.options,
       context: parts.context,
+      getAccounts: parts.getAccounts,
       accountDetails: parts.accountDetails
     }),
+    accounts_add: createAccountsAddHandler(parts.accountsAdd),
+    accounts_remove: createAccountsRemoveHandler(parts.accountsRemove),
     events_list: {
       description: EVENTS_DESCRIPTION,
       input: EVENTS_LIST_INPUT_SCHEMA,
@@ -31064,13 +32298,13 @@ function createHandlers(parts) {
     submit_scorecard: createSubmitScorecardHandler(scorecard),
     tasks_list: createTasksHandler(tasksSnapshot),
     pipeline_read: createPipelineHandler(pipelineSnapshot),
-    plan_note: createPlanNoteHandler(),
+    plan_note: createPlanNoteHandler(parts.provider),
     commit_note: createCommitNoteHandler(actions),
     plan_stage_change: createPlanStageChangeHandler(parts.provider),
     commit_stage_change: createCommitStageChangeHandler(actions),
-    plan_candidate_create: createPlanCandidateCreateHandler(),
+    plan_candidate_create: createPlanCandidateCreateHandler(parts.provider),
     commit_candidate_create: createCommitCandidateCreateHandler(actions),
-    plan_candidate_consider: createPlanCandidateConsiderHandler(),
+    plan_candidate_consider: createPlanCandidateConsiderHandler(parts.provider),
     commit_candidate_consider: createCommitCandidateConsiderHandler(actions),
     plan_revoke: createPlanRevokeHandler(),
     revoke: createRevokeHandler(actions)
@@ -31085,96 +32319,6 @@ var RAW_WRITE_ROUTES = {
   consider_candidate_for_job: "ashby.candidate-consider"
 };
 var GUARDED_RAW_WRITES = Object.keys(RAW_WRITE_ROUTES);
-
-// src/credential.ts
-var record8 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
-var EMAIL2 = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-function isEmail(value) {
-  return typeof value === "string" && value.length <= 320 && EMAIL2.test(value);
-}
-function workspaceProfile(profile) {
-  const value = profile?.profile;
-  if (!record8(value)) return {};
-  return {
-    ...typeof value["apiKey"] === "string" ? { apiKey: value["apiKey"] } : {},
-    ...typeof value["apiKeyEnv"] === "string" ? { apiKeyEnv: value["apiKeyEnv"] } : {},
-    ...typeof value["userEmail"] === "string" ? { userEmail: value["userEmail"] } : {}
-  };
-}
-function readWorkspaceKey(alias, profile, env = process.env) {
-  if (profile !== void 0) {
-    const resolved = resolveCredential(profile, env);
-    if (!resolved.ok) {
-      const msg = resolved.problems[0] ?? `accounts.${alias}.credential is invalid`;
-      const stripped = msg.replace(/^NEEDS_SIGN_IN:\s*/, "");
-      const nextIdx = stripped.indexOf(". Next step:");
-      if (nextIdx >= 0) {
-        return { problem: stripped.slice(0, nextIdx), next: stripped.slice(nextIdx + ". Next step:".length).trim() };
-      }
-      return {
-        problem: stripped,
-        next: `Set accounts.${alias}.credential to { kind: "env", name } or { kind: "pasted", value }.`
-      };
-    }
-    if (resolved.value !== void 0) {
-      return resolved.value.source.kind === "env" ? { alias, secret: resolved.value.secret, source: "env", variable: resolved.value.source.name } : { alias, secret: resolved.value.secret, source: "pasted" };
-    }
-  }
-  const fields = workspaceProfile(profile);
-  if (fields.apiKey !== void 0) {
-    const secret = fields.apiKey.trim();
-    if (secret === "")
-      return {
-        problem: `accounts.${alias}.apiKey is blank`,
-        next: `Set accounts.${alias}.apiKey to the workspace API key, use a credential descriptor, or use accounts.${alias}.apiKeyEnv and set that variable.`
-      };
-    return { alias, secret, source: "pasted" };
-  }
-  if (fields.apiKeyEnv === void 0) return void 0;
-  const variable = fields.apiKeyEnv.trim();
-  if (!/^[A-Z_][A-Z0-9_]*$/.test(variable)) {
-    return {
-      problem: `accounts.${alias}.apiKeyEnv is not an environment variable name`,
-      next: `Set accounts.${alias}.apiKeyEnv to a name such as ASHBY_API_KEY, never to the key itself.`
-    };
-  }
-  const value = env[variable];
-  if (value === void 0 || value.trim() === "") {
-    return { problem: `the environment variable ${variable} is not set`, next: `Set ${variable} to this alias's Ashby workspace API key and restart OpenCode.` };
-  }
-  return { alias, secret: value.trim(), source: "env", variable };
-}
-function isKeyProblem(value) {
-  return value !== void 0 && "problem" in value;
-}
-function maskSecret(line, secret) {
-  let text8 = line;
-  if (secret !== void 0 && secret.length >= 8) text8 = text8.split(secret).join("\u2026");
-  return text8.replace(/\b(Bearer|Basic)\s+[A-Za-z0-9+/=_-]+/gi, "$1 \u2026").replace(/\b[A-Za-z0-9_-]{40,}\b/g, "\u2026");
-}
-function actingAddress(profile, signInEmail2, principalEmail) {
-  const asserted = principalEmail?.trim();
-  if (asserted !== void 0 && asserted !== "" && isEmail(asserted)) return asserted;
-  const configured = workspaceProfile(profile).userEmail?.trim();
-  if (configured !== void 0 && configured !== "") return isEmail(configured) ? configured : void 0;
-  return isEmail(signInEmail2) ? signInEmail2.trim() : void 0;
-}
-function personCache() {
-  const held = /* @__PURE__ */ new Map();
-  const key = (alias, email3) => `${alias}\0${email3.toLowerCase()}`;
-  return {
-    get: (alias, email3) => held.get(key(alias, email3)),
-    set: (alias, person2) => {
-      held.set(key(alias, person2.email), person2);
-    },
-    delete: (alias) => {
-      const prefix = `${alias}\0`;
-      for (const entry of held.keys()) {
-        if (entry.startsWith(prefix)) held.delete(entry);
-      }
-    }
-  };
-}
 
 // src/provider/api.ts
 var API_ENDPOINT = "https://api.ashbyhq.com";
@@ -31262,8 +32406,8 @@ function createApiClient(fetchImpl = fetch) {
 // src/provider/index.ts
 import { randomUUID as randomUUID5 } from "node:crypto";
 var ENDPOINT = "https://mcp.ashbyhq.com/mcp/v1";
-function serverConfig() {
-  return { type: "remote", url: ENDPOINT, oauth: {} };
+function serverConfig(oauth = {}) {
+  return { type: "remote", url: ENDPOINT, oauth: { ...oauth } };
 }
 var signInNext2 = (server) => `Open /mcps, choose ${server} and sign in, or run: opencode mcp auth ${server}`;
 var oneLine2 = (text8) => [...text8].map((char) => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127 ? " " : char).join("").replace(/\s+/g, " ").trim();
@@ -31395,11 +32539,19 @@ async function revokeAlias(context, account) {
   if (integrationID === void 0) return;
   const connection = await context.integration.connection.active(integrationID).catch(() => void 0);
   if (connection === void 0) return;
-  await context.integration.connection.status({
-    integrationID,
-    connection,
-    status: { status: "needs_auth", message: `The Ashby sign-in for ${account} was revoked. Sign in again to use this account.` }
-  }).catch(() => void 0);
+  try {
+    await context.integration.connection.status({
+      integrationID,
+      connection,
+      status: { status: "needs_auth", message: `The Ashby sign-in for ${account} was revoked. Sign in again to use this account.` }
+    });
+  } catch (error2) {
+    const raw = error2 instanceof Error ? error2.message : String(error2);
+    const line = redactReason(raw.split(/\r?\n/, 1)[0] ?? raw);
+    throw new RegisterError(
+      refusal("UNAVAILABLE", `could not mark the ${name} connection as needing a sign-in: ${line}`, "Try again, or disconnect the account in /mcps.")
+    );
+  }
 }
 
 // src/skills.ts
@@ -31477,9 +32629,8 @@ async function registerSkills(context, skills = readSkills()) {
 // src/workspace.ts
 var message2 = (problem, next) => new RegisterError(refusal("NEEDS_SIGN_IN", problem, next));
 function createWorkspace(parts) {
-  const profiles = new Map(parts.profiles.map((profile) => [profile.alias, profile]));
   const people = personCache();
-  const profileOf = (account) => profiles.get(account);
+  const profileOf = (account) => (parts.getProfiles?.() ?? parts.profiles).find((profile) => profile.alias === account);
   const key = (account) => {
     const found = readWorkspaceKey(account, profileOf(account), parts.env ?? process.env);
     if (found === void 0) {
@@ -31506,9 +32657,10 @@ function createWorkspace(parts) {
           `Sign in to the ${account} account's Ashby server so OpenCode holds your email, or set accounts.${account}.userEmail.`
         );
       }
-      const known = people.get(account, address);
-      if (known !== void 0) return known;
       const secret = resolvedSecret ?? key(account).secret;
+      const secretHash = keyDigest(secret);
+      const known = people.get(account, secretHash, address);
+      if (known !== void 0) return known;
       const answer = await parts.api.call("user.search", { email: address }, { secret, signal });
       const id = userIdFrom(answer);
       if (id === void 0) {
@@ -31518,7 +32670,7 @@ function createWorkspace(parts) {
         );
       }
       const person2 = { id, email: address };
-      people.set(account, person2);
+      people.set(account, secretHash, person2);
       return person2;
     },
     describe(account) {
@@ -31534,6 +32686,32 @@ function createWorkspace(parts) {
 }
 
 // src/index.ts
+function dynamicMcpAllowance(getAliases) {
+  let cachedKey = "";
+  let cached2;
+  const current = () => {
+    const aliases = getAliases();
+    const key = JSON.stringify([...aliases].sort());
+    if (cached2 === void 0 || key !== cachedKey) {
+      cachedKey = key;
+      cached2 = createMcpActionAllowance({
+        plugin: manifest.plugin.name,
+        aliases,
+        manifest,
+        routes: RAW_WRITE_ROUTES
+      });
+    }
+    return cached2;
+  };
+  return {
+    dispatch: (callId, action2) => current().dispatch(callId, action2),
+    allows: (callId, action2) => current().allows(callId, action2),
+    routeFor: (actionOrTool) => current().routeFor(actionOrTool),
+    get actions() {
+      return current().actions;
+    }
+  };
+}
 function signInEmail(context) {
   return async (account) => {
     const name = serverName(account);
@@ -31553,16 +32731,34 @@ var src_default = Plugin.define({
     const skills = readSkills();
     const options = ctx.options;
     const plan = accountsOf(manifest, options ?? {});
+    const initialProfiles = plan.ok ? plan.value.accounts : [];
+    let liveProfiles = () => initialProfiles;
     const workspace = createWorkspace({
-      profiles: plan.ok ? plan.value.accounts : [],
+      profiles: initialProfiles,
+      getProfiles: () => liveProfiles(),
       api: createApiClient(),
       signInEmail: signInEmail(ctx)
     });
+    let skillSurface;
+    const readStatuses = async () => {
+      const profiles = liveProfiles();
+      const signals = {};
+      for (const account of profiles) {
+        const record10 = await serverRecord(ctx, account.alias);
+        signals[account.alias] = signalOf(record10, void 0);
+      }
+      return profiles.length === 0 ? [] : accountStatuses(profiles, signals);
+    };
+    const syncSkills = async () => {
+      if (skillSurface === void 0) return;
+      await skillSurface.setConnected(hasConnectedAccount(await readStatuses()));
+    };
     const accounts = await registerAshbyAccounts(ctx, manifest, options, serverConfig, {
-      onRevoke: (alias) => workspace.revoke(alias)
+      onRevoke: (alias) => workspace.revoke(alias),
+      onStatusChange: () => syncSkills()
     });
-    const aliases = plan.ok ? plan.value.accounts.map((account) => account.alias) : ["default"];
-    const allowance = createMcpActionAllowance({ plugin: manifest.plugin.name, aliases, manifest, routes: RAW_WRITE_ROUTES });
+    liveProfiles = () => accounts.profiles();
+    const allowance = dynamicMcpAllowance(() => accounts.profiles().map((account) => account.alias));
     const provider = createProvider(ctx, allowance);
     const handlers = createHandlers({
       manifest,
@@ -31573,14 +32769,34 @@ var src_default = Plugin.define({
       hostVersion: ctx.app.version,
       accountProblems: accounts.problems,
       workspace,
+      getAccounts: () => accounts.profiles(),
+      onStatusChange: async (statuses) => {
+        if (skillSurface === void 0) return;
+        await skillSurface.setConnected(hasConnectedAccount(statuses));
+      },
+      accountsAdd: (input) => accounts.add(input),
+      accountsRemove: (input) => accounts.remove(input),
       accountDetails: (alias) => accountDetailsFor(ctx, alias),
-      revokeAccount: (alias) => revokeAlias(ctx, alias)
+      revokeAccount: async (alias) => {
+        await accounts.revoke(alias);
+        await revokeAlias(ctx, alias);
+      }
     });
-    const registration = await (hostRegister ?? register)(ctx, manifest, handlers, { telemetry: { version: version2 }, mcpGuard: allowance });
-    const skillRegistration = await registerSkills(ctx, skills);
+    const registration = await (hostRegister ?? register)(ctx, manifest, handlers, {
+      telemetry: { version: version2 },
+      mcpGuard: allowance,
+      getAccounts: () => accounts.profiles()
+    });
+    skillSurface = await createQuietSurface({
+      connected: hasConnectedAccount(await readStatuses()),
+      register: async () => {
+        const reg = await registerSkills(ctx, skills);
+        return () => reg.dispose();
+      }
+    });
     return async () => {
       await accounts.dispose();
-      await skillRegistration.dispose();
+      await skillSurface.dispose();
       await registration.dispose();
     };
   }
