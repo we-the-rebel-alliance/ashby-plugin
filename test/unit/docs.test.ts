@@ -30,7 +30,7 @@ const REUSABLE = "we-the-rebel-alliance/.github/.github/workflows"
 // A CI-class reusable workflow follows `.github`'s protected `master`; a release workflow pins the commit this
 // repository reviewed, because a tag cuts a release.
 const REUSABLE_REF = "master"
-const RELEASE_PIN = "df619fa03ec7fcd69cf0c415170edc204c6418b9"
+const RELEASE_PIN = "676c58ee37ae4d3661ffca68150f37bfe84adabc"
 const root = fileURLToPath(new URL("../../", import.meta.url))
 const FONT_FACES = {
   openmono: ["OpenMono-Regular.woff2", "OpenMono-Italic.woff2", "OpenMono-SemiBold.woff2", "OpenMono-Bold.woff2"],
@@ -69,8 +69,8 @@ function stepScripts(path: string): string[] {
 }
 
 describe("install docs", () => {
-  test("name v0.0.0-beta.2 and carry no placeholder or untagged install", () => {
-    expect(version).toBe("0.0.0-beta.2")
+  test("name v0.0.0-beta.3 and carry no placeholder or untagged install", () => {
+    expect(version).toBe("0.0.0-beta.3")
     for (const file of DOCS) {
       const body = text(file)
       expect({ file, untagged: /ashby-plugin#(?:master|main)\b/.test(body) }).toEqual({ file, untagged: false })
@@ -78,14 +78,14 @@ describe("install docs", () => {
     }
   })
 
-  test("README carries the install command at v0.0.0-beta.2", () => {
+  test("README carries the install command at v0.0.0-beta.3", () => {
     const readme = text("README.md")
-    expect(readme).toContain("opencode plugin add github:we-the-rebel-alliance/ashby-plugin#v0.0.0-beta.2")
+    expect(readme).toContain("opencode plugin add github:we-the-rebel-alliance/ashby-plugin#v0.0.0-beta.3")
   })
 
-  test("the installation page carries the config example at v0.0.0-beta.2", () => {
+  test("the installation page carries the config example at v0.0.0-beta.3", () => {
     const installation = text("docs/getting-started/installation.md")
-    expect(installation).toContain('"package": "github:we-the-rebel-alliance/ashby-plugin#v0.0.0-beta.2"')
+    expect(installation).toContain('"package": "github:we-the-rebel-alliance/ashby-plugin#v0.0.0-beta.3"')
   })
 })
 
