@@ -6,7 +6,7 @@ through, and it reaches Ashby's public API for one thing the MCP server does not
 - **For:** Ashby in OpenCode, for recruiters and hiring teams: one Ashby account per alias, interviews as meeting events, Ashby's own 22 MCP tools for candidates, pipelines and feedback, and an interview scorecard submitted as the signed-in person through Ashby's public API.
 - **Not for:** sign-in, credentials, the MCP transport, permission prompts or an agent runtime, which OpenCode holds; or Ashby's own tool inputs, results, form shapes and account data, which Ashby holds.
 - **Publishes:** a GitHub Release for each `v<version>` tag: the npm tarball `@we-the-rebel-alliance/ashby-plugin` at the release version, with its capabilities manifest at version 2; `conformance.json`; and `SHA256SUMS` over both. Nothing is published to npm.
-- **Consumes:** `@we-the-rebel-alliance/plugin-contract` v0.0.0-beta.5, locked at commit `3081bcae078bbaa07cdee097e6dc96427004bce5`, and bundled into `dist/`; OpenCode's plugin API 2.6.7; Ashby's MCP server for `list_interviews`, the task and pipeline reads, the typed writes and its 22 tools; and Ashby's public API at `api.ashbyhq.com` for a feedback form, a user lookup and a scorecard submission.
+- **Consumes:** `@we-the-rebel-alliance/plugin-contract` v0.0.0-beta.6, locked at commit `c8fbd1b6d9af4bdb8459ef82f6979051c16aed23`, and bundled into `dist/`; OpenCode's plugin API 2.6.7; Ashby's MCP server for `list_interviews`, the task and pipeline reads, the typed writes and its 22 tools; and Ashby's public API at `api.ashbyhq.com` for a feedback form, a user lookup and a scorecard submission.
 - **Run by:** today a person's own OpenCode installs it from the release tag. This version installs no host read-grant route; a host-authorised read needs the host's current read-policy authority resolver, not only the installed manifest.
 
 ## Where the line holds
@@ -42,14 +42,14 @@ person and never as the workspace. `src/credential.ts` and `src/workspace.ts` re
 ## Reaching people
 
 A beta release follows the shared beta tag/version grammar (`v0.0.N-beta` with package version
-`0.0.N-beta`, then `v0.0.N-beta.1` with `0.0.N-beta.1` and so on). `v0.0.0-beta.6`
+`0.0.N-beta`, then `v0.0.N-beta.1` with `0.0.N-beta.1` and so on). `v0.0.0-beta.7`
 is a beta release for OpenCode 2.6.7. The
 release workflow calls the organisation's reusable plugin release, which checks the tag against `package.json`, packs
 the committed `dist/`, writes `conformance.json` and `SHA256SUMS` with bare file names, verifies the sums and creates
 the GitHub Release. A consumer installs the tag:
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/ashby-plugin#v0.0.0-beta.6
+opencode plugin add github:we-the-rebel-alliance/ashby-plugin#v0.0.0-beta.7
 ```
 
 A person's own OpenCode installs it from the release tag.
