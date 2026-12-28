@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.0.0-beta.8 (2026-12-28)
+## 0.0.11 (2026-12-28)
 
 - **Contract:** updates `@we-the-rebel-alliance/plugin-contract` to `v0.8.1`, commit `ac7885054679c116c4df5633dfd6a258063fd324`, and rebuilds `dist/index.js`.
 - **Added accounts:** declares a closed `capabilities.accounts.dynamicProfile` schema to limit what an added account may set. Static `options.accounts` continues to hold operator workspace API key and `userEmail` settings.
