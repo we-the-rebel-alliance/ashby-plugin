@@ -69,8 +69,8 @@ function stepScripts(path: string): string[] {
 }
 
 describe("install docs", () => {
-  test("name v0.0.0-beta.8 and carry no placeholder or untagged install", () => {
-    expect(version).toBe("0.0.0-beta.8")
+  test("name v0.0.11 and carry no placeholder or untagged install", () => {
+    expect(version).toBe("0.0.11")
     for (const file of DOCS) {
       const body = text(file)
       expect({ file, untagged: /ashby-plugin#(?:master|main)\b/.test(body) }).toEqual({ file, untagged: false })
@@ -78,14 +78,14 @@ describe("install docs", () => {
     }
   })
 
-  test("README carries the install command at v0.0.0-beta.8", () => {
+  test("README carries the install command at v0.0.11", () => {
     const readme = text("README.md")
-    expect(readme).toContain("opencode plugin add github:we-the-rebel-alliance/ashby-plugin#v0.0.0-beta.8")
+    expect(readme).toContain("opencode plugin add github:we-the-rebel-alliance/ashby-plugin#v0.0.11")
   })
 
-  test("the installation page carries the config example at v0.0.0-beta.8", () => {
+  test("the installation page carries the config example at v0.0.11", () => {
     const installation = text("docs/getting-started/installation.md")
-    expect(installation).toContain('"package": "github:we-the-rebel-alliance/ashby-plugin#v0.0.0-beta.8"')
+    expect(installation).toContain('"package": "github:we-the-rebel-alliance/ashby-plugin#v0.0.11"')
   })
 })
 

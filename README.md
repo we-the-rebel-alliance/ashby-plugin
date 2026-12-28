@@ -88,13 +88,13 @@ The host chooses an available account method and verifies the selected account a
 
 ## 30-second start
 
-`v0.0.0-beta.8` is a beta release for OpenCode 2.6.7. Other versions start and report untested status, refusing only if a required API is missing.
+`v0.0.11` is a release for OpenCode 2.6.7. Other versions start and report untested status, refusing only if a required API is missing.
 
 An Org Admin must turn on Ashby's MCP Server (Admin → `Organization Setup` → Opt-In Features) and give each user
 Elevated Access. Then install the plugin and sign in:
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/ashby-plugin#v0.0.0-beta.8
+opencode plugin add github:we-the-rebel-alliance/ashby-plugin#v0.0.11
 opencode mcp auth ashby
 ```
 
@@ -113,7 +113,7 @@ user** setting. Supply it one of two ways, never in the repository:
 {
   "plugins": [
     {
-      "package": "github:we-the-rebel-alliance/ashby-plugin#v0.0.0-beta.8",
+      "package": "github:we-the-rebel-alliance/ashby-plugin#v0.0.11",
       "options": {
         "accounts": {
           "work": { "apiKeyEnv": "ASHBY_WORK_API_KEY", "userEmail": "ana@example.com" }
