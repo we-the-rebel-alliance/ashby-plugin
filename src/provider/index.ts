@@ -24,6 +24,9 @@ const ENDPOINT = "https://mcp.ashbyhq.com/mcp/v1"
 /** Ashby's RFC 7591 OAuth dynamic client registration endpoint. */
 export const REGISTRATION_ENDPOINT = "https://mcp-auth.ashbyhq.com/oidc/reg"
 
+/** Hard execution deadline in milliseconds for each vendor MCP tool call. */
+const EXECUTION_TIMEOUT_MS = 120_000
+
 /**
  * The vendor MCP server config one alias gets. The endpoint is the same for every alias; OpenCode keys the OAuth
  * credential by server name, so `ashby` and `ashby-work` hold separate sign-ins. When `options.oauth` includes
@@ -32,7 +35,7 @@ export const REGISTRATION_ENDPOINT = "https://mcp-auth.ashbyhq.com/oidc/reg"
  * otherwise `oauth` is `{}`.
  */
 export function serverConfig(oauth: Readonly<Record<string, unknown>> = {}): Record<string, unknown> {
-  return { type: "remote", url: ENDPOINT, oauth: { ...oauth } }
+  return { type: "remote", url: ENDPOINT, oauth: { ...oauth }, timeout: { execution: EXECUTION_TIMEOUT_MS } }
 }
 
 /** What a provider call needs from the method call: whose account, and the call it runs under. */

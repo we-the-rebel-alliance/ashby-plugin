@@ -22,7 +22,7 @@ Or add the package to `opencode.json(c)`:
 ```
 
 `v0.0.0-beta.7` is a beta release for OpenCode 2.6.7. There is no `master`
-install: the tag carries the committed `dist/index.js` and `@we-the-rebel-alliance/plugin-contract` v0.0.0-beta.6, at commit `c8fbd1b6d9af4bdb8459ef82f6979051c16aed23`.
+install: the tag carries the committed `dist/index.js` and `@we-the-rebel-alliance/plugin-contract` v0.0.0-beta.7, at commit `3a916c63e9f3696ad9be5793f2ce54d6eda71444`.
 
 ## Sign in
 

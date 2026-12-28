@@ -32,7 +32,7 @@ const status = async (harness: { callTool: (method: string, input: unknown) => P
 const accountsOf = (answer: Record<string, unknown>) => answer["accounts"] as { alias: string; state: string; reason?: string; owner?: unknown }[]
 
 describe("status", () => {
-  test("is ready for a connected server, with no owner and no next step", async () => {
+  test("is ready for a connected server, with its credential owner and no next step", async () => {
     const harness = await single({ status: "connected" })
     try {
       const answer = await status(harness)
@@ -42,7 +42,7 @@ describe("status", () => {
         version: "0.0.0-beta.7",
         host: { version: "2.6.7", range: "2.6.7", tested: [] },
         state: "ready",
-        accounts: [{ alias: "default", state: "ready" }],
+        accounts: [{ alias: "default", state: "ready", owner: { id: "ashby:credential:cred-default", verified: false } }],
         unguardedAgents: [],
         nextStep: null,
       })
@@ -533,6 +533,7 @@ describe("accounts", () => {
       type: "remote",
       url: "https://mcp.ashbyhq.com/mcp/v1",
       oauth: { client_id: "ashby-dcr-client-42", redirect_uri: redirectUri },
+      timeout: { execution: 120_000 },
     })
 
     // Second setup reuses cached client_id without fetching or re-registering.
@@ -549,6 +550,7 @@ describe("accounts", () => {
       type: "remote",
       url: "https://mcp.ashbyhq.com/mcp/v1",
       oauth: { client_id: "ashby-dcr-client-42", redirect_uri: redirectUri },
+      timeout: { execution: 120_000 },
     })
 
     // Registration failure propagates cleanly rather than downgrading.
@@ -572,6 +574,7 @@ describe("accounts", () => {
       type: "remote",
       url: "https://mcp.ashbyhq.com/mcp/v1",
       oauth: { redirect_uri: redirectUri },
+      timeout: { execution: 120_000 },
     })
 
     // (c) Absent options.oauth: no fetch/register, passes strictly {}.
@@ -588,6 +591,7 @@ describe("accounts", () => {
       type: "remote",
       url: "https://mcp.ashbyhq.com/mcp/v1",
       oauth: {},
+      timeout: { execution: 120_000 },
     })
 
     // (d) Rejections continue to throw OPTIONS_INVALID.

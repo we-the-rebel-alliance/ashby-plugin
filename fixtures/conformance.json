@@ -902,11 +902,21 @@
       "accounts": [
         {
           "alias": "work",
-          "state": "ready"
+          "state": "ready",
+          "owner": {
+            "id": "ashby:credential:cred-work",
+            "label": "Ashby (work)",
+            "verified": false
+          }
         },
         {
           "alias": "personal",
-          "state": "ready"
+          "state": "ready",
+          "owner": {
+            "id": "ashby:credential:cred-personal",
+            "label": "Ashby (personal)",
+            "verified": false
+          }
         }
       ],
       "unguardedAgents": [],
