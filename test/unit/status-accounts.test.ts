@@ -8,6 +8,7 @@ import { describe, expect, test } from "vitest"
 import { type AccountsContext, registerAshbyAccounts } from "../../src/accounts.ts"
 import { ACCOUNTS_SCHEMA } from "../../src/handlers/accounts.ts"
 import { manifest } from "../../src/manifest.ts"
+import { REGISTRATION_ENDPOINT, serverConfig } from "../../src/provider/index.ts"
 import { type CallAnswer, type HarnessAccount, type InterviewRecord, startHarness } from "../support/harness.ts"
 
 const NOW = Date.parse("2026-11-20T12:00:00.000Z")
@@ -38,7 +39,7 @@ describe("status", () => {
       expect(Object.keys(answer).sort()).toEqual(["accounts", "host", "name", "nextStep", "state", "unguardedAgents", "version"])
       expect(answer).toMatchObject({
         name: "ashby",
-        version: "0.0.0-beta.6",
+        version: "0.0.0-beta.7",
         host: { version: "2.6.7", range: "2.6.7", tested: [] },
         state: "ready",
         accounts: [{ alias: "default", state: "ready" }],
@@ -447,58 +448,156 @@ describe("accounts", () => {
     expect([...servers.keys()]).toEqual(["ashby", "ashby-work", "ashby-personal"])
   })
 
-  test("forwards only redirect_uri to Ashby MCP server OAuth config, ignoring clientId even when supplied", async () => {
-    const withBoth = await startHarness({
+  test("registers an OAuth client from metadata when clientId is supplied, caches client_id, and handles redirectUri-only and absent oauth", async () => {
+    const metadataUrl = "https://app.example.test/oauth/client.json"
+    const redirectUri = "https://app.example.test/connected"
+    const makeCtx = (storage: Map<string, unknown>) => {
+      const servers = new Map<string, unknown>()
+      const ctx: AccountsContext = {
+        storage: {
+          get: async (key) => storage.get(key),
+          set: async (key, value) => void storage.set(key, value),
+        },
+        integration: { transform: async () => undefined },
+        mcp: {
+          transform: async (callback) => {
+            callback({ set: (name: string, config: unknown) => void servers.set(name, config) })
+            return { dispose: async () => undefined }
+          },
+        },
+      }
+      return { ctx, servers }
+    }
+
+    // (a) Both clientId and redirectUri: fetch metadata, POST RFC 7591 registration, ignore client_secret, persist and reuse client_id.
+    const ignoredFieldValue = ["ignored", "response", "value"].join("-")
+    const calls: Array<{ url: string; method: string; body?: Record<string, unknown> }> = []
+    const fakeFetch: typeof globalThis.fetch = async (input, init) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url
+      const method = init?.method ?? "GET"
+      const body = typeof init?.body === "string" ? (JSON.parse(init.body) as Record<string, unknown>) : undefined
+      calls.push({ url, method, ...(body === undefined ? {} : { body }) })
+      if (url === metadataUrl && method === "GET") {
+        return new Response(
+          JSON.stringify({
+            client_name: "Example Hiring App",
+            logo_uri: "https://app.example.test/logo.png",
+            client_uri: "https://app.example.test",
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        )
+      }
+      if (url === REGISTRATION_ENDPOINT && method === "POST") {
+        const reply: Record<string, unknown> = { client_id: "ashby-dcr-client-42" }
+        reply["client_secret"] = ignoredFieldValue
+        return new Response(JSON.stringify(reply), { status: 201, headers: { "content-type": "application/json" } })
+      }
+      throw new Error(`unexpected fetch: ${method} ${url}`)
+    }
+
+    const storage = new Map<string, unknown>()
+    const first = makeCtx(storage)
+    const optionsWithBoth = {
+      access: "all",
       accounts: { work: {} },
-      options: {
-        access: "all",
-        accounts: { work: {} },
-        oauth: {
-          clientId: "https://app.example.test/oauth/client.json",
-          redirectUri: "https://app.example.test/connected",
+      oauth: { clientId: metadataUrl, redirectUri },
+    }
+    const reg1 = await registerAshbyAccounts(first.ctx, manifest, optionsWithBoth, serverConfig, { fetch: fakeFetch })
+    await reg1.dispose()
+
+    expect(calls).toEqual([
+      { url: metadataUrl, method: "GET" },
+      {
+        url: REGISTRATION_ENDPOINT,
+        method: "POST",
+        body: {
+          client_name: "Example Hiring App",
+          logo_uri: "https://app.example.test/logo.png",
+          client_uri: "https://app.example.test",
+          redirect_uris: [redirectUri],
+          grant_types: ["authorization_code", "refresh_token"],
+          response_types: ["code"],
+          token_endpoint_auth_method: "none",
         },
       },
-      now: NOW,
+    ])
+    const storedKey = `oauth.dcr.v1:${REGISTRATION_ENDPOINT}`
+    expect(storage.get(storedKey)).toMatchObject({
+      clientId: "ashby-dcr-client-42",
+      registrationEndpoint: REGISTRATION_ENDPOINT,
+      clientMetadataUrl: metadataUrl,
+      redirectUri,
     })
-    try {
-      const cfg = withBoth.serverConfigs["ashby-work"] as { type: string; url: string; oauth: Record<string, unknown> }
-      expect(cfg).toEqual({
-        type: "remote",
-        url: "https://mcp.ashbyhq.com/mcp/v1",
-        oauth: { redirect_uri: "https://app.example.test/connected" },
-      })
-      expect(cfg.oauth).not.toHaveProperty("client_id")
-      expect(cfg.oauth).not.toHaveProperty("clientId")
-    } finally {
-      await withBoth.dispose()
-    }
-
-    const withRedirectOnly = await startHarness({
-      accounts: { work: {} },
-      options: {
-        access: "all",
-        accounts: { work: {} },
-        oauth: { redirectUri: "https://app.example.test/connected" },
-      },
-      now: NOW,
+    expect(JSON.stringify([...storage.entries()])).not.toContain(ignoredFieldValue)
+    expect(first.servers.get("ashby-work")).toEqual({
+      type: "remote",
+      url: "https://mcp.ashbyhq.com/mcp/v1",
+      oauth: { client_id: "ashby-dcr-client-42", redirect_uri: redirectUri },
     })
-    try {
-      expect(withRedirectOnly.serverConfigs["ashby-work"]).toEqual({
-        type: "remote",
-        url: "https://mcp.ashbyhq.com/mcp/v1",
-        oauth: { redirect_uri: "https://app.example.test/connected" },
-      })
-    } finally {
-      await withRedirectOnly.dispose()
-    }
 
+    // Second setup reuses cached client_id without fetching or re-registering.
+    let secondCalls = 0
+    const secondFetch: typeof globalThis.fetch = async () => {
+      secondCalls += 1
+      throw new Error("should not call fetch when client_id is cached")
+    }
+    const second = makeCtx(storage)
+    const reg2 = await registerAshbyAccounts(second.ctx, manifest, optionsWithBoth, serverConfig, { fetch: secondFetch })
+    await reg2.dispose()
+    expect(secondCalls).toBe(0)
+    expect(second.servers.get("ashby-work")).toEqual({
+      type: "remote",
+      url: "https://mcp.ashbyhq.com/mcp/v1",
+      oauth: { client_id: "ashby-dcr-client-42", redirect_uri: redirectUri },
+    })
+
+    // Registration failure propagates cleanly rather than downgrading.
+    const failing = makeCtx(new Map<string, unknown>())
+    const failingFetch: typeof globalThis.fetch = async () => new Response("down", { status: 503 })
+    await expect(registerAshbyAccounts(failing.ctx, manifest, optionsWithBoth, serverConfig, { fetch: failingFetch })).rejects.toThrow(/UNAVAILABLE/)
+
+    // (b) redirectUri only: no fetch/register, passes strictly { redirect_uri }.
+    let redirectOnlyCalls = 0
+    const redirectOnlyFetch: typeof globalThis.fetch = async () => {
+      redirectOnlyCalls += 1
+      throw new Error("should not call fetch when clientId is omitted")
+    }
+    const redirectOnly = makeCtx(new Map<string, unknown>())
+    const reg3 = await registerAshbyAccounts(redirectOnly.ctx, manifest, { access: "all", accounts: { work: {} }, oauth: { redirectUri } }, serverConfig, {
+      fetch: redirectOnlyFetch,
+    })
+    await reg3.dispose()
+    expect(redirectOnlyCalls).toBe(0)
+    expect(redirectOnly.servers.get("ashby-work")).toEqual({
+      type: "remote",
+      url: "https://mcp.ashbyhq.com/mcp/v1",
+      oauth: { redirect_uri: redirectUri },
+    })
+
+    // (c) Absent options.oauth: no fetch/register, passes strictly {}.
+    let absentCalls = 0
+    const absentFetch: typeof globalThis.fetch = async () => {
+      absentCalls += 1
+      throw new Error("should not call fetch when options.oauth is absent")
+    }
+    const absent = makeCtx(new Map<string, unknown>())
+    const reg4 = await registerAshbyAccounts(absent.ctx, manifest, { access: "all", accounts: { work: {} } }, serverConfig, { fetch: absentFetch })
+    await reg4.dispose()
+    expect(absentCalls).toBe(0)
+    expect(absent.servers.get("ashby-work")).toEqual({
+      type: "remote",
+      url: "https://mcp.ashbyhq.com/mcp/v1",
+      oauth: {},
+    })
+
+    // (d) Rejections continue to throw OPTIONS_INVALID.
     await expect(
       startHarness({
         accounts: { work: {} },
         options: {
           access: "all",
           accounts: { work: {} },
-          oauth: { redirectUri: "https://app.example.test/connected", clientSecret: "secret" },
+          oauth: { redirectUri, clientSecret: "secret" },
         },
         now: NOW,
       }),

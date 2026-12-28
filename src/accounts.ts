@@ -24,8 +24,10 @@ import {
   type DynamicAccountResult,
   oauthClientOptions,
   openCodeOAuthConfig,
+  registerOAuthClientFromMetadata,
 } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import type { Manifest } from "@we-the-rebel-alliance/plugin-contract/manifest"
+import { REGISTRATION_ENDPOINT } from "./provider/index.ts"
 
 /** The plugin's name: its tool namespace, RPC id, permission prefix and the root of every server name. */
 export const PLUGIN = "ashby"
@@ -119,6 +121,7 @@ interface AshbyAccountsRegistration extends AccountsRegistration {
 interface RegisterHooks {
   readonly onRevoke?: (alias: string) => void | Promise<void>
   readonly onStatusChange?: () => void | Promise<void>
+  readonly fetch?: typeof globalThis.fetch
 }
 
 const WATCHED_EVENTS = ["integration.updated", "mcp.status.changed", "credential.updated", "credential.switched"] as const
@@ -165,9 +168,24 @@ export async function registerAshbyAccounts(
   if (!oauthChecked.ok) {
     throw new Error(`OPTIONS_INVALID: ${oauthChecked.problems.join("; ")}. Next step: fix options.oauth.`)
   }
-  // Ashby registers a client by itself (DCR), and OpenCode 2.6.7 always sends a configured client_id even when a
-  // service does not recognise it; forward only redirectUri and ignore clientId if supplied.
-  const oauth = oauthChecked.value === undefined ? {} : openCodeOAuthConfig({ redirectUri: oauthChecked.value.redirectUri })
+  // When options.oauth includes clientId (a Client ID Metadata Document URL), register once at Ashby's RFC 7591
+  // endpoint using the metadata document's own client_name/logo_uri/client_uri (no hardcoded app name and no
+  // client_secret). The issued client_id is cached in context.storage so subsequent setups skip network calls.
+  // Errors propagate cleanly with the contract error rather than silently downgrading. When only redirectUri is set,
+  // forward redirect_uri only.
+  const oauth: Readonly<Record<string, unknown>> =
+    oauthChecked.value === undefined
+      ? {}
+      : oauthChecked.value.clientId === undefined
+        ? { ...openCodeOAuthConfig(oauthChecked.value) }
+        : {
+            ...(await registerOAuthClientFromMetadata({
+              oauth: oauthChecked.value,
+              registrationEndpoint: REGISTRATION_ENDPOINT,
+              storage: context.storage,
+              ...(hooks.fetch ? { fetch: hooks.fetch } : {}),
+            })),
+          }
 
   const manager = createDynamicAccountsManager(context, {
     manifest,

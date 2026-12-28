@@ -21,10 +21,15 @@ import { LIST_TOOL } from "./interviews.ts"
 /** Ashby's MCP server: the one endpoint this package names. */
 const ENDPOINT = "https://mcp.ashbyhq.com/mcp/v1"
 
+/** Ashby's RFC 7591 OAuth dynamic client registration endpoint. */
+export const REGISTRATION_ENDPOINT = "https://mcp-auth.ashbyhq.com/oidc/reg"
+
 /**
  * The vendor MCP server config one alias gets. The endpoint is the same for every alias; OpenCode keys the OAuth
- * credential by server name, so `ashby` and `ashby-work` hold separate sign-ins. When `options.oauth` is configured,
- * `openCodeOAuthConfig` supplies `redirect_uri` only (Ashby uses DCR and omits `client_id`); otherwise `oauth` is `{}`.
+ * credential by server name, so `ashby` and `ashby-work` hold separate sign-ins. When `options.oauth` includes
+ * `clientId`, `registerOAuthClientFromMetadata` registers once from that metadata document and supplies
+ * `{ client_id, redirect_uri }`; when only `redirectUri` is set, `openCodeOAuthConfig` supplies `{ redirect_uri }`;
+ * otherwise `oauth` is `{}`.
  */
 export function serverConfig(oauth: Readonly<Record<string, unknown>> = {}): Record<string, unknown> {
   return { type: "remote", url: ENDPOINT, oauth: { ...oauth } }

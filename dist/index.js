@@ -1,6 +1,6 @@
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
-// @we-the-rebel-alliance/ashby-plugin 0.0.0-beta.6. Built by scripts/build.mjs; do not edit.
+// @we-the-rebel-alliance/ashby-plugin 0.0.0-beta.7. Built by scripts/build.mjs; do not edit.
 var __create = Object.create;
 var __defProp = Object.defineProperty;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -7370,7 +7370,7 @@ var require_dist = __commonJS({
 // src/index.ts
 import { Plugin } from "@opencode/plugin";
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-DFYMWDTB.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-ZGS4E5BT.js
 import { randomBytes } from "node:crypto";
 var SUBJECT_KINDS = ["tenant", "acct", "org", "host", "agent", "session", "turn", "call", "routine", "device"];
 var PSEUDONYM_KINDS = ["tenant", "acct", "org", "host", "agent", "session", "turn", "call", "routine", "device", "ip", "ref"];
@@ -7420,7 +7420,7 @@ function traceHeaders(trace) {
   };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-BVCL2PI2.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-WTH22FDZ.js
 var PRIVATE_KEY_BLOCK = /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----[\s\S]*?(?:-----END (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----|$)/g;
 var SHAPED = Object.freeze([
   // At a word start, with a key-like tail: 20 or more key characters, letters and digits.
@@ -7542,14 +7542,14 @@ function secretKinds(text8) {
   return [...new Set(secretFindings(text8).map((finding) => finding.kind))];
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-IZKZASUD.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-TQTWWZSW.js
 var __defProp2 = Object.defineProperty;
 var __export = (target, all) => {
   for (var name in all)
     __defProp2(target, name, { get: all[name], enumerable: true });
 };
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-AJP5IFD3.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-MECR7HOO.js
 var schemas_exports2 = {};
 __export(schemas_exports2, {
   ZodAny: () => ZodAny,
@@ -16174,7 +16174,7 @@ function preprocess(fn, schema) {
   });
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-7VTTQ5UE.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-YQ36ZOGB.js
 var iso_exports = {};
 __export(iso_exports, {
   ZodISODate: () => ZodISODate,
@@ -16930,7 +16930,7 @@ function fromJSONSchema(schema, params) {
   return convertSchema(normalized, ctx);
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-YSHLZHMF.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-X3DDMYU7.js
 import { createHash } from "node:crypto";
 function canonicalJson(value) {
   return write(value, /* @__PURE__ */ new Set());
@@ -17542,7 +17542,7 @@ function validator(name, schema) {
   };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-VN2GTSED.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-E3BPKO2A.js
 import { createHash as createHash2 } from "node:crypto";
 import { isIPv4, isIPv6 } from "node:net";
 import { randomUUID } from "node:crypto";
@@ -18966,7 +18966,7 @@ function createEventLog(options) {
 }
 var SUBJECT_SET = new Set(SUBJECT_KINDS);
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-5OYT5IZB.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-XQTZHKHV.js
 var plain = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 function paramSchemaOf(spec) {
   if (!plain(spec)) return void 0;
@@ -18987,7 +18987,7 @@ function paramSchemaProblems(spec, what) {
   return [];
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-TLI6LSYJ.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-3YTF3ZS6.js
 var MANIFEST_VERSION = 2;
 var OPENCODE_RANGE = "2.6.7";
 var TESTED_OPENCODE = OPENCODE_RANGE;
@@ -19034,7 +19034,7 @@ var SCOPE_KEY_KINDS = ["set", "scalar", "opaque"];
 var DETAIL_FIELDS = ["external_id", "kind", "occurred_at", "url", "thread", "actors", "labels", "hash"];
 var ACTION_EVENT_FIELDS = [...DETAIL_FIELDS, "source", "account", "reply_to", "audience", "domains"];
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-4I2DIFY7.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-YASJDPWP.js
 import { createHash as createHash3 } from "node:crypto";
 var MAX_CURSOR_LENGTH = 1024;
 var CURSOR_VERSION = 2;
@@ -19081,7 +19081,7 @@ function decodeBoundCursor(binding2, cursor) {
   return { ok: true, state };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-KW6MTGPI.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-6EWCSAB7.js
 import { createHash as createHash4 } from "node:crypto";
 var URL_SCHEME_PATTERN = /^[a-z][a-z0-9+.-]{0,31}$/;
 var URL_SCHEMES_MAX = 8;
@@ -19969,7 +19969,7 @@ function eventsListResult(identity, events2, cursor, more, extras = {}) {
   };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-ENQJDCAG.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-UKZP6TXW.js
 var text2 = (max) => string2().max(max);
 var httpsUrl = string2().max(2048).refine((value) => {
   try {
@@ -20160,7 +20160,7 @@ function inlineOutputSchema(schema) {
   };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-KDSCXSZF.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-HNW7R52W.js
 var CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
 var ACCOUNT_ALIAS = /^[a-z][a-z0-9_]{0,31}$/;
 var KID = /^[A-Za-z0-9._:-]{1,64}$/;
@@ -20212,7 +20212,7 @@ function hashProblem(value, what) {
   return typeof value === "string" && HASH.test(value) ? void 0 : `${what} is not a sha256:<64 lowercase hex digits> hash`;
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-IY5Z5NIB.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-GFRFN3M7.js
 var plain2 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 var METHOD_NAME = /^[a-z][a-z0-9_]*$/;
 var MCP_METHOD_NAME = /^mcp:(?:[A-Za-z0-9][A-Za-z0-9_.-]{0,99}|\*)$/;
@@ -21153,7 +21153,7 @@ function maxBytesOf(source2) {
   return source2.maxBytes ?? MAX_BYTES_DEFAULT;
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-OSPN7BJT.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-WORTZBIJ.js
 import { readFileSync as readFileSync2 } from "node:fs";
 import { homedir } from "node:os";
 import { resolve as resolve2 } from "node:path";
@@ -21969,7 +21969,7 @@ function resolveCredential(profile, env = process.env) {
   return { ok: false, problems: [`options.accounts.${profile.alias}.credential.kind: must be "env" or "pasted"`] };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-KS4AETGX.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-IP6LDDBV.js
 import { hostname as hostname3, userInfo } from "node:os";
 import { homedir as homedir2 } from "node:os";
 import { join } from "node:path";
@@ -23285,6 +23285,99 @@ function openCodeOAuthConfig(oauth) {
   }
   return checked2.value.clientId === void 0 ? { redirect_uri: checked2.value.redirectUri } : { client_id: checked2.value.clientId, redirect_uri: checked2.value.redirectUri };
 }
+var DEFAULT_DCR_TIMEOUT_MS = 1e4;
+function combineTimeoutSignal(signal) {
+  const timeout = AbortSignal.timeout(DEFAULT_DCR_TIMEOUT_MS);
+  return signal === void 0 ? timeout : AbortSignal.any([signal, timeout]);
+}
+function optionalHttpsField(raw, field) {
+  const value = raw[field];
+  if (typeof value !== "string") return void 0;
+  const trimmed = value.trim();
+  if (trimmed.length === 0) return void 0;
+  if (validateHttpsUrl(trimmed, field, { forbidPort: false }) !== void 0) return void 0;
+  return trimmed;
+}
+function optionalNonEmptyString(raw, field) {
+  const value = raw[field];
+  if (typeof value !== "string") return void 0;
+  const trimmed = value.trim();
+  return trimmed.length === 0 ? void 0 : trimmed;
+}
+function matchesStoredRegistration(raw, expected) {
+  if (!isPlainObject22(raw)) return false;
+  return typeof raw["clientId"] === "string" && raw["clientId"].length > 0 && raw["registrationEndpoint"] === expected.registrationEndpoint && raw["clientMetadataUrl"] === expected.clientMetadataUrl && raw["redirectUri"] === expected.redirectUri;
+}
+async function registerOAuthClientFromMetadata(request) {
+  const checked2 = oauthClientOptions({ oauth: request.oauth });
+  if (!checked2.ok || checked2.value === void 0) {
+    throw new Error(`OPTIONS_INVALID: ${checked2.ok ? "options.oauth is required" : checked2.problems.join("; ")}. Next step: fix options.oauth in the plugin configuration.`);
+  }
+  const clientMetadataUrl = checked2.value.clientId;
+  if (clientMetadataUrl === void 0) {
+    throw new Error("OPTIONS_INVALID: options.oauth.clientId is required to register a public client from its metadata document. Next step: configure options.oauth.clientId as an HTTPS URL.");
+  }
+  const regProblem = validateHttpsUrl(request.registrationEndpoint, "registrationEndpoint", { forbidPort: false });
+  if (regProblem !== void 0) {
+    throw new Error(`OPTIONS_INVALID: ${regProblem}. Next step: pass the service's HTTPS RFC 7591 registration_endpoint.`);
+  }
+  const redirectUri = checked2.value.redirectUri;
+  const key = request.storageKey ?? `oauth.dcr.v1:${request.registrationEndpoint}`;
+  const existing = await request.storage.get(key);
+  if (matchesStoredRegistration(existing, { registrationEndpoint: request.registrationEndpoint, clientMetadataUrl, redirectUri })) {
+    return { client_id: existing.clientId, redirect_uri: redirectUri };
+  }
+  const fetchImpl = request.fetch ?? globalThis.fetch;
+  const metaRes = await fetchImpl(clientMetadataUrl, {
+    headers: { accept: "application/json" },
+    signal: combineTimeoutSignal(request.signal)
+  });
+  if (!metaRes.ok) {
+    throw new Error(`UNAVAILABLE: could not fetch OAuth client metadata document (HTTP ${metaRes.status}). Next step: verify options.oauth.clientId is reachable and returns JSON.`);
+  }
+  const metaBody = await metaRes.json();
+  if (!isPlainObject22(metaBody)) {
+    throw new Error("INPUT_INVALID: OAuth client metadata document must be a JSON object. Next step: return a valid metadata document from options.oauth.clientId.");
+  }
+  const clientName = optionalNonEmptyString(metaBody, "client_name");
+  const logoUri = optionalHttpsField(metaBody, "logo_uri");
+  const clientUri = optionalHttpsField(metaBody, "client_uri");
+  if (clientName === void 0 && logoUri === void 0 && clientUri === void 0) {
+    throw new Error("INPUT_INVALID: OAuth client metadata document must include at least one of client_name, logo_uri, or client_uri. Next step: publish client metadata in options.oauth.clientId.");
+  }
+  const registrationBody = {
+    ...clientName === void 0 ? {} : { client_name: clientName },
+    ...logoUri === void 0 ? {} : { logo_uri: logoUri },
+    ...clientUri === void 0 ? {} : { client_uri: clientUri },
+    redirect_uris: [redirectUri],
+    grant_types: ["authorization_code", "refresh_token"],
+    response_types: ["code"],
+    token_endpoint_auth_method: "none"
+  };
+  const regRes = await fetchImpl(request.registrationEndpoint, {
+    method: "POST",
+    headers: { "content-type": "application/json", accept: "application/json" },
+    body: JSON.stringify(registrationBody),
+    signal: combineTimeoutSignal(request.signal)
+  });
+  if (!regRes.ok) {
+    throw new Error(`UNAVAILABLE: OAuth dynamic client registration failed (HTTP ${regRes.status}). Next step: check the service's registration endpoint and redirect URI policy.`);
+  }
+  const regData = await regRes.json();
+  if (!isPlainObject22(regData) || typeof regData["client_id"] !== "string" || regData["client_id"].trim().length === 0) {
+    throw new Error("UNAVAILABLE: OAuth dynamic client registration response omitted client_id. Next step: check the authorization server's RFC 7591 response.");
+  }
+  const clientId = regData["client_id"].trim();
+  const record10 = {
+    clientId,
+    registrationEndpoint: request.registrationEndpoint,
+    clientMetadataUrl,
+    redirectUri,
+    registeredAt: new Date((request.now ?? Date.now)()).toISOString()
+  };
+  await request.storage.set(key, record10);
+  return { client_id: clientId, redirect_uri: redirectUri };
+}
 function hasConnectedAccount(accounts) {
   return accounts.some((account) => account.state === "ready");
 }
@@ -23350,14 +23443,14 @@ async function createQuietSurface(options) {
   };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-HAX3YB7T.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-6ECRIH6J.js
 var SEGMENT = "[A-Za-z0-9_$-]+(?:\\[\\])?";
 var PICK_PATH = new RegExp(`^${SEGMENT}(?:\\.${SEGMENT})*$`);
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-EYCYVCME.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-735XDPJF.js
 var DAY_MINUTES = 24 * 60;
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-KEC3T2QB.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-UWRGF7OG.js
 var plain5 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 function shortfallOf(value) {
   if (!plain5(value)) return void 0;
@@ -23378,7 +23471,7 @@ function failure2(code, what, next, retryAfterSec) {
   };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-747MDYGM.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-5SLIR2MW.js
 function evaluate(rules, action2, resource = "*") {
   return rules.findLast((rule) => wildcard(rule.action, action2) && wildcard(rule.resource, resource))?.effect ?? "ask";
 }
@@ -23389,12 +23482,60 @@ var wildcard = (pattern, value) => new RegExp(`^${pattern.replace(/[.+^${}()|[\]
 function sameRule(held, rule) {
   return held.action === rule.action && held.resource === rule.resource && held.effect === rule.effect;
 }
+var EXPLICIT_ACTIONS = ["artifact_publish"];
+function hasWildcard(pattern) {
+  return pattern.includes("*") || pattern.includes("?");
+}
+function wildcardIgnoreCase(pattern, value) {
+  const collapsed = pattern.replace(/\*+/g, "*");
+  const body = collapsed.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*").replace(/\?/g, ".");
+  return new RegExp(`^${body}$`, "isu").test(value);
+}
+function matchesAnyPlatform(pattern, value) {
+  if (wildcardIgnoreCase(pattern, value)) return true;
+  if (pattern.endsWith(" *") && wildcardIgnoreCase(pattern.slice(0, -2), value)) return true;
+  return false;
+}
+function patternsOverlap(left, right) {
+  if (left === "*" || right === "*") return true;
+  const lw = hasWildcard(left);
+  const rw = hasWildcard(right);
+  if (!lw && !rw) return left.toLowerCase() === right.toLowerCase() || wildcardIgnoreCase(left, right);
+  if (lw && !rw) return matchesAnyPlatform(left, right);
+  if (!lw && rw) return matchesAnyPlatform(right, left);
+  return true;
+}
+function isExplicitAction(action2) {
+  return EXPLICIT_ACTIONS.some((name) => action2.toLowerCase() === name || matchesAnyPlatform(action2, name));
+}
+function isRedundantAllow(prior, rule) {
+  if (rule.effect !== "allow") return false;
+  if (isExplicitAction(rule.action)) return false;
+  if (evaluate(prior, rule.action, rule.resource) !== "allow") return false;
+  for (const earlier of prior) {
+    if (earlier.effect === "allow") continue;
+    if (patternsOverlap(earlier.action, rule.action) && patternsOverlap(earlier.resource, rule.resource)) {
+      return false;
+    }
+  }
+  return true;
+}
 function withRules(permissions, additions) {
   const missing = additions.filter((addition) => !permissions.some((held) => sameRule(held, addition)));
   if (missing.length === 0) return [...permissions];
   const base = permissions.findIndex((rule) => rule.action === "*" && rule.resource === "*" && rule.effect === "allow");
+  if (base === -1) return [...missing, ...permissions];
   const at = base + 1;
-  return [...permissions.slice(0, at), ...missing, ...permissions.slice(at)];
+  const prefix = permissions.slice(0, at);
+  const suffix = permissions.slice(at);
+  const kept = [];
+  const keptSoFar = [...prefix];
+  for (const rule of missing) {
+    if (isRedundantAllow(keptSoFar, rule)) continue;
+    kept.push(rule);
+    keptSoFar.push(rule);
+  }
+  return [...prefix, ...kept, ...suffix];
 }
 var rank = (effect) => effect === "allow" ? 2 : effect === "ask" ? 1 : 0;
 var concrete = (action2) => action2.replaceAll("*", "x").replaceAll("?", "x");
@@ -23454,7 +23595,7 @@ async function applyAccess(context, request) {
   };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-SLDBQ4WQ.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-KFMIICAH.js
 var plain6 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 function reject(code, what, next) {
   return { ok: false, code, what, next };
@@ -23616,7 +23757,7 @@ function parseHostCostCeiling(value) {
   return { ok: true, micros: value };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-AS3TAH7Y.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-PLXRR2VW.js
 import { createHash as createHash5 } from "node:crypto";
 var GRANT_TYP = "plugin-contract-act+jwt";
 var GRANT_ALG = "Ed25519";
@@ -23757,7 +23898,7 @@ function canonicalScope2(scope2) {
   return out;
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-PITCKJUR.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-SNAAG5SY.js
 import { createPrivateKey, createPublicKey, sign } from "node:crypto";
 import { TextDecoder } from "node:util";
 import { verify as verifySignature } from "node:crypto";
@@ -24188,7 +24329,7 @@ async function verify(request, requireStore) {
   return { ok: true, kid, claims: verified };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-XKTWQVCJ.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-YJC3R3IP.js
 import { createHash as createHash6, randomBytes as randomBytes3, randomUUID as randomUUID3 } from "node:crypto";
 import { chmodSync, existsSync as existsSync2, mkdirSync as mkdirSync2, readFileSync as readFileSync3 } from "node:fs";
 import { dirname as dirname2 } from "node:path";
@@ -26134,7 +26275,7 @@ async function authorizeHostExecution(provider, request) {
   return validateHostExecutionGrant(grant);
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-XO2Y56Z2.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-3Z7NEHHC.js
 var BUS_EVENTS = ["changed", "status", "account"];
 var BUS_STATES = ["ready", "needs_sign_in", "error"];
 var REASON_MAX2 = 160;
@@ -29493,7 +29634,7 @@ function createLazyExecutionJournal(open2, meta3) {
   let closed = false;
   const ensure = () => {
     if (closed) {
-      throw new Error("UNAVAILABLE: execution journal is closed after plugin dispose.");
+      throw new Error("UNAVAILABLE: execution journal is closed after plugin dispose. Next step: reload the plugin before calling it again.");
     }
     if (inner === void 0) inner = open2();
     return inner;
@@ -29509,7 +29650,7 @@ function createLazyExecutionJournal(open2, meta3) {
       return inner?.now ?? meta3.now;
     },
     grantStore: {
-      consume(claims) {
+      async consume(claims) {
         return ensure().grantStore.consume(claims);
       }
     },
@@ -29680,9 +29821,6 @@ async function registerWithCapability(context, manifest2, handlers, wiring, host
         const registration = {
           name,
           bus,
-          setConnected(connected2) {
-            return toolSurface.setConnected(connected2);
-          },
           async dispose() {
             await toolSurface.dispose().catch(() => void 0);
             await rpc.dispose().catch(() => void 0);
@@ -29700,6 +29838,328 @@ async function registerWithCapability(context, manifest2, handlers, wiring, host
       });
     });
   });
+}
+
+// src/provider/index.ts
+import { randomUUID as randomUUID6 } from "node:crypto";
+
+// src/provider/interviews.ts
+var LIST_TOOL = "list_interviews";
+var LIST_REASON = "List the past interviews Ashby returns for the signed-in user as dated records for their personal timeline.";
+var SETTLE_MS = 30 * 6e4;
+var WINDOW_MS = 7 * 864e5;
+var MAX_WINDOWS = 13;
+var LOOKBACK_MS = 7 * 864e5;
+var MAX_SEEN = 40;
+var MAX_CALLS = 26;
+var LOOKBACK_CALLS = 8;
+var MIN_WINDOW_MS = 36e5;
+var MAX_INTERVIEWERS = 19;
+var record3 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var text3 = (value) => typeof value === "string" && value.trim() !== "" ? value.trim() : typeof value === "number" && Number.isFinite(value) ? String(value) : void 0;
+var first = (values) => values.find((value) => value !== void 0);
+var ISO_WITH_ZONE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(?:Z|[+-]\d{2}:?\d{2})$/;
+var EMAIL = /[^\s@]+@[^\s@]+\.[^\s@]+/;
+var TIME_KEYS = ["startTime", "start_time", "startsAt", "startAt", "start", "startDateTime", "scheduledStartTime"];
+function timeOf(value) {
+  const at = typeof value === "string" ? value.trim() : record3(value) ? text3(value["dateTime"] ?? value["date_time"]) : void 0;
+  if (!at || !ISO_WITH_ZONE.test(at)) return void 0;
+  const time3 = Date.parse(at);
+  return Number.isFinite(time3) ? time3 : void 0;
+}
+var nameOf = (value) => {
+  const name = text3(value)?.replace(/\s+/g, " ");
+  return name && !EMAIL.test(name) ? name : void 0;
+};
+var idOf = (value) => {
+  const id = text3(value);
+  return id && /^[\w.:-]{1,200}$/.test(id) ? id : void 0;
+};
+function person(value, idKeys) {
+  if (typeof value === "string") {
+    const name2 = nameOf(value);
+    return name2 ? { name: name2 } : void 0;
+  }
+  if (!record3(value)) return void 0;
+  const id = first(idKeys.map((key) => idOf(value[key])));
+  const joined = [text3(value["firstName"]), text3(value["lastName"])].filter(Boolean).join(" ");
+  const name = first([nameOf(value["name"]), nameOf(value["fullName"]), nameOf(value["displayName"]), nameOf(joined)]);
+  if (!id && !name) return void 0;
+  return { ...id ? { id } : {}, ...name ? { name } : {} };
+}
+function ashbyUrl(value) {
+  const raw = text3(value);
+  if (!raw) return void 0;
+  try {
+    const url2 = new URL(raw);
+    const host2 = url2.hostname.toLowerCase();
+    if (url2.protocol !== "https:" || url2.username || url2.password || !(host2 === "ashbyhq.com" || host2.endsWith(".ashbyhq.com"))) return void 0;
+    return `${url2.origin}${url2.pathname.replace(/\/+$/, "")}`;
+  } catch {
+    return void 0;
+  }
+}
+var PHONE = /(?<![\w/=#?&.:-])\+?\(?\d(?:[\s().-]*\d){8,14}(?![\w/])/g;
+var DATE = /^\d{4}-\d{2}-\d{2}/;
+function maskContacts(value) {
+  return value.replace(EMAIL, "[email]").replace(PHONE, (match) => DATE.test(match) ? match : "[phone]");
+}
+function interviewFromObject(item2) {
+  const event = record3(item2["interviewEvent"]) ? item2["interviewEvent"] : {};
+  const interview = record3(item2["interview"]) ? item2["interview"] : {};
+  const job = record3(item2["job"]) ? item2["job"] : {};
+  const id = first([idOf(item2["interviewEventId"]), idOf(event["id"])]);
+  const time3 = first([...TIME_KEYS.map((key) => timeOf(item2[key])), ...TIME_KEYS.map((key) => timeOf(event[key]))]);
+  if (!id || time3 === void 0) return void 0;
+  const title = first([
+    text3(item2["interviewTitle"]),
+    text3(item2["interviewName"]),
+    text3(item2["title"]),
+    text3(item2["name"]),
+    text3(interview["title"]),
+    text3(interview["name"])
+  ]);
+  const jobTitle = first([
+    text3(item2["jobTitle"]),
+    text3(item2["jobName"]),
+    text3(job["title"]),
+    text3(job["name"]),
+    typeof item2["job"] === "string" ? text3(item2["job"]) : void 0
+  ]);
+  const candidate = person(item2["candidate"], ["id", "candidateId"]) ?? person({ id: item2["candidateId"], name: item2["candidateName"] }, ["id"]);
+  const application = record3(item2["application"]) ? item2["application"] : void 0;
+  const applicationId = first([idOf(item2["applicationId"]), idOf(item2["application_id"]), idOf(application?.["id"]), idOf(application?.["applicationId"])]);
+  const panel = first(["interviewers", "interviewerUsers", "panel"].map((key) => Array.isArray(item2[key]) ? item2[key] : void 0)) ?? [];
+  const status = `${text3(item2["status"]) ?? ""} ${text3(event["status"]) ?? ""}`;
+  const url2 = first(["url", "link", "ashbyUrl", "interviewUrl", "candidateUrl", "applicationUrl", "profileUrl"].map((key) => ashbyUrl(item2[key])));
+  return {
+    id,
+    time: time3,
+    ...title ? { title } : {},
+    ...jobTitle ? { job: jobTitle } : {},
+    ...candidate ? { candidate } : {},
+    ...applicationId ? { applicationId } : {},
+    interviewers: panel.flatMap((entry) => person(entry, ["id", "userId"]) ?? []),
+    ...url2 ? { url: url2 } : {},
+    cancelled: /cancel/i.test(status) || item2["isCancelled"] === true || item2["cancelled"] === true
+  };
+}
+function echoedWindow(inner) {
+  const [after, before] = [inner["onOrAfterDate"], inner["onOrBeforeDate"]];
+  if (after === void 0 && before === void 0) return void 0;
+  const from = timeOf(after);
+  const to = timeOf(before);
+  return from === void 0 || to === void 0 ? "unreadable" : { from, to };
+}
+var NONE2 = /^(?:there are )?no (?:upcoming |scheduled |past )?interviews?(?: (?:were )?found)?(?: (?:for|in) (?:this|the|that) (?:window|period|date range|time range|range))?\.?$/i;
+function readInterviews(data, window) {
+  const answer = (interviews, unreadable2, truncated = false) => ({
+    interviews,
+    readable: unreadable2 === 0,
+    unreadable: unreadable2,
+    truncated
+  });
+  const fromList = (list2, truncated = false) => {
+    const interviews = list2.flatMap((item2) => record3(item2) ? interviewFromObject(item2) ?? [] : []);
+    return answer(interviews, list2.length - interviews.length, truncated);
+  };
+  if (record3(data) && record3(data["data"])) {
+    const inner = data["data"];
+    const list2 = inner["interviews"];
+    if (!Array.isArray(list2)) {
+      return typeof inner["message"] === "string" && NONE2.test(inner["message"].trim()) && inner["returnedCount"] === void 0 ? answer([], 0) : answer([], 1);
+    }
+    const read = fromList(list2);
+    const count = inner["returnedCount"];
+    if (count !== void 0 && count !== list2.length) return answer(read.interviews, Math.max(1, read.unreadable));
+    const bounds = echoedWindow(inner);
+    if (bounds === "unreadable") return answer(read.interviews, Math.max(1, read.unreadable));
+    const narrower = window !== void 0 && bounds !== void 0 && (bounds.from > window.from + 1e3 || bounds.to < window.to - 1e3);
+    return answer(read.interviews, read.unreadable, inner["truncated"] === true || narrower);
+  }
+  if (Array.isArray(data)) return fromList(data);
+  if (record3(data) && Array.isArray(data["interviews"])) return fromList(data["interviews"], data["truncated"] === true);
+  const body = typeof data === "string" ? data.trim() : "";
+  if (body === "") return answer([], 1);
+  return NONE2.test(body) ? answer([], 0) : answer([], 1);
+}
+var actorOf = (role, who) => ({
+  role,
+  id: who.id ? `ashby:${role === "candidate" ? "candidate" : "user"}:${who.id}` : `name:${encodeURIComponent(who.name)}`,
+  ...who.name ? { name: who.name } : {}
+});
+function toEvent(interview, account) {
+  const seen = /* @__PURE__ */ new Set();
+  const actors = [
+    ...interview.candidate ? [actorOf("candidate", interview.candidate)] : [],
+    ...interview.interviewers.slice(0, MAX_INTERVIEWERS).map((who) => actorOf("interviewer", who))
+  ].filter((actor) => !seen.has(actor.id) && seen.add(actor.id));
+  const title = interview.title ?? "Interview";
+  const ids = {
+    interviewEventId: interview.id,
+    ...interview.candidate?.id === void 0 ? {} : { candidateId: interview.candidate.id },
+    ...interview.applicationId === void 0 ? {} : { applicationId: interview.applicationId }
+  };
+  return makeEvent({
+    source: "ashby",
+    account,
+    external_id: interview.id,
+    kind: "meeting",
+    occurred_at: interview.time,
+    thread: null,
+    actors,
+    title: interview.job && interview.job !== title ? `${title} - ${interview.job}` : title,
+    text: "",
+    url: interview.url ?? null,
+    labels: [],
+    ids
+  });
+}
+function maskEvent(event) {
+  const title = maskContacts(event.title);
+  if (title === event.title) return event;
+  return makeEvent({
+    source: event.source,
+    account: event.account,
+    external_id: event.external_id,
+    kind: "meeting",
+    occurred_at: event.occurred_at,
+    thread: null,
+    actors: event.actors.map((actor) => ({ role: actor.role, id: actor.id, ...actor.name === void 0 ? {} : { name: actor.name } })),
+    title,
+    text: "",
+    url: event.url,
+    labels: [],
+    ...event.ids === void 0 ? {} : { ids: event.ids }
+  });
+}
+
+// src/provider/index.ts
+var ENDPOINT = "https://mcp.ashbyhq.com/mcp/v1";
+var REGISTRATION_ENDPOINT = "https://mcp-auth.ashbyhq.com/oidc/reg";
+function serverConfig(oauth = {}) {
+  return { type: "remote", url: ENDPOINT, oauth: { ...oauth } };
+}
+var signInNext2 = (server) => `Open /mcps, choose ${server} and sign in, or run: opencode mcp auth ${server}`;
+var oneLine2 = (text8) => [...text8].map((char) => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127 ? " " : char).join("").replace(/\s+/g, " ").trim();
+var RETRY_NEXT = "Try again; if it keeps failing, call status.";
+function stateRefusal(record10) {
+  if (record10.state === "needs_auth") throw new RegisterError(refusal("NEEDS_SIGN_IN", `${record10.name} needs a sign-in`, signInNext2(record10.name)));
+  const reason = record10.state === "failed" && record10.reason !== void 0 ? `: ${redactReason(record10.reason)}` : "";
+  const what = record10.state === "missing" ? `the ${record10.name} server is not registered` : record10.state === "disabled" ? `the ${record10.name} server is disabled` : record10.state === "pending" ? `the ${record10.name} server is still connecting` : `the ${record10.name} server could not connect${reason}`;
+  throw new RegisterError(
+    refusal(
+      "UNAVAILABLE",
+      what,
+      record10.state === "pending" ? "Ask again in a few seconds." : record10.state === "missing" || record10.state === "disabled" ? "Check the plugin's status and restart OpenCode." : RETRY_NEXT
+    )
+  );
+}
+async function connected(context, account) {
+  const record10 = await serverRecord(context, account);
+  if (record10.state !== "connected") stateRefusal(record10);
+  return record10;
+}
+async function probeServer(context, account) {
+  const record10 = await serverRecord(context, account);
+  if (record10.state === "missing" || record10.state === "needs_auth") stateRefusal(record10);
+  return record10;
+}
+var recordOf = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+function resultData(result) {
+  if (recordOf(result.output)) return result.output;
+  const body = typeof result.output === "string" ? result.output : typeof result.content === "string" ? result.content : Array.isArray(result.content) ? result.content.flatMap((part) => recordOf(part) && part["type"] === "text" && typeof part["text"] === "string" ? [part["text"]] : []).join("\n") : "";
+  if (body.trim() === "") return void 0;
+  try {
+    return JSON.parse(body);
+  } catch {
+    return body;
+  }
+}
+function refusalFor(error2, server, tool, signal) {
+  if (signal.aborted) throw error2;
+  const held = recordOf(error2) ? error2 : {};
+  const raw = error2 instanceof Error ? error2.message : typeof error2 === "string" ? error2 : String(error2);
+  const line = redactReason(raw.split(/\r?\n/, 1)[0] ?? raw);
+  if (held["_tag"] === "Tool.Error" && held["error"] !== void 0) {
+    throw new RegisterError(refusal("PERMISSION_DENIED", `${tool} was refused: ${line}`, "Ask the person to allow it, or use an account whose rules allow it."));
+  }
+  if (line.startsWith(`MCP server "${server}"`)) throw new RegisterError(refusal("UNAVAILABLE", `the ${server} server is not connected`, RETRY_NEXT));
+  if (/rate.?limit|too many requests|\b429\b/i.test(raw)) {
+    throw new RegisterError(
+      refusal(
+        "RATE_LIMITED",
+        `Ashby's ${tool} hit Ashby's rate limit: ${line}`,
+        tool === LIST_TOOL ? "Wait a minute, then call events_list again with the same cursor." : "Wait a minute, then try again."
+      )
+    );
+  }
+  if (/\b401\b|\bunauthori[sz]ed\b|invalid[_\s-]?token|authentication required/i.test(raw)) {
+    throw new RegisterError(refusal("NEEDS_SIGN_IN", `${server} needs a sign-in: ${line}`, signInNext2(server)));
+  }
+  throw new RegisterError(refusal("UNAVAILABLE", `Ashby's ${tool} failed: ${line}`, RETRY_NEXT));
+}
+var toolContext = (call, id) => ({
+  sessionID: call.sessionID,
+  agent: call.agent,
+  messageID: call.messageID,
+  id,
+  signal: call.signal,
+  progress: call.progress
+});
+function createProvider(context, allowance) {
+  async function readTool(call, tool, input) {
+    const server = await connected(context, call.account);
+    const action2 = toolAction(server.name, tool);
+    const entry = (await context.tool.list()).find((candidate) => candidate.id === action2);
+    if (entry === void 0) {
+      throw new RegisterError(
+        refusal("UNAVAILABLE", `the ${server.name} server lists no ${tool}`, "Update the plugin, or check that Ashby's MCP server offers this tool.")
+      );
+    }
+    call.signal.throwIfAborted();
+    const innerId = `call_${randomUUID6()}`;
+    const release = allowance?.dispatch(innerId, action2);
+    let result;
+    try {
+      result = await entry.execute(input, toolContext(call, innerId));
+    } catch (error2) {
+      refusalFor(error2, server.name, tool, call.signal);
+    } finally {
+      release?.();
+    }
+    const data = resultData(result);
+    if (data === void 0) throw new RegisterError(refusal("UNAVAILABLE", `Ashby's ${tool} answered nothing`, RETRY_NEXT));
+    return data;
+  }
+  return {
+    async owner(account) {
+      const record10 = await probeServer(context, account);
+      const integrationID = record10.integrationID;
+      if (integrationID === void 0) throw new RegisterError(refusal("NEEDS_SIGN_IN", `${record10.name} needs a sign-in`, signInNext2(record10.name)));
+      const connection = await context.integration.connection.active(integrationID).catch(() => void 0);
+      if (connection?.type !== "credential") throw new RegisterError(refusal("NEEDS_SIGN_IN", `${record10.name} needs a sign-in`, signInNext2(record10.name)));
+      const id = String(connection.id).trim();
+      if (id === "") throw new RegisterError(refusal("NEEDS_SIGN_IN", `${record10.name} needs a sign-in`, signInNext2(record10.name)));
+      const label = oneLine2(String(connection.label ?? "")).slice(0, 200);
+      return { id: `ashby:credential:${encodeURIComponent(id)}`, label: label || "Ashby sign-in", verified: false };
+    },
+    listInterviews(call, input) {
+      return readTool(call, LIST_TOOL, input);
+    },
+    tool(call, tool, input) {
+      return readTool(call, tool, input);
+    },
+    async toolSchema(account, tool) {
+      const record10 = await serverRecord(context, account);
+      if (record10.state !== "connected") return void 0;
+      const action2 = toolAction(record10.name, tool);
+      const entry = (await context.tool.list()).find((candidate) => candidate.id === action2);
+      if (entry === void 0) return void 0;
+      const schema = entry.input ?? entry.inputSchema ?? entry.parameters;
+      return recordOf(schema) ? schema : void 0;
+    }
+  };
 }
 
 // src/accounts.ts
@@ -29750,7 +30210,14 @@ async function registerAshbyAccounts(context, manifest2, options, serverConfig2,
   if (!oauthChecked.ok) {
     throw new Error(`OPTIONS_INVALID: ${oauthChecked.problems.join("; ")}. Next step: fix options.oauth.`);
   }
-  const oauth = oauthChecked.value === void 0 ? {} : openCodeOAuthConfig({ redirectUri: oauthChecked.value.redirectUri });
+  const oauth = oauthChecked.value === void 0 ? {} : oauthChecked.value.clientId === void 0 ? { ...openCodeOAuthConfig(oauthChecked.value) } : {
+    ...await registerOAuthClientFromMetadata({
+      oauth: oauthChecked.value,
+      registrationEndpoint: REGISTRATION_ENDPOINT,
+      storage: context.storage,
+      ...hooks.fetch ? { fetch: hooks.fetch } : {}
+    })
+  };
   const manager = createDynamicAccountsManager(context, {
     manifest: manifest2,
     options,
@@ -29992,8 +30459,8 @@ import { createHash as createHash7 } from "node:crypto";
 var INTERVIEWS = "ashby.interviews";
 var PIPELINE = "ashby.pipeline";
 var CHANGE_MAX = 500;
-var record3 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
-var text3 = (value) => typeof value === "string" && value.trim() !== "" ? value.trim() : void 0;
+var record4 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var text4 = (value) => typeof value === "string" && value.trim() !== "" ? value.trim() : void 0;
 function changeLine(value) {
   const oneLine3 = value.replace(/\s+/g, " ").trim();
   if (oneLine3.length <= CHANGE_MAX) return oneLine3;
@@ -30003,8 +30470,8 @@ var changesOf = (...lines) => lines.filter((line) => line.trim() !== "").map(cha
 var ID_MAX = 200;
 var NOTE_MAX = 2e4;
 var CHANGE_VALUE_MAX = 120;
-function idOf(value, field) {
-  const found = text3(value);
+function idOf2(value, field) {
+  const found = text4(value);
   if (found === void 0) {
     throw new RegisterError(refusal("INPUT_INVALID", `the ${field} is empty`, `Pass ${field}, as the action's schema describes.`));
   }
@@ -30040,9 +30507,9 @@ function ownerDigestOf(owner) {
   return createHash7("sha256").update(owner.id).digest("hex");
 }
 async function verifyOwner(call, provider) {
-  const plan = record3(call.plan) ? call.plan : {};
-  const privateFields = record3(plan["private"]) ? plan["private"] : {};
-  const expected = text3(privateFields["ownerDigest"]);
+  const plan = record4(call.plan) ? call.plan : {};
+  const privateFields = record4(plan["private"]) ? plan["private"] : {};
+  const expected = text4(privateFields["ownerDigest"]);
   if (expected === void 0 || !/^[0-9a-f]{64}$/.test(expected)) {
     throw new RegisterError(refusal("PLAN_INVALID", "the stored plan carries no owner binding", "Plan the change again, then commit the new planId."));
   }
@@ -30058,9 +30525,9 @@ async function verifyOwner(call, provider) {
   }
 }
 function storedPlan(call, method) {
-  const plan = record3(call.plan) ? call.plan : {};
-  const output = record3(plan["output"]) ? plan["output"] : {};
-  if (plan["method"] !== method || text3(output["account"]) !== call.account) {
+  const plan = record4(call.plan) ? call.plan : {};
+  const output = record4(plan["output"]) ? plan["output"] : {};
+  if (plan["method"] !== method || text4(output["account"]) !== call.account) {
     throw new RegisterError(
       refusal("PLAN_INVALID", `the stored plan is not the ${method} plan its preview answered`, "Plan the change again, then commit the new planId.")
     );
@@ -30068,11 +30535,11 @@ function storedPlan(call, method) {
   return output;
 }
 function idIn(answer, keys) {
-  if (!record3(answer)) return void 0;
-  const levels = [answer, record3(answer["data"]) ? answer["data"] : {}];
+  if (!record4(answer)) return void 0;
+  const levels = [answer, record4(answer["data"]) ? answer["data"] : {}];
   for (const level of levels) {
     for (const key of keys) {
-      const found = text3(level[key]);
+      const found = text4(level[key]);
       if (found !== void 0) return found;
     }
   }
@@ -30171,7 +30638,7 @@ function createPlanNoteHandler(provider) {
     input: NOTE_INPUT,
     output: COMMIT_NOTE,
     async run(input, call) {
-      const candidateId = idOf(input["candidateId"], "candidateId");
+      const candidateId = idOf2(input["candidateId"], "candidateId");
       const note2 = requiredText(input["note"], "note", NOTE_MAX);
       const replyTo = optionalText(input, "replyToNoteId", ID_MAX);
       const ownerDigest = ownerDigestOf(await provider.owner(call.account));
@@ -30203,9 +30670,9 @@ function createCommitNoteHandler(parts) {
     output: COMMIT_NOTE,
     async run(_input, call) {
       const output = storedPlan(call, "commit_note");
-      const candidateId = text3(output["candidateId"]);
-      const note2 = text3(output["note"]);
-      const replyTo = text3(output["replyToNoteId"]);
+      const candidateId = text4(output["candidateId"]);
+      const note2 = text4(output["note"]);
+      const replyTo = text4(output["replyToNoteId"]);
       if (candidateId === void 0 || candidateId.length > ID_MAX || note2 === void 0 || note2.length > NOTE_MAX || replyTo !== void 0 && replyTo.length > ID_MAX) {
         throw new RegisterError(
           refusal("PLAN_INVALID", "the stored plan carries no candidate or no note text", "Plan the note again, then commit the new planId.")
@@ -30275,7 +30742,7 @@ function matchesSchema(value, schema) {
   }
   const branches = Array.isArray(schema["anyOf"]) ? schema["anyOf"] : Array.isArray(schema["oneOf"]) ? schema["oneOf"] : void 0;
   if (branches !== void 0 && branches.length > 0) {
-    const matched = branches.some((branch) => !record3(branch) || matchesSchema(value, branch) === void 0);
+    const matched = branches.some((branch) => !record4(branch) || matchesSchema(value, branch) === void 0);
     if (!matched) return "does not match any allowed type in the live schema";
   }
   const type = schema["type"];
@@ -30296,7 +30763,7 @@ function matchesSchema(value, schema) {
         case "array":
           return Array.isArray(value);
         case "object":
-          return record3(value);
+          return record4(value);
         default:
           return true;
       }
@@ -30311,12 +30778,12 @@ function matchesSchema(value, schema) {
 }
 function validateStageExtra(raw, schema, code) {
   if (raw === void 0) return void 0;
-  if (!record3(raw)) {
+  if (!record4(raw)) {
     throw new RegisterError(refusal(code, "extra must be a JSON object of additional vendor fields", "Pass extra as an object, or leave it out."));
   }
   const entries = Object.entries(raw);
   if (entries.length === 0) return void 0;
-  const properties = schema !== void 0 && record3(schema["properties"]) ? schema["properties"] : void 0;
+  const properties = schema !== void 0 && record4(schema["properties"]) ? schema["properties"] : void 0;
   for (const [key, value] of entries) {
     if (STAGE_RESERVED_KEYS.has(key)) {
       throw new RegisterError(refusal(code, `extra cannot override ${key}`, `Pass ${key} as its own top-level field instead of inside extra.`));
@@ -30349,7 +30816,7 @@ function validateStageExtra(raw, schema, code) {
         );
       }
       const fieldSchema2 = properties[key];
-      if (record3(fieldSchema2)) {
+      if (record4(fieldSchema2)) {
         const problem = matchesSchema(value, fieldSchema2);
         if (problem !== void 0) {
           throw new RegisterError(
@@ -30367,11 +30834,11 @@ function createPlanStageChangeHandler(provider) {
     input: STAGE_INPUT,
     output: COMMIT_STAGE,
     async run(input, call) {
-      const applicationId = idOf(input["applicationId"], "applicationId");
-      const stageId = idOf(input["stageId"], "stageId");
+      const applicationId = idOf2(input["applicationId"], "applicationId");
+      const stageId = idOf2(input["stageId"], "stageId");
       const archiveReasonId = optionalText(input, "archiveReasonId", ID_MAX);
       const schema = input["extra"] === void 0 || provider.toolSchema === void 0 ? void 0 : await provider.toolSchema(call.account, "change_application_stage");
-      if (input["extra"] !== void 0 && !record3(schema?.["properties"])) {
+      if (input["extra"] !== void 0 && !record4(schema?.["properties"])) {
         throw new RegisterError(
           refusal(
             "UNAVAILABLE",
@@ -30419,9 +30886,9 @@ function createCommitStageChangeHandler(parts) {
     output: COMMIT_STAGE,
     async run(_input, call) {
       const output = storedPlan(call, "commit_stage_change");
-      const applicationId = text3(output["applicationId"]);
-      const stageId = text3(output["stageId"]);
-      const archiveReasonId = text3(output["archiveReasonId"]);
+      const applicationId = text4(output["applicationId"]);
+      const stageId = text4(output["stageId"]);
+      const archiveReasonId = text4(output["archiveReasonId"]);
       if (applicationId === void 0 || applicationId.length > ID_MAX || stageId === void 0 || stageId.length > ID_MAX || archiveReasonId !== void 0 && archiveReasonId.length > ID_MAX) {
         throw new RegisterError(
           refusal("PLAN_INVALID", "the stored plan carries no application or no stage", "Plan the move again, then commit the new planId.")
@@ -30483,7 +30950,7 @@ function createPlanCandidateCreateHandler(provider) {
     input: CREATE_INPUT,
     output: COMMIT_CREATE,
     async run(input, call) {
-      const name = idOf(input["name"], "name");
+      const name = idOf2(input["name"], "name");
       const email3 = emailOf(input);
       const phone = optionalText(input, "phone", 64);
       const ownerDigest = ownerDigestOf(await provider.owner(call.account));
@@ -30515,7 +30982,7 @@ function createCommitCandidateCreateHandler(parts) {
     output: COMMIT_CREATE,
     async run(_input, call) {
       const output = storedPlan(call, "commit_candidate_create");
-      const name = text3(output["name"]);
+      const name = text4(output["name"]);
       if (name === void 0 || name.length > ID_MAX) {
         throw new RegisterError(refusal("PLAN_INVALID", "the stored plan carries no candidate name", "Plan the candidate again, then commit the new planId."));
       }
@@ -30574,8 +31041,8 @@ function createPlanCandidateConsiderHandler(provider) {
     input: CONSIDER_INPUT,
     output: COMMIT_CONSIDER,
     async run(input, call) {
-      const candidateId = idOf(input["candidateId"], "candidateId");
-      const jobId = idOf(input["jobId"], "jobId");
+      const candidateId = idOf2(input["candidateId"], "candidateId");
+      const jobId = idOf2(input["jobId"], "jobId");
       const ownerDigest = ownerDigestOf(await provider.owner(call.account));
       return {
         method: "commit_candidate_consider",
@@ -30598,8 +31065,8 @@ function createCommitCandidateConsiderHandler(parts) {
     output: COMMIT_CONSIDER,
     async run(_input, call) {
       const output = storedPlan(call, "commit_candidate_consider");
-      const candidateId = text3(output["candidateId"]);
-      const jobId = text3(output["jobId"]);
+      const candidateId = text4(output["candidateId"]);
+      const jobId = text4(output["jobId"]);
       if (candidateId === void 0 || candidateId.length > ID_MAX || jobId === void 0 || jobId.length > ID_MAX) {
         throw new RegisterError(refusal("PLAN_INVALID", "the stored plan carries no candidate or no job", "Plan the move again, then commit the new planId."));
       }
@@ -30657,197 +31124,6 @@ if (!checked.ok) throw new Error(`ashby: capabilities is not a valid manifest: $
 var manifest = checked.value;
 var version2 = typeof pkg.version === "string" && pkg.version !== "" ? pkg.version : "0.0.0";
 var packageName = typeof pkg.name === "string" && pkg.name !== "" ? pkg.name : "@we-the-rebel-alliance/ashby-plugin";
-
-// src/provider/interviews.ts
-var LIST_TOOL = "list_interviews";
-var LIST_REASON = "List the past interviews Ashby returns for the signed-in user as dated records for their personal timeline.";
-var SETTLE_MS = 30 * 6e4;
-var WINDOW_MS = 7 * 864e5;
-var MAX_WINDOWS = 13;
-var LOOKBACK_MS = 7 * 864e5;
-var MAX_SEEN = 40;
-var MAX_CALLS = 26;
-var LOOKBACK_CALLS = 8;
-var MIN_WINDOW_MS = 36e5;
-var MAX_INTERVIEWERS = 19;
-var record4 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
-var text4 = (value) => typeof value === "string" && value.trim() !== "" ? value.trim() : typeof value === "number" && Number.isFinite(value) ? String(value) : void 0;
-var first = (values) => values.find((value) => value !== void 0);
-var ISO_WITH_ZONE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(?:Z|[+-]\d{2}:?\d{2})$/;
-var EMAIL = /[^\s@]+@[^\s@]+\.[^\s@]+/;
-var TIME_KEYS = ["startTime", "start_time", "startsAt", "startAt", "start", "startDateTime", "scheduledStartTime"];
-function timeOf(value) {
-  const at = typeof value === "string" ? value.trim() : record4(value) ? text4(value["dateTime"] ?? value["date_time"]) : void 0;
-  if (!at || !ISO_WITH_ZONE.test(at)) return void 0;
-  const time3 = Date.parse(at);
-  return Number.isFinite(time3) ? time3 : void 0;
-}
-var nameOf = (value) => {
-  const name = text4(value)?.replace(/\s+/g, " ");
-  return name && !EMAIL.test(name) ? name : void 0;
-};
-var idOf2 = (value) => {
-  const id = text4(value);
-  return id && /^[\w.:-]{1,200}$/.test(id) ? id : void 0;
-};
-function person(value, idKeys) {
-  if (typeof value === "string") {
-    const name2 = nameOf(value);
-    return name2 ? { name: name2 } : void 0;
-  }
-  if (!record4(value)) return void 0;
-  const id = first(idKeys.map((key) => idOf2(value[key])));
-  const joined = [text4(value["firstName"]), text4(value["lastName"])].filter(Boolean).join(" ");
-  const name = first([nameOf(value["name"]), nameOf(value["fullName"]), nameOf(value["displayName"]), nameOf(joined)]);
-  if (!id && !name) return void 0;
-  return { ...id ? { id } : {}, ...name ? { name } : {} };
-}
-function ashbyUrl(value) {
-  const raw = text4(value);
-  if (!raw) return void 0;
-  try {
-    const url2 = new URL(raw);
-    const host2 = url2.hostname.toLowerCase();
-    if (url2.protocol !== "https:" || url2.username || url2.password || !(host2 === "ashbyhq.com" || host2.endsWith(".ashbyhq.com"))) return void 0;
-    return `${url2.origin}${url2.pathname.replace(/\/+$/, "")}`;
-  } catch {
-    return void 0;
-  }
-}
-var PHONE = /(?<![\w/=#?&.:-])\+?\(?\d(?:[\s().-]*\d){8,14}(?![\w/])/g;
-var DATE = /^\d{4}-\d{2}-\d{2}/;
-function maskContacts(value) {
-  return value.replace(EMAIL, "[email]").replace(PHONE, (match) => DATE.test(match) ? match : "[phone]");
-}
-function interviewFromObject(item2) {
-  const event = record4(item2["interviewEvent"]) ? item2["interviewEvent"] : {};
-  const interview = record4(item2["interview"]) ? item2["interview"] : {};
-  const job = record4(item2["job"]) ? item2["job"] : {};
-  const id = first([idOf2(item2["interviewEventId"]), idOf2(event["id"])]);
-  const time3 = first([...TIME_KEYS.map((key) => timeOf(item2[key])), ...TIME_KEYS.map((key) => timeOf(event[key]))]);
-  if (!id || time3 === void 0) return void 0;
-  const title = first([
-    text4(item2["interviewTitle"]),
-    text4(item2["interviewName"]),
-    text4(item2["title"]),
-    text4(item2["name"]),
-    text4(interview["title"]),
-    text4(interview["name"])
-  ]);
-  const jobTitle = first([
-    text4(item2["jobTitle"]),
-    text4(item2["jobName"]),
-    text4(job["title"]),
-    text4(job["name"]),
-    typeof item2["job"] === "string" ? text4(item2["job"]) : void 0
-  ]);
-  const candidate = person(item2["candidate"], ["id", "candidateId"]) ?? person({ id: item2["candidateId"], name: item2["candidateName"] }, ["id"]);
-  const application = record4(item2["application"]) ? item2["application"] : void 0;
-  const applicationId = first([idOf2(item2["applicationId"]), idOf2(item2["application_id"]), idOf2(application?.["id"]), idOf2(application?.["applicationId"])]);
-  const panel = first(["interviewers", "interviewerUsers", "panel"].map((key) => Array.isArray(item2[key]) ? item2[key] : void 0)) ?? [];
-  const status = `${text4(item2["status"]) ?? ""} ${text4(event["status"]) ?? ""}`;
-  const url2 = first(["url", "link", "ashbyUrl", "interviewUrl", "candidateUrl", "applicationUrl", "profileUrl"].map((key) => ashbyUrl(item2[key])));
-  return {
-    id,
-    time: time3,
-    ...title ? { title } : {},
-    ...jobTitle ? { job: jobTitle } : {},
-    ...candidate ? { candidate } : {},
-    ...applicationId ? { applicationId } : {},
-    interviewers: panel.flatMap((entry) => person(entry, ["id", "userId"]) ?? []),
-    ...url2 ? { url: url2 } : {},
-    cancelled: /cancel/i.test(status) || item2["isCancelled"] === true || item2["cancelled"] === true
-  };
-}
-function echoedWindow(inner) {
-  const [after, before] = [inner["onOrAfterDate"], inner["onOrBeforeDate"]];
-  if (after === void 0 && before === void 0) return void 0;
-  const from = timeOf(after);
-  const to = timeOf(before);
-  return from === void 0 || to === void 0 ? "unreadable" : { from, to };
-}
-var NONE2 = /^(?:there are )?no (?:upcoming |scheduled |past )?interviews?(?: (?:were )?found)?(?: (?:for|in) (?:this|the|that) (?:window|period|date range|time range|range))?\.?$/i;
-function readInterviews(data, window) {
-  const answer = (interviews, unreadable2, truncated = false) => ({
-    interviews,
-    readable: unreadable2 === 0,
-    unreadable: unreadable2,
-    truncated
-  });
-  const fromList = (list2, truncated = false) => {
-    const interviews = list2.flatMap((item2) => record4(item2) ? interviewFromObject(item2) ?? [] : []);
-    return answer(interviews, list2.length - interviews.length, truncated);
-  };
-  if (record4(data) && record4(data["data"])) {
-    const inner = data["data"];
-    const list2 = inner["interviews"];
-    if (!Array.isArray(list2)) {
-      return typeof inner["message"] === "string" && NONE2.test(inner["message"].trim()) && inner["returnedCount"] === void 0 ? answer([], 0) : answer([], 1);
-    }
-    const read = fromList(list2);
-    const count = inner["returnedCount"];
-    if (count !== void 0 && count !== list2.length) return answer(read.interviews, Math.max(1, read.unreadable));
-    const bounds = echoedWindow(inner);
-    if (bounds === "unreadable") return answer(read.interviews, Math.max(1, read.unreadable));
-    const narrower = window !== void 0 && bounds !== void 0 && (bounds.from > window.from + 1e3 || bounds.to < window.to - 1e3);
-    return answer(read.interviews, read.unreadable, inner["truncated"] === true || narrower);
-  }
-  if (Array.isArray(data)) return fromList(data);
-  if (record4(data) && Array.isArray(data["interviews"])) return fromList(data["interviews"], data["truncated"] === true);
-  const body = typeof data === "string" ? data.trim() : "";
-  if (body === "") return answer([], 1);
-  return NONE2.test(body) ? answer([], 0) : answer([], 1);
-}
-var actorOf = (role, who) => ({
-  role,
-  id: who.id ? `ashby:${role === "candidate" ? "candidate" : "user"}:${who.id}` : `name:${encodeURIComponent(who.name)}`,
-  ...who.name ? { name: who.name } : {}
-});
-function toEvent(interview, account) {
-  const seen = /* @__PURE__ */ new Set();
-  const actors = [
-    ...interview.candidate ? [actorOf("candidate", interview.candidate)] : [],
-    ...interview.interviewers.slice(0, MAX_INTERVIEWERS).map((who) => actorOf("interviewer", who))
-  ].filter((actor) => !seen.has(actor.id) && seen.add(actor.id));
-  const title = interview.title ?? "Interview";
-  const ids = {
-    interviewEventId: interview.id,
-    ...interview.candidate?.id === void 0 ? {} : { candidateId: interview.candidate.id },
-    ...interview.applicationId === void 0 ? {} : { applicationId: interview.applicationId }
-  };
-  return makeEvent({
-    source: "ashby",
-    account,
-    external_id: interview.id,
-    kind: "meeting",
-    occurred_at: interview.time,
-    thread: null,
-    actors,
-    title: interview.job && interview.job !== title ? `${title} - ${interview.job}` : title,
-    text: "",
-    url: interview.url ?? null,
-    labels: [],
-    ids
-  });
-}
-function maskEvent(event) {
-  const title = maskContacts(event.title);
-  if (title === event.title) return event;
-  return makeEvent({
-    source: event.source,
-    account: event.account,
-    external_id: event.external_id,
-    kind: "meeting",
-    occurred_at: event.occurred_at,
-    thread: null,
-    actors: event.actors.map((actor) => ({ role: actor.role, id: actor.id, ...actor.name === void 0 ? {} : { name: actor.name } })),
-    title,
-    text: "",
-    url: event.url,
-    labels: [],
-    ...event.ids === void 0 ? {} : { ids: event.ids }
-  });
-}
 
 // src/handlers/events.ts
 var SOURCE2 = "ashby";
@@ -32429,7 +32705,7 @@ function lineOf(value, secret) {
   const one = maskSecret(raw, secret).split(/\r?\n/, 1)[0] ?? "";
   return redactReason(one);
 }
-function refusalFor(status, body, method, secret) {
+function refusalFor2(status, body, method, secret) {
   const errorInfo = record9(body) && record9(body["errorInfo"]) ? body["errorInfo"] : {};
   const code = typeof errorInfo["code"] === "string" ? errorInfo["code"] : "";
   const message3 = lineOf(errorInfo["message"], secret);
@@ -32486,141 +32762,13 @@ function createApiClient(fetchImpl = fetch) {
       } catch {
         body = void 0;
       }
-      if (!response.ok) throw refusalFor(response.status, body, method, call.secret);
+      if (!response.ok) throw refusalFor2(response.status, body, method, call.secret);
       if (!record9(body))
         throw new RegisterError(
           refusal("UNAVAILABLE", `Ashby's ${method} answered something this plugin does not read`, "Try again; if it keeps failing, call status.")
         );
-      if (body["success"] !== true) throw refusalFor(response.status, body, method, call.secret);
+      if (body["success"] !== true) throw refusalFor2(response.status, body, method, call.secret);
       return body["results"];
-    }
-  };
-}
-
-// src/provider/index.ts
-import { randomUUID as randomUUID6 } from "node:crypto";
-var ENDPOINT = "https://mcp.ashbyhq.com/mcp/v1";
-function serverConfig(oauth = {}) {
-  return { type: "remote", url: ENDPOINT, oauth: { ...oauth } };
-}
-var signInNext2 = (server) => `Open /mcps, choose ${server} and sign in, or run: opencode mcp auth ${server}`;
-var oneLine2 = (text8) => [...text8].map((char) => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127 ? " " : char).join("").replace(/\s+/g, " ").trim();
-var RETRY_NEXT = "Try again; if it keeps failing, call status.";
-function stateRefusal(record10) {
-  if (record10.state === "needs_auth") throw new RegisterError(refusal("NEEDS_SIGN_IN", `${record10.name} needs a sign-in`, signInNext2(record10.name)));
-  const reason = record10.state === "failed" && record10.reason !== void 0 ? `: ${redactReason(record10.reason)}` : "";
-  const what = record10.state === "missing" ? `the ${record10.name} server is not registered` : record10.state === "disabled" ? `the ${record10.name} server is disabled` : record10.state === "pending" ? `the ${record10.name} server is still connecting` : `the ${record10.name} server could not connect${reason}`;
-  throw new RegisterError(
-    refusal(
-      "UNAVAILABLE",
-      what,
-      record10.state === "pending" ? "Ask again in a few seconds." : record10.state === "missing" || record10.state === "disabled" ? "Check the plugin's status and restart OpenCode." : RETRY_NEXT
-    )
-  );
-}
-async function connected(context, account) {
-  const record10 = await serverRecord(context, account);
-  if (record10.state !== "connected") stateRefusal(record10);
-  return record10;
-}
-async function probeServer(context, account) {
-  const record10 = await serverRecord(context, account);
-  if (record10.state === "missing" || record10.state === "needs_auth") stateRefusal(record10);
-  return record10;
-}
-var recordOf = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
-function resultData(result) {
-  if (recordOf(result.output)) return result.output;
-  const body = typeof result.output === "string" ? result.output : typeof result.content === "string" ? result.content : Array.isArray(result.content) ? result.content.flatMap((part) => recordOf(part) && part["type"] === "text" && typeof part["text"] === "string" ? [part["text"]] : []).join("\n") : "";
-  if (body.trim() === "") return void 0;
-  try {
-    return JSON.parse(body);
-  } catch {
-    return body;
-  }
-}
-function refusalFor2(error2, server, tool, signal) {
-  if (signal.aborted) throw error2;
-  const held = recordOf(error2) ? error2 : {};
-  const raw = error2 instanceof Error ? error2.message : typeof error2 === "string" ? error2 : String(error2);
-  const line = redactReason(raw.split(/\r?\n/, 1)[0] ?? raw);
-  if (held["_tag"] === "Tool.Error" && held["error"] !== void 0) {
-    throw new RegisterError(refusal("PERMISSION_DENIED", `${tool} was refused: ${line}`, "Ask the person to allow it, or use an account whose rules allow it."));
-  }
-  if (line.startsWith(`MCP server "${server}"`)) throw new RegisterError(refusal("UNAVAILABLE", `the ${server} server is not connected`, RETRY_NEXT));
-  if (/rate.?limit|too many requests|\b429\b/i.test(raw)) {
-    throw new RegisterError(
-      refusal(
-        "RATE_LIMITED",
-        `Ashby's ${tool} hit Ashby's rate limit: ${line}`,
-        tool === LIST_TOOL ? "Wait a minute, then call events_list again with the same cursor." : "Wait a minute, then try again."
-      )
-    );
-  }
-  if (/\b401\b|\bunauthori[sz]ed\b|invalid[_\s-]?token|authentication required/i.test(raw)) {
-    throw new RegisterError(refusal("NEEDS_SIGN_IN", `${server} needs a sign-in: ${line}`, signInNext2(server)));
-  }
-  throw new RegisterError(refusal("UNAVAILABLE", `Ashby's ${tool} failed: ${line}`, RETRY_NEXT));
-}
-var toolContext = (call, id) => ({
-  sessionID: call.sessionID,
-  agent: call.agent,
-  messageID: call.messageID,
-  id,
-  signal: call.signal,
-  progress: call.progress
-});
-function createProvider(context, allowance) {
-  async function readTool(call, tool, input) {
-    const server = await connected(context, call.account);
-    const action2 = toolAction(server.name, tool);
-    const entry = (await context.tool.list()).find((candidate) => candidate.id === action2);
-    if (entry === void 0) {
-      throw new RegisterError(
-        refusal("UNAVAILABLE", `the ${server.name} server lists no ${tool}`, "Update the plugin, or check that Ashby's MCP server offers this tool.")
-      );
-    }
-    call.signal.throwIfAborted();
-    const innerId = `call_${randomUUID6()}`;
-    const release = allowance?.dispatch(innerId, action2);
-    let result;
-    try {
-      result = await entry.execute(input, toolContext(call, innerId));
-    } catch (error2) {
-      refusalFor2(error2, server.name, tool, call.signal);
-    } finally {
-      release?.();
-    }
-    const data = resultData(result);
-    if (data === void 0) throw new RegisterError(refusal("UNAVAILABLE", `Ashby's ${tool} answered nothing`, RETRY_NEXT));
-    return data;
-  }
-  return {
-    async owner(account) {
-      const record10 = await probeServer(context, account);
-      const integrationID = record10.integrationID;
-      if (integrationID === void 0) throw new RegisterError(refusal("NEEDS_SIGN_IN", `${record10.name} needs a sign-in`, signInNext2(record10.name)));
-      const connection = await context.integration.connection.active(integrationID).catch(() => void 0);
-      if (connection?.type !== "credential") throw new RegisterError(refusal("NEEDS_SIGN_IN", `${record10.name} needs a sign-in`, signInNext2(record10.name)));
-      const id = String(connection.id).trim();
-      if (id === "") throw new RegisterError(refusal("NEEDS_SIGN_IN", `${record10.name} needs a sign-in`, signInNext2(record10.name)));
-      const label = oneLine2(String(connection.label ?? "")).slice(0, 200);
-      return { id: `ashby:credential:${encodeURIComponent(id)}`, label: label || "Ashby sign-in", verified: false };
-    },
-    listInterviews(call, input) {
-      return readTool(call, LIST_TOOL, input);
-    },
-    tool(call, tool, input) {
-      return readTool(call, tool, input);
-    },
-    async toolSchema(account, tool) {
-      const record10 = await serverRecord(context, account);
-      if (record10.state !== "connected") return void 0;
-      const action2 = toolAction(record10.name, tool);
-      const entry = (await context.tool.list()).find((candidate) => candidate.id === action2);
-      if (entry === void 0) return void 0;
-      const schema = entry.input ?? entry.inputSchema ?? entry.parameters;
-      return recordOf(schema) ? schema : void 0;
     }
   };
 }

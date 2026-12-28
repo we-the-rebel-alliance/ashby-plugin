@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.0-beta.7 (2026-12-28)
+
+- **Contract:** updates `@we-the-rebel-alliance/plugin-contract` to `v0.0.0-beta.6`, commit `c8fbd1b6d9af4bdb8459ef82f6979051c16aed23`, and rebuilds `dist/index.js`.
+- **OAuth client registration:** when `options.oauth.clientId` is set, calls `registerOAuthClientFromMetadata` against Ashby's RFC 7591 registration endpoint using the metadata document's `client_name`, `logo_uri` and `client_uri` (no hardcoded app name and no `client_secret`), persists the issued `client_id` in plugin storage, and passes `{ client_id, redirect_uri }`. When only `redirectUri` is set, passes `{ redirect_uri }` only. Failures propagate cleanly with the contract error rather than silently downgrading.
+- **Re-sign-in note:** if you signed in previously with a dynamically registered client, sign in once more so token renewal uses the registered client.
+
 ## 0.0.0-beta.6 (2026-12-27)
 
 - **Contract:** updates `@we-the-rebel-alliance/plugin-contract` to `v0.0.0-beta.5`, commit `3081bcae078bbaa07cdee097e6dc96427004bce5`, and rebuilds `dist/index.js`.
