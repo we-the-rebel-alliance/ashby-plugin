@@ -4,8 +4,8 @@
  * `assertHost` refuses only a host that lacks a required API; another OpenCode release starts and reports untested status. `readSkills` parses each bundled
  * `skills/<id>/SKILL.md` as YAML and throws `SCHEMA_VIOLATION` if one is malformed, so a broken skill fails setup with
  * `SCHEMA_VIOLATION` if one is malformed, so a broken skill fails setup with one clear error. `registerAshbyAccounts`
- * adds one Ashby MCP server per alias (`ashby`, `ashby-work`, …), each with its own OAuth (dynamic client registration
- * from `options.oauth.clientId` metadata when supplied, `redirect_uri` only when omitted), dynamic Way B account
+ * adds one Ashby MCP server per alias (`ashby`, `ashby-work`, …), each with its own OAuth (`redirect_uri` only during
+ * setup with no network calls), dynamic Way B account
  * persistence, and per-alias revoke cleanup. The
  * workspace reads each alias's Ashby API key and the person a scorecard is submitted as, so those three methods reach
  * Ashby's public API; no other method does. `register` writes doors 1-3 from the one handler table and installs the

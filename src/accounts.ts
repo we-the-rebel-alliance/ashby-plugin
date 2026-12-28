@@ -24,10 +24,8 @@ import {
   type DynamicAccountResult,
   oauthClientOptions,
   openCodeOAuthConfig,
-  registerOAuthClientFromMetadata,
 } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import type { Manifest } from "@we-the-rebel-alliance/plugin-contract/manifest"
-import { REGISTRATION_ENDPOINT } from "./provider/index.ts"
 
 /** The plugin's name: its tool namespace, RPC id, permission prefix and the root of every server name. */
 export const PLUGIN = "ashby"
@@ -121,7 +119,6 @@ interface AshbyAccountsRegistration extends AccountsRegistration {
 interface RegisterHooks {
   readonly onRevoke?: (alias: string) => void | Promise<void>
   readonly onStatusChange?: () => void | Promise<void>
-  readonly fetch?: typeof globalThis.fetch
 }
 
 const WATCHED_EVENTS = ["integration.updated", "mcp.status.changed", "credential.updated", "credential.switched"] as const
@@ -168,24 +165,9 @@ export async function registerAshbyAccounts(
   if (!oauthChecked.ok) {
     throw new Error(`OPTIONS_INVALID: ${oauthChecked.problems.join("; ")}. Next step: fix options.oauth.`)
   }
-  // When options.oauth includes clientId (a Client ID Metadata Document URL), register once at Ashby's RFC 7591
-  // endpoint using the metadata document's own client_name/logo_uri/client_uri (no hardcoded app name and no
-  // client_secret). The issued client_id is cached in context.storage so subsequent setups skip network calls.
-  // Errors propagate cleanly with the contract error rather than silently downgrading. When only redirectUri is set,
-  // forward redirect_uri only.
+  // Forward redirectUri only during setup with no network calls; dynamic client registration runs in the host's flow.
   const oauth: Readonly<Record<string, unknown>> =
-    oauthChecked.value === undefined
-      ? {}
-      : oauthChecked.value.clientId === undefined
-        ? { ...openCodeOAuthConfig(oauthChecked.value) }
-        : {
-            ...(await registerOAuthClientFromMetadata({
-              oauth: oauthChecked.value,
-              registrationEndpoint: REGISTRATION_ENDPOINT,
-              storage: context.storage,
-              ...(hooks.fetch ? { fetch: hooks.fetch } : {}),
-            })),
-          }
+    oauthChecked.value === undefined ? {} : { ...openCodeOAuthConfig({ redirectUri: oauthChecked.value.redirectUri }) }
 
   const manager = createDynamicAccountsManager(context, {
     manifest,

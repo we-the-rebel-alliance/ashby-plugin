@@ -81,7 +81,7 @@ describe("the lockfile's contract resolution", () => {
       expect(contract.version).toBe(ref!.slice(1))
     } else {
       expect(contract.resolved).toBe(`git+https://github.com/we-the-rebel-alliance/plugin-contract.git#${ref}`)
-      expect(contract.version).toBe("0.0.0-beta.7")
+      expect(contract.version).toBe("0.8.1")
     }
   })
 
