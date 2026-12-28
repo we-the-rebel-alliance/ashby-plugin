@@ -42,7 +42,7 @@ A full check loads the real host; run one at a time on a shared machine.
 
 ## The contract pin
 
-`package.json` pins `@we-the-rebel-alliance/plugin-contract` v0.0.0-beta.6, at commit `c8fbd1b6d9af4bdb8459ef82f6979051c16aed23`, over
+`package.json` pins `@we-the-rebel-alliance/plugin-contract` v0.0.0-beta.7, at commit `3a916c63e9f3696ad9be5793f2ce54d6eda71444`, over
 `git+https://`, so a runner needs no SSH key. Do not commit a local path. Never
 copy a contract module into this repository.
 

@@ -27,7 +27,7 @@ import {
   STATUS_SCHEMA,
   statusAnswer,
 } from "@we-the-rebel-alliance/plugin-contract/accounts"
-import type { Manifest } from "@we-the-rebel-alliance/plugin-contract/manifest"
+import type { Manifest, Owner } from "@we-the-rebel-alliance/plugin-contract/manifest"
 import type { MethodHandler } from "@we-the-rebel-alliance/plugin-contract/register"
 import { type HostContext, type ServerRecord, serverRecord } from "../accounts.ts"
 import type { Workspace } from "../workspace.ts"
@@ -75,6 +75,8 @@ interface StatusParts {
   readonly workspace: Workspace
   /** Optional live account list reflecting dynamically added or removed aliases. */
   readonly getAccounts?: (() => readonly AccountProfile[]) | undefined
+  /** Optional owner reader backed by the host's active MCP sign-in (never a vendor call). */
+  readonly owner?: ((alias: string) => Promise<Owner>) | undefined
   /** Optional callback invoked whenever status checks observe account states (used for quiet skill gating). */
   readonly onStatusChange?: ((accounts: readonly AccountStatus[]) => void | Promise<void>) | undefined
 }
@@ -116,7 +118,12 @@ export function createStatusHandler(parts: StatusParts): MethodHandler {
                 fix: "settings",
               }
         const record = await serverRecord(parts.context, account.alias)
-        const signal = signalOf(record, shortfall)
+        const baseSignal = signalOf(record, shortfall)
+        let owner: Owner | undefined
+        if (baseSignal.state === "ready" && parts.owner !== undefined) {
+          owner = await parts.owner(account.alias).catch(() => undefined)
+        }
+        const signal: AccountSignal = owner === undefined ? baseSignal : { ...baseSignal, owner }
         signals[account.alias] = signal
         if (record.state === "pending") problems.push(`${account.alias}: the server is still connecting. Ask again in a few seconds.`)
       }

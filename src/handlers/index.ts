@@ -95,6 +95,7 @@ export function createHandlers(parts: HandlerParts): HandlerTable {
       context: parts.context,
       workspace: parts.workspace,
       getAccounts: parts.getAccounts,
+      owner: (alias) => parts.provider.owner(alias),
       onStatusChange: parts.onStatusChange,
     }),
     accounts_list: createAccountsListHandler({
