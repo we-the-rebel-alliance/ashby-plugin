@@ -8,7 +8,7 @@ import { describe, expect, test } from "vitest"
 import { type AccountsContext, registerAshbyAccounts } from "../../src/accounts.ts"
 import { ACCOUNTS_SCHEMA } from "../../src/handlers/accounts.ts"
 import { manifest } from "../../src/manifest.ts"
-import { REGISTRATION_ENDPOINT, serverConfig } from "../../src/provider/index.ts"
+import { serverConfig } from "../../src/provider/index.ts"
 import { type CallAnswer, type HarnessAccount, type InterviewRecord, startHarness } from "../support/harness.ts"
 
 const NOW = Date.parse("2026-11-20T12:00:00.000Z")
@@ -39,7 +39,7 @@ describe("status", () => {
       expect(Object.keys(answer).sort()).toEqual(["accounts", "host", "name", "nextStep", "state", "unguardedAgents", "version"])
       expect(answer).toMatchObject({
         name: "ashby",
-        version: "0.0.0-beta.7",
+        version: "0.0.0-beta.8",
         host: { version: "2.6.7", range: "2.6.7", tested: [] },
         state: "ready",
         accounts: [{ alias: "default", state: "ready", owner: { id: "ashby:credential:cred-default", verified: false } }],
@@ -105,13 +105,12 @@ describe("status", () => {
       const harness = await single(item.account)
       try {
         const answer = await status(harness)
-        // `statusAnswer` keeps the plugin's own state ready: the alias carries the error and its reason.
-        expect(answer["state"]).toBe("ready")
+        // `statusAnswer` aggregates an errored account to plugin state `error`.
+        expect(answer["state"]).toBe("error")
         const [entry] = accountsOf(answer)
         expect(entry!.state).toBe("error")
         expect(String(entry!.reason)).toContain(item.text)
         expect(String(entry!.reason)).not.toContain("SECRET-7")
-        expect(answer["nextStep"]).toBeNull()
       } finally {
         await harness.dispose()
       }
@@ -448,7 +447,7 @@ describe("accounts", () => {
     expect([...servers.keys()]).toEqual(["ashby", "ashby-work", "ashby-personal"])
   })
 
-  test("registers an OAuth client from metadata when clientId is supplied, caches client_id, and handles redirectUri-only and absent oauth", async () => {
+  test("forwards redirect_uri only without network calls when clientId is supplied or omitted, and handles absent oauth", async () => {
     const metadataUrl = "https://app.example.test/oauth/client.json"
     const redirectUri = "https://app.example.test/connected"
     const makeCtx = (storage: Map<string, unknown>) => {
@@ -469,130 +468,55 @@ describe("accounts", () => {
       return { ctx, servers }
     }
 
-    // (a) Both clientId and redirectUri: fetch metadata, POST RFC 7591 registration, ignore client_secret, persist and reuse client_id.
-    const ignoredFieldValue = ["ignored", "response", "value"].join("-")
-    const calls: Array<{ url: string; method: string; body?: Record<string, unknown> }> = []
-    const fakeFetch: typeof globalThis.fetch = async (input, init) => {
-      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url
-      const method = init?.method ?? "GET"
-      const body = typeof init?.body === "string" ? (JSON.parse(init.body) as Record<string, unknown>) : undefined
-      calls.push({ url, method, ...(body === undefined ? {} : { body }) })
-      if (url === metadataUrl && method === "GET") {
-        return new Response(
-          JSON.stringify({
-            client_name: "Example Hiring App",
-            logo_uri: "https://app.example.test/logo.png",
-            client_uri: "https://app.example.test",
-          }),
-          { status: 200, headers: { "content-type": "application/json" } },
-        )
-      }
-      if (url === REGISTRATION_ENDPOINT && method === "POST") {
-        const reply: Record<string, unknown> = { client_id: "ashby-dcr-client-42" }
-        reply["client_secret"] = ignoredFieldValue
-        return new Response(JSON.stringify(reply), { status: 201, headers: { "content-type": "application/json" } })
-      }
-      throw new Error(`unexpected fetch: ${method} ${url}`)
+    const originalFetch = globalThis.fetch
+    let fetchCalls = 0
+    globalThis.fetch = (async () => {
+      fetchCalls += 1
+      throw new Error("setup must not call fetch")
+    }) as typeof globalThis.fetch
+    try {
+      // (a) Both clientId and redirectUri: passes strictly { redirect_uri } with zero setup-time network calls.
+      const withBoth = makeCtx(new Map<string, unknown>())
+      const reg1 = await registerAshbyAccounts(
+        withBoth.ctx,
+        manifest,
+        { access: "all", accounts: { work: {} }, oauth: { clientId: metadataUrl, redirectUri } },
+        serverConfig,
+      )
+      await reg1.dispose()
+      expect(withBoth.servers.get("ashby-work")).toEqual({
+        type: "remote",
+        url: "https://mcp.ashbyhq.com/mcp/v1",
+        oauth: { redirect_uri: redirectUri },
+        timeout: { execution: 120_000 },
+      })
+
+      // (b) redirectUri only: passes strictly { redirect_uri }.
+      const redirectOnly = makeCtx(new Map<string, unknown>())
+      const reg2 = await registerAshbyAccounts(redirectOnly.ctx, manifest, { access: "all", accounts: { work: {} }, oauth: { redirectUri } }, serverConfig)
+      await reg2.dispose()
+      expect(redirectOnly.servers.get("ashby-work")).toEqual({
+        type: "remote",
+        url: "https://mcp.ashbyhq.com/mcp/v1",
+        oauth: { redirect_uri: redirectUri },
+        timeout: { execution: 120_000 },
+      })
+
+      // (c) Absent options.oauth: passes strictly {}.
+      const absent = makeCtx(new Map<string, unknown>())
+      const reg3 = await registerAshbyAccounts(absent.ctx, manifest, { access: "all", accounts: { work: {} } }, serverConfig)
+      await reg3.dispose()
+      expect(absent.servers.get("ashby-work")).toEqual({
+        type: "remote",
+        url: "https://mcp.ashbyhq.com/mcp/v1",
+        oauth: {},
+        timeout: { execution: 120_000 },
+      })
+
+      expect(fetchCalls).toBe(0)
+    } finally {
+      globalThis.fetch = originalFetch
     }
-
-    const storage = new Map<string, unknown>()
-    const first = makeCtx(storage)
-    const optionsWithBoth = {
-      access: "all",
-      accounts: { work: {} },
-      oauth: { clientId: metadataUrl, redirectUri },
-    }
-    const reg1 = await registerAshbyAccounts(first.ctx, manifest, optionsWithBoth, serverConfig, { fetch: fakeFetch })
-    await reg1.dispose()
-
-    expect(calls).toEqual([
-      { url: metadataUrl, method: "GET" },
-      {
-        url: REGISTRATION_ENDPOINT,
-        method: "POST",
-        body: {
-          client_name: "Example Hiring App",
-          logo_uri: "https://app.example.test/logo.png",
-          client_uri: "https://app.example.test",
-          redirect_uris: [redirectUri],
-          grant_types: ["authorization_code", "refresh_token"],
-          response_types: ["code"],
-          token_endpoint_auth_method: "none",
-        },
-      },
-    ])
-    const storedKey = `oauth.dcr.v1:${REGISTRATION_ENDPOINT}`
-    expect(storage.get(storedKey)).toMatchObject({
-      clientId: "ashby-dcr-client-42",
-      registrationEndpoint: REGISTRATION_ENDPOINT,
-      clientMetadataUrl: metadataUrl,
-      redirectUri,
-    })
-    expect(JSON.stringify([...storage.entries()])).not.toContain(ignoredFieldValue)
-    expect(first.servers.get("ashby-work")).toEqual({
-      type: "remote",
-      url: "https://mcp.ashbyhq.com/mcp/v1",
-      oauth: { client_id: "ashby-dcr-client-42", redirect_uri: redirectUri },
-      timeout: { execution: 120_000 },
-    })
-
-    // Second setup reuses cached client_id without fetching or re-registering.
-    let secondCalls = 0
-    const secondFetch: typeof globalThis.fetch = async () => {
-      secondCalls += 1
-      throw new Error("should not call fetch when client_id is cached")
-    }
-    const second = makeCtx(storage)
-    const reg2 = await registerAshbyAccounts(second.ctx, manifest, optionsWithBoth, serverConfig, { fetch: secondFetch })
-    await reg2.dispose()
-    expect(secondCalls).toBe(0)
-    expect(second.servers.get("ashby-work")).toEqual({
-      type: "remote",
-      url: "https://mcp.ashbyhq.com/mcp/v1",
-      oauth: { client_id: "ashby-dcr-client-42", redirect_uri: redirectUri },
-      timeout: { execution: 120_000 },
-    })
-
-    // Registration failure propagates cleanly rather than downgrading.
-    const failing = makeCtx(new Map<string, unknown>())
-    const failingFetch: typeof globalThis.fetch = async () => new Response("down", { status: 503 })
-    await expect(registerAshbyAccounts(failing.ctx, manifest, optionsWithBoth, serverConfig, { fetch: failingFetch })).rejects.toThrow(/UNAVAILABLE/)
-
-    // (b) redirectUri only: no fetch/register, passes strictly { redirect_uri }.
-    let redirectOnlyCalls = 0
-    const redirectOnlyFetch: typeof globalThis.fetch = async () => {
-      redirectOnlyCalls += 1
-      throw new Error("should not call fetch when clientId is omitted")
-    }
-    const redirectOnly = makeCtx(new Map<string, unknown>())
-    const reg3 = await registerAshbyAccounts(redirectOnly.ctx, manifest, { access: "all", accounts: { work: {} }, oauth: { redirectUri } }, serverConfig, {
-      fetch: redirectOnlyFetch,
-    })
-    await reg3.dispose()
-    expect(redirectOnlyCalls).toBe(0)
-    expect(redirectOnly.servers.get("ashby-work")).toEqual({
-      type: "remote",
-      url: "https://mcp.ashbyhq.com/mcp/v1",
-      oauth: { redirect_uri: redirectUri },
-      timeout: { execution: 120_000 },
-    })
-
-    // (c) Absent options.oauth: no fetch/register, passes strictly {}.
-    let absentCalls = 0
-    const absentFetch: typeof globalThis.fetch = async () => {
-      absentCalls += 1
-      throw new Error("should not call fetch when options.oauth is absent")
-    }
-    const absent = makeCtx(new Map<string, unknown>())
-    const reg4 = await registerAshbyAccounts(absent.ctx, manifest, { access: "all", accounts: { work: {} } }, serverConfig, { fetch: absentFetch })
-    await reg4.dispose()
-    expect(absentCalls).toBe(0)
-    expect(absent.servers.get("ashby-work")).toEqual({
-      type: "remote",
-      url: "https://mcp.ashbyhq.com/mcp/v1",
-      oauth: {},
-      timeout: { execution: 120_000 },
-    })
 
     // (d) Rejections continue to throw OPTIONS_INVALID.
     await expect(
@@ -665,6 +589,85 @@ describe("accounts", () => {
       expect(output(await harness.callTool("probe", { account: "work" }))["account"]).toBe("work")
     } finally {
       await harness.dispose()
+    }
+  })
+
+  test("rejects credential, apiKeyEnv, apiKey, userEmail, endpoints and rights overrides in accounts_add profiles", async () => {
+    const harness = await startHarness({
+      accounts: { work: { interviews: WORK } },
+      options: { access: "all", accounts: { work: {} } },
+      now: NOW,
+      answerAsks: true,
+    })
+    try {
+      const rejectedProfiles: Readonly<Record<string, unknown>>[] = [
+        { credential: { kind: "env", name: "TEST_ENV_NAME" } },
+        { apiKeyEnv: "TEST_ENV_NAME" },
+        { apiKey: "placeholder" },
+        { userEmail: "user@example.test" },
+        { broker: { endpoint: "http://127.0.0.1:9999/broker" } },
+        { host: "127.0.0.1:9999" },
+        { oauth: { redirectUri: "http://127.0.0.1:9999/callback" } },
+        { access: "all" },
+        { features: ["writes"] },
+        { scopes: ["mcp"] },
+      ]
+      for (const profile of rejectedProfiles) {
+        const res = refusal(await harness.callTool("accounts_add", { profile }))
+        expect(res.code).toBe("INPUT_INVALID")
+      }
+      // Adding an account with no profile succeeds and leaves static accounts untouched.
+      const added = output(await harness.callTool("accounts_add", { label: "Second account" })) as { alias: string; name: string }
+      expect(added.name).toBe(`ashby-${added.alias}`)
+      expect(manifest.accounts?.dynamicProfile).toEqual({ type: "object", properties: {}, additionalProperties: false })
+    } finally {
+      await harness.dispose()
+    }
+
+    // Under read-only, accounts_add itself is denied (never widens access).
+    const readOnly = await startHarness({
+      accounts: { work: { interviews: WORK } },
+      options: { access: "read-only", accounts: { work: {} } },
+      now: NOW,
+      answerAsks: true,
+    })
+    try {
+      expect(refusal(await readOnly.callTool("accounts_add", { label: "Blocked under read-only" })).code).toBe("PERMISSION_DENIED")
+    } finally {
+      await readOnly.dispose()
+    }
+  })
+
+  test("skips stored dynamic records with disallowed profile fields without deleting them", async () => {
+    const stored = [
+      { alias: "badenv", profile: { apiKeyEnv: "TEST_API_KEY" }, addedAt: "2026-12-28T00:00:00.000Z" },
+      { alias: "badcred", profile: { credential: { kind: "env", name: "TEST_API_KEY" } }, addedAt: "2026-12-28T00:00:00.000Z" },
+      { alias: "goodtwo", profile: {}, addedAt: "2026-12-28T00:00:00.000Z" },
+    ]
+    const storage = new Map<string, unknown>([["accounts.dynamic.v1", stored]])
+    const servers = new Map<string, unknown>()
+    const ctx: AccountsContext = {
+      storage: {
+        get: async (key) => storage.get(key),
+        set: async (key, value) => void storage.set(key, value),
+      },
+      integration: { transform: async () => undefined },
+      mcp: {
+        transform: async (callback) => {
+          callback({ set: (name: string, config: unknown) => void servers.set(name, config) })
+          return { dispose: async () => undefined }
+        },
+      },
+    }
+    const reg = await registerAshbyAccounts(ctx, manifest, { access: "read-only", accounts: { work: {} } }, serverConfig)
+    try {
+      expect(reg.profiles().map((p) => p.alias)).toEqual(["work", "goodtwo"])
+      expect([...servers.keys()].sort()).toEqual(["ashby-goodtwo", "ashby-work"])
+      expect(reg.problems.length).toBeGreaterThanOrEqual(2)
+      // Stored records remain intact (not deleted or overwritten).
+      expect(storage.get("accounts.dynamic.v1")).toEqual(stored)
+    } finally {
+      await reg.dispose()
     }
   })
 
