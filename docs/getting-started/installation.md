@@ -10,18 +10,18 @@
 ## Install
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/ashby-plugin#v0.0.12
+opencode plugin add github:we-the-rebel-alliance/ashby-plugin#v0.0.13
 ```
 
 Or add the package to `opencode.json(c)`:
 
 ```json
 {
-  "plugins": [{ "package": "github:we-the-rebel-alliance/ashby-plugin#v0.0.12" }]
+  "plugins": [{ "package": "github:we-the-rebel-alliance/ashby-plugin#v0.0.13" }]
 }
 ```
 
-`v0.0.12` is a release for OpenCode 2.6.7. There is no `master`
+`v0.0.13` is a release for OpenCode 2.6.7. There is no `master`
 install: the tag carries the committed `dist/index.js` and `@we-the-rebel-alliance/plugin-contract` v0.8.3, at commit `cccf84a31421717b335bde9f7d06bf86e5a863ec`.
 
 ## Sign in

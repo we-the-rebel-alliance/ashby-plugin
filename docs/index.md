@@ -18,6 +18,7 @@ Ashby MCP server, so two accounts never share an OAuth credential, a permission 
 | Set options and access | [Configuration](configuration.md) |
 | Add a second account | [Accounts](accounts.md) |
 | Read interviews on a timer | [Automations](automations.md) |
+| Submit an interview scorecard | [Submitting a scorecard](guides/submitting-a-scorecard.md) |
 | Fix a failure | [Troubleshooting](guides/troubleshooting.md) |
 
 ## What it declares
@@ -26,10 +27,13 @@ The plugin has 32 methods of its own: `status` and `accounts_list`, which read t
 reads Ashby's MCP server for one alias, and `probe`, which reads the host's sign-in record; `feedback_form`,
 `plan_scorecard` and `submit_scorecard`, which reach Ashby's public API for a form and a scorecard; five snapshots,
 `tasks_list`, `pipeline_read`, `candidates_read`, `jobs_read` and `feedback_forms_list`; and ten preview-then-commit
-pairs, a scorecard, a note, a stage change, a new candidate, a candidate considered for a job, AI screening
+pairs: scorecard, note, stage change, a new candidate, a candidate considered for a job, AI screening
 create/version/update, feedback to Ashby's team and a revoke. There are 22 pass-through `mcp:<tool>` rows, six personal
 sources (`ashby.interviews`, `ashby.tasks`, `ashby.pipeline`, `ashby.candidates`, `ashby.jobs` and
-`ashby.feedback-forms`), one bus event (`changed`, after each own commit that writes to Ashby) and ten actions.
+`ashby.feedback-forms`), one bus event (`changed`, after each own commit that writes to Ashby) and ten actions:
+`ashby.scorecard`, `ashby.note`, `ashby.stage-change`, `ashby.candidate-create`, `ashby.candidate-consider`,
+`ashby.revoke`, `ashby.ai-screening-create`, `ashby.ai-screening-version`, `ashby.ai-screening-update` and
+`ashby.mcp-feedback`.
 `ashby.interviews` and `ashby.pipeline` advertise a bus signal for those writes; the other four sources and pass-through
 tools are pull only. The complete declaration is in [Capabilities](capabilities.md); the error codes are in
 [Errors](reference/errors.md).

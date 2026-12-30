@@ -105,6 +105,7 @@ nav:
   - Guides:
       - Accounts: accounts.md
       - Automations: automations.md
+      - Submitting a scorecard: guides/submitting-a-scorecard.md
       - Troubleshooting: guides/troubleshooting.md
   - Reference:
       - Contract: reference/contract.md

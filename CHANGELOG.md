@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.0.13] - 2026-12-30
+
+- **Docs:** aligns `README.md` to the canonical ten-section layout, moves `Submitting a scorecard` into
+  `docs/guides/submitting-a-scorecard.md`, links the guide from the README and the MkDocs navigation, and updates the
+  install pins to `v0.0.13`.
+- **Permissions and coverage:** records plugin-contract v0.8.3 allow-by-default permissions under
+  `options.access: "all"`, covers all six personal sources and all ten preview-then-commit actions in the docs and
+  skills, and removes stale forced-ask wording.
+- **Release:** bumps `package.json` and `package-lock.json` to `0.0.13`, rebuilds `dist/index.js` and refreshes the
+  conformance fixture.
+
 ## [0.0.12] - 2026-12-30
 
 - **Contract:** updates `@we-the-rebel-alliance/plugin-contract` to `v0.8.3`, commit `cccf84a31421717b335bde9f7d06bf86e5a863ec`, and rebuilds `dist/index.js`. Permissions are allow-by-default under `access: "all"`; `ask-changes` prompts for mutating methods, `read-only` denies them, and `effect: "deny"` plus the person's OpenCode permission rules always apply. Removed the manifest-level `effect: "ask"` declarations and the old `methodRequiresAsk` expectations.

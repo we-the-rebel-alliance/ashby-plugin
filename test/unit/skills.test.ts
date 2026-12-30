@@ -87,6 +87,25 @@ describe("readSkills", () => {
     expect(flatAshby).toContain("more than fifty tasks is")
     expect(flatAshby).toContain("candidates_read")
     expect(flatAshby).toContain("feedback_forms_list")
+    for (const source of ["ashby.interviews", "ashby.tasks", "ashby.pipeline", "ashby.candidates", "ashby.jobs", "ashby.feedback-forms"]) {
+      expect(flatAshby, source).toContain(source)
+    }
+    for (const action of [
+      "ashby.scorecard",
+      "ashby.note",
+      "ashby.stage-change",
+      "ashby.candidate-create",
+      "ashby.candidate-consider",
+      "ashby.revoke",
+      "ashby.ai-screening-create",
+      "ashby.ai-screening-version",
+      "ashby.ai-screening-update",
+      "ashby.mcp-feedback",
+    ]) {
+      expect(flatWrite, action).toContain(action)
+    }
+    expect(flatWrite).toContain('`options.access: "all"`')
+    expect(flatAshby).toContain('`options.access: "all"`')
   })
 
   test("YAML block scalars are folded, literal or stripped as YAML specifies", () => {

@@ -62,7 +62,9 @@ OpenCode is not `2.6.7`. The plugin starts and reports untested status; install 
 
 ## A change was declined or the outcome is uncertain
 
-A declined `PERMISSION_DENIED` means nothing was written: do not ask again or route around it. If a scorecard commit
+Under `options.access: "all"` a non-denied change runs by default and the person's OpenCode rules may ask or deny it;
+`ask-changes` asks at each mutating method, and `read-only` denies every change. A declined `PERMISSION_DENIED` means
+nothing was written: do not ask again or route around it. If a scorecard commit
 answers `UNAVAILABLE` after Ashby accepted the request (for example with no form instance), the outcome is uncertain:
 the plan is consumed, a retry is `PLAN_USED`, and the plugin never dispatches a second submission automatically. Read
 the scorecard in Ashby's web app before planning a new one.
