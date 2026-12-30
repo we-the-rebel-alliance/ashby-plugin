@@ -123,6 +123,38 @@ const PIPELINE_ANSWER = {
 /** The active job ids `filter_records` answers, which the pipeline read discovers when it is given none. */
 const JOBS_ANSWER = { results: [{ id: "job-platform" }, { id: "job-data" }] }
 
+/** The candidates, jobs and forms the public API list endpoints answer for the directory snapshots. */
+const CANDIDATES_ANSWER = [
+  {
+    id: CANDIDATE,
+    name: "Robin Example",
+    primaryEmailAddress: { value: "robin@example.test", type: "Personal", isPrimary: true },
+    company: "Example Co",
+    position: "Engineer",
+    createdAt: "2026-11-01T10:00:00.000Z",
+  },
+]
+const JOBS_LIST_ANSWER = [
+  {
+    id: JOB,
+    title: "Platform Engineer",
+    status: "Open",
+    employmentType: "FullTime",
+    confidential: false,
+    createdAt: "2026-11-01T10:00:00.000Z",
+    updatedAt: "2026-11-02T10:00:00.000Z",
+  },
+]
+const FORMS_ANSWER = [
+  {
+    id: FORM,
+    title: "Interview Scorecard",
+    isArchived: false,
+    isDefaultForm: true,
+    interviewId: null,
+  },
+]
+
 /** The plan inputs each action's preview is recorded from. */
 const ACTION_INPUTS = {
   plan_scorecard: { applicationId: APPLICATION, formDefinitionId: FORM, score: 4, text: "Strong systems design, clear trade-offs." },
@@ -130,6 +162,10 @@ const ACTION_INPUTS = {
   plan_stage_change: { applicationId: APPLICATION, stageId: "stage-onsite-01" },
   plan_candidate_create: { name: "Robin Example", email: "robin@example.test" },
   plan_candidate_consider: { candidateId: CANDIDATE, jobId: JOB },
+  plan_ai_screening_create: { internalTitle: "Platform screening", externalTitle: "Platform role screen" },
+  plan_ai_screening_version: { aiInterviewerId: "ai-1001", source: "blank" },
+  plan_ai_screening_update: { versionId: "ver-2002", operations: [{ action: "add_section", name: "Scale" }] },
+  plan_mcp_feedback: { feedback: "The filter_records tool needs a clearer date example." },
   plan_revoke: {},
 } as const
 
@@ -246,7 +282,14 @@ describe("the conformance recording", () => {
         },
       },
       env: { ASHBY_WORK_API_KEY: "fixture-example-key-work-0123456789", ASHBY_PERSONAL_API_KEY: "fixture-example-key-personal-01" },
-      api: { form: FORM_ANSWER, users: { "ana@example.test": { id: PERSON } }, submit: SUBMITTED },
+      api: {
+        form: FORM_ANSWER,
+        users: { "ana@example.test": { id: PERSON } },
+        submit: SUBMITTED,
+        candidates: CANDIDATES_ANSWER,
+        jobs: JOBS_LIST_ANSWER,
+        forms: FORMS_ANSWER,
+      },
     })
     try {
       // The two account refusals, before any provider read.
@@ -316,6 +359,12 @@ describe("the conformance recording", () => {
       expect(probeResultProblems(taskProbe, { source: "tasks", account: "work" })).toEqual([])
       const pipelineProbe = page(await harness.callTool("probe", { source: "pipeline", account: "work" }))
       expect(probeResultProblems(pipelineProbe, { source: "pipeline", account: "work" })).toEqual([])
+      const candidatesProbe = page(await harness.callTool("probe", { source: "candidates", account: "work" }))
+      expect(probeResultProblems(candidatesProbe, { source: "candidates", account: "work" })).toEqual([])
+      const jobsProbe = page(await harness.callTool("probe", { source: "jobs", account: "work" }))
+      expect(probeResultProblems(jobsProbe, { source: "jobs", account: "work" })).toEqual([])
+      const formsProbe = page(await harness.callTool("probe", { source: "feedback-forms", account: "work" }))
+      expect(probeResultProblems(formsProbe, { source: "feedback-forms", account: "work" })).toEqual([])
 
       const form = page(await harness.callTool("feedback_form", { account: "work", feedbackFormDefinitionId: FORM }))
       expect(form).toMatchObject({ account: "work", id: FORM, ratingPath: "technical_score", textPath: "feedback" })
@@ -385,6 +434,14 @@ describe("the conformance recording", () => {
         "INPUT_INVALID",
       )
 
+      // The three API directory snapshots, read through the fake public API.
+      const candidates = page(await harness.callTool("candidates_read", { account: "work" }))
+      const jobs = page(await harness.callTool("jobs_read", { account: "work" }))
+      const forms = page(await harness.callTool("feedback_forms_list", { account: "work" }))
+      expect((candidates["data"] as { rows: unknown[] }).rows).toHaveLength(1)
+      expect((jobs["data"] as { rows: unknown[] }).rows).toHaveLength(1)
+      expect((forms["data"] as { items: unknown[] }).items).toHaveLength(1)
+
       // Each action's preview, and every write's commit, in the shape §8 records.
       const actions: { id: string; preview: { answer: unknown }; commit: { answer: unknown } }[] = []
       const previewOf = (answer: Record<string, unknown>) =>
@@ -411,10 +468,23 @@ describe("the conformance recording", () => {
         "ashby.candidate-create",
         "ashby.candidate-consider",
         "ashby.revoke",
+        "ashby.ai-screening-create",
+        "ashby.ai-screening-version",
+        "ashby.ai-screening-update",
+        "ashby.mcp-feedback",
       ])
       // Each commit ran the one tool its action declares, under the account's own alias.
       const written = new Set(harness.callsOf("work").map((call) => call.tool))
-      for (const tool of ["add_note_to_candidate", "change_application_stage", "create_candidate", "consider_candidate_for_job"])
+      for (const tool of [
+        "add_note_to_candidate",
+        "change_application_stage",
+        "create_candidate",
+        "consider_candidate_for_job",
+        "create_ai_interviewer",
+        "create_ai_interviewer_version",
+        "update_ai_interviewer_outline",
+        "submit_mcp_feedback",
+      ])
         expect({ tool, ran: written.has(tool) }).toEqual({ tool, ran: true })
 
       // The plugin installs no per-request hook. Its one write, the scorecard commit, emits changed for the source.
@@ -426,7 +496,7 @@ describe("the conformance recording", () => {
 
       const raw = {
         $comment:
-          "Recorded by test/conformance/fixture.test.ts through the plugin's real handlers, provider and register, over a fake Ashby MCP transport and a fake Ashby public API. This is a synthetic recording: two mcp accounts (work and personal), one events source and its probe, status, two snapshots, one feedback form, six actions' previews and commits, the host key and its five grant cases, with every person, job, id, link, key and message invented.",
+          "Recorded by test/conformance/fixture.test.ts through the plugin's real handlers, provider and register, over a fake Ashby MCP transport and a fake Ashby public API. This is a synthetic recording: two mcp accounts (work and personal), one events source and its probe, status, five snapshots and their probes, one feedback form, ten actions' previews and commits, the host key and its five grant cases, with every person, job, id, link, key and message invented.",
         plugin: packageName,
         accounts: {
           real: false,
@@ -478,6 +548,18 @@ describe("the conformance recording", () => {
             // The restricted scope read inherits its granted job_ids set and never widens to the active-job discovery.
             scoped: { input: { source: "pipeline", account: "work", scope: { job_ids: ["job-platform"] } }, answer: scoped },
             probe: { input: { source: "pipeline", account: "work" }, answer: pipelineProbe },
+          },
+          "ashby.candidates": {
+            snapshot: { input: { source: "candidates", account: "work" }, answer: candidates },
+            probe: { input: { source: "candidates", account: "work" }, answer: candidatesProbe },
+          },
+          "ashby.jobs": {
+            snapshot: { input: { source: "jobs", account: "work" }, answer: jobs },
+            probe: { input: { source: "jobs", account: "work" }, answer: jobsProbe },
+          },
+          "ashby.feedback-forms": {
+            snapshot: { input: { source: "feedback-forms", account: "work" }, answer: forms },
+            probe: { input: { source: "feedback-forms", account: "work" }, answer: formsProbe },
           },
         },
         // Each action's preview and its commit, as §8 records them, plus the RPC inputs T1 replays.

@@ -1,5 +1,5 @@
 /**
- * The five typed Ashby writes, each previewed and then committed (contract §8).
+ * The typed Ashby writes, each previewed and then committed (contract §8).
  *
  * Every pair has the same shape. The preview validates the input, writes nothing and calls neither Ashby nor its MCP
  * server; it answers the exact values the commit would send, the account, who it reaches and what changes, and the
@@ -220,6 +220,103 @@ const COMMIT_REVOKE = {
   additionalProperties: false,
 } as const
 
+const COMMIT_AI_CREATE = {
+  type: "object",
+  properties: {
+    account: { type: "string", minLength: 1 },
+    internalTitle: { type: "string", minLength: 1 },
+    externalTitle: { type: "string", minLength: 1 },
+    interviewerId: { type: "string", minLength: 1 },
+    created: { type: "boolean" },
+    trust: { type: "string", enum: ["untrusted"] },
+  },
+  required: ["account", "internalTitle", "created", "trust"],
+  additionalProperties: false,
+} as const
+
+const COMMIT_AI_VERSION = {
+  type: "object",
+  properties: {
+    account: { type: "string", minLength: 1 },
+    aiInterviewerId: { type: "string", minLength: 1 },
+    source: { type: "string", enum: ["blank", "copy"] },
+    copyFromVersionId: { type: "string", minLength: 1 },
+    label: { type: "string", minLength: 1 },
+    versionId: { type: "string", minLength: 1 },
+    allowAdditionalDraft: { type: "boolean" },
+    created: { type: "boolean" },
+    trust: { type: "string", enum: ["untrusted"] },
+  },
+  required: ["account", "aiInterviewerId", "source", "created", "trust"],
+  additionalProperties: false,
+} as const
+
+const OUTLINE_OPERATION = {
+  type: "object",
+  properties: {
+    action: { type: "string", enum: ["add_section", "edit_section", "remove_section", "add_topic", "edit_topic", "remove_topic", "duplicate_topic"] },
+    ref: { type: "string", minLength: 1, maxLength: 200 },
+    sectionId: { type: "string", minLength: 1, maxLength: 200 },
+    topicId: { type: "string", minLength: 1, maxLength: 200 },
+    afterSectionId: { type: "string", minLength: 1, maxLength: 200 },
+    afterTopicId: { type: "string", minLength: 1, maxLength: 200 },
+    placeFirst: { type: "boolean" },
+    name: { type: "string", minLength: 1, maxLength: 200 },
+    topicType: { type: "string", enum: ["competency", "criteria", "open_ended"] },
+    question: { type: "string", minLength: 1, maxLength: 2000 },
+    competency: {
+      type: "object",
+      properties: {
+        requirements: { type: "string", minLength: 1, maxLength: 4000 },
+        personalizeQuestion: { type: "boolean" },
+        probeDepth: { type: "number", minimum: 0, maximum: 2 },
+      },
+      additionalProperties: false,
+    },
+    criteria: {
+      type: "object",
+      properties: {
+        criteriaType: { type: "string", enum: ["Affirmative", "Negative", "Custom"] },
+        customPrompt: { type: "string", minLength: 1, maxLength: 1000 },
+      },
+      additionalProperties: false,
+    },
+    openEnded: {
+      type: "object",
+      properties: { personalizeQuestion: { type: "boolean" } },
+      additionalProperties: false,
+    },
+  },
+  required: ["action"],
+  additionalProperties: false,
+} as const
+
+const COMMIT_AI_UPDATE = {
+  type: "object",
+  properties: {
+    account: { type: "string", minLength: 1 },
+    versionId: { type: "string", minLength: 1 },
+    operations: { type: "array", minItems: 1, maxItems: 25, items: OUTLINE_OPERATION },
+    operationCount: { type: "integer", minimum: 1, maximum: 25 },
+    updated: { type: "boolean" },
+    trust: { type: "string", enum: ["untrusted"] },
+  },
+  required: ["account", "versionId", "operations", "operationCount", "updated", "trust"],
+  additionalProperties: false,
+} as const
+
+const COMMIT_MCP_FEEDBACK = {
+  type: "object",
+  properties: {
+    account: { type: "string", minLength: 1 },
+    feedback: { type: "string", minLength: 1 },
+    sent: { type: "boolean" },
+    trust: { type: "string", enum: ["untrusted"] },
+  },
+  required: ["account", "feedback", "sent", "trust"],
+  additionalProperties: false,
+} as const
+
 const EMPTY_INPUT = { type: "object", properties: {}, additionalProperties: false } as const
 
 /**
@@ -231,6 +328,10 @@ export const COMMIT_OUTPUTS = {
   commit_stage_change: COMMIT_STAGE,
   commit_candidate_create: COMMIT_CREATE,
   commit_candidate_consider: COMMIT_CONSIDER,
+  commit_ai_screening_create: COMMIT_AI_CREATE,
+  commit_ai_screening_version: COMMIT_AI_VERSION,
+  commit_ai_screening_update: COMMIT_AI_UPDATE,
+  commit_mcp_feedback: COMMIT_MCP_FEEDBACK,
   revoke: COMMIT_REVOKE,
 } as const
 
@@ -781,6 +882,617 @@ export function createCommitCandidateConsiderHandler(parts: ActionParts): Method
       await parts.provider.tool(call, "consider_candidate_for_job", { candidateId, jobId, reason: CONSIDER_REASON })
       await call.bus.emit("changed", { capability: PIPELINE, account: call.account, reason: "candidate" })
       return { account: call.account, candidateId, jobId, applied: true, trust: "untrusted" as const }
+    },
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// AI screening interviewers: create, version and outline update
+// ---------------------------------------------------------------------------------------------------------------
+
+const AI_CREATE_INPUT = {
+  type: "object",
+  properties: {
+    internalTitle: { type: "string", minLength: 1, maxLength: ID_MAX, title: "Internal title", description: "Title shown to your team in Ashby." },
+    externalTitle: {
+      type: "string",
+      minLength: 1,
+      maxLength: ID_MAX,
+      title: "External title",
+      description: "Optional title shown to candidates; defaults to the internal title.",
+    },
+  },
+  required: ["internalTitle"],
+  additionalProperties: false,
+} as const
+
+const AI_VERSION_INPUT = {
+  type: "object",
+  properties: {
+    aiInterviewerId: {
+      type: "string",
+      minLength: 1,
+      maxLength: ID_MAX,
+      title: "AI interviewer",
+      description: "The AI interviewer's id, as Ashby's tools give it.",
+    },
+    source: { type: "string", enum: ["blank", "copy"], title: "Source", description: "Either blank or copy, as Ashby names the draft source." },
+    copyFromVersionId: {
+      type: "string",
+      minLength: 1,
+      maxLength: ID_MAX,
+      title: "Version to copy",
+      description: "Optional version id to copy when source is copy.",
+    },
+    label: { type: "string", minLength: 1, maxLength: ID_MAX, title: "Label", description: "Optional label for the draft version." },
+    allowAdditionalDraft: {
+      type: "boolean",
+      title: "Allow another draft",
+      description: "Create a draft even if the interviewer already has one; set only when the person asked for another draft.",
+    },
+  },
+  required: ["aiInterviewerId", "source"],
+  additionalProperties: false,
+} as const
+
+const AI_UPDATE_INPUT = {
+  type: "object",
+  properties: {
+    versionId: {
+      type: "string",
+      minLength: 1,
+      maxLength: ID_MAX,
+      title: "Draft version",
+      description: "The draft version id from an AI interviewer's details or create call.",
+    },
+    operations: {
+      type: "array",
+      minItems: 1,
+      maxItems: 25,
+      title: "Operations",
+      description: "Outline operations to apply in order, one to twenty-five.",
+      items: {
+        ...OUTLINE_OPERATION,
+        properties: {
+          action: { ...OUTLINE_OPERATION.properties.action, title: "Action", description: "Which outline change to make." },
+          ref: {
+            ...OUTLINE_OPERATION.properties.ref,
+            title: "Reference",
+            description: "Optional name for a created section or topic that later operations can point at as ref:<ref>.",
+          },
+          sectionId: { ...OUTLINE_OPERATION.properties.sectionId, title: "Section", description: "Section id or ref:<ref> the operation targets." },
+          topicId: { ...OUTLINE_OPERATION.properties.topicId, title: "Topic", description: "Topic id or ref:<ref> the operation targets." },
+          afterSectionId: { ...OUTLINE_OPERATION.properties.afterSectionId, title: "After section", description: "Place the section after this section." },
+          afterTopicId: { ...OUTLINE_OPERATION.properties.afterTopicId, title: "After topic", description: "Place the topic after this topic." },
+          placeFirst: {
+            ...OUTLINE_OPERATION.properties.placeFirst,
+            title: "Place first",
+            description: "Place the section or topic first; exclusive with the after fields.",
+          },
+          name: { ...OUTLINE_OPERATION.properties.name, title: "Name", description: "Section or topic name, required for add_section and add_topic." },
+          topicType: { ...OUTLINE_OPERATION.properties.topicType, title: "Topic type", description: "How the new topic's answers are judged." },
+          question: { ...OUTLINE_OPERATION.properties.question, title: "Question", description: "Question the AI interviewer asks for this topic." },
+          competency: {
+            ...OUTLINE_OPERATION.properties.competency,
+            title: "Competency fields",
+            description: "Competency topic fields.",
+            properties: {
+              requirements: {
+                ...OUTLINE_OPERATION.properties.competency.properties.requirements,
+                title: "Requirements",
+                description: "What a great answer demonstrates for this skill.",
+              },
+              personalizeQuestion: {
+                ...OUTLINE_OPERATION.properties.competency.properties.personalizeQuestion,
+                title: "Personalize question",
+                description: "Tailor the question using resume details.",
+              },
+              probeDepth: {
+                ...OUTLINE_OPERATION.properties.competency.properties.probeDepth,
+                title: "Probe depth",
+                description: "Follow-up depth from 0 to 2.",
+              },
+            },
+          },
+          criteria: {
+            ...OUTLINE_OPERATION.properties.criteria,
+            title: "Criteria fields",
+            description: "Criteria topic fields.",
+            properties: {
+              criteriaType: { ...OUTLINE_OPERATION.properties.criteria.properties.criteriaType, title: "Criteria type", description: "How the answer passes." },
+              customPrompt: {
+                ...OUTLINE_OPERATION.properties.criteria.properties.customPrompt,
+                title: "Custom prompt",
+                description: "Pass condition for a Custom criteria topic.",
+              },
+            },
+          },
+          openEnded: {
+            ...OUTLINE_OPERATION.properties.openEnded,
+            title: "Open-ended fields",
+            description: "Open-ended topic fields.",
+            properties: {
+              personalizeQuestion: {
+                ...OUTLINE_OPERATION.properties.openEnded.properties.personalizeQuestion,
+                title: "Personalize question",
+                description: "Tailor the question using resume details.",
+              },
+            },
+          },
+        },
+        title: "Outline operation",
+        description: "One change to a draft AI screening outline.",
+      },
+    },
+  },
+  required: ["versionId", "operations"],
+  additionalProperties: false,
+} as const
+
+const MCP_FEEDBACK_INPUT = {
+  type: "object",
+  properties: {
+    feedback: {
+      type: "string",
+      minLength: 1,
+      maxLength: 4000,
+      title: "Feedback",
+      description: "The feedback text to send to Ashby's team; write for an engineer and include no candidate data.",
+    },
+  },
+  required: ["feedback"],
+  additionalProperties: false,
+} as const
+
+const AI_CREATE_REASON = "Create an AI screening interviewer because the signed-in user asked for it."
+const AI_VERSION_REASON = "Create a draft AI screening interviewer version because the signed-in user asked for it."
+const AI_UPDATE_REASON = "Edit a draft AI screening outline because the signed-in user asked for it."
+const MCP_FEEDBACK_REASON = "Report a limitation or problem to Ashby's MCP team because the signed-in user asked for it."
+
+/** The eight outline actions Ashby's live tool accepts. */
+const OUTLINE_ACTIONS = new Set(["add_section", "edit_section", "remove_section", "add_topic", "edit_topic", "remove_topic", "duplicate_topic"])
+const OUTLINE_KEYS = new Set([
+  "action",
+  "ref",
+  "sectionId",
+  "topicId",
+  "afterSectionId",
+  "afterTopicId",
+  "placeFirst",
+  "name",
+  "topicType",
+  "question",
+  "competency",
+  "criteria",
+  "openEnded",
+])
+
+/** One optional bounded string in an outline operation, trimmed and refused when blank or over-long. */
+function outlineText(value: unknown, field: string, max: number, code: "INPUT_INVALID" | "PLAN_INVALID"): string | undefined {
+  if (value === undefined) return undefined
+  if (typeof value !== "string") {
+    throw new RegisterError(refusal(code, `${field} is not text`, `Pass ${field} as text, or leave it out.`))
+  }
+  const found = value.trim()
+  if (found === "" || found.length > max) {
+    throw new RegisterError(refusal(code, `${field} must be 1 to ${max} characters`, `Pass ${field} within that length, or leave it out.`))
+  }
+  return found
+}
+
+function outlineBoolean(value: unknown, field: string, code: "INPUT_INVALID" | "PLAN_INVALID"): boolean | undefined {
+  if (value === undefined) return undefined
+  if (typeof value !== "boolean") throw new RegisterError(refusal(code, `${field} is not true or false`, `Pass ${field} as a boolean, or leave it out.`))
+  return value
+}
+
+/** One outline operation, normalized to the fields Ashby's live tool accepts. */
+function outlineOperationOf(raw: unknown, index: number, code: "INPUT_INVALID" | "PLAN_INVALID"): Record<string, unknown> {
+  if (!record(raw)) {
+    throw new RegisterError(refusal(code, `operation ${index + 1} is not an object`, "Pass each outline operation as a JSON object."))
+  }
+  for (const key of Object.keys(raw)) {
+    if (!OUTLINE_KEYS.has(key)) {
+      throw new RegisterError(refusal(code, `operation ${index + 1} carries unknown field ${key}`, "Use only fields Ashby's outline tool accepts."))
+    }
+  }
+  const action = raw["action"]
+  if (typeof action !== "string" || !OUTLINE_ACTIONS.has(action)) {
+    throw new RegisterError(
+      refusal(
+        code,
+        `operation ${index + 1} names no outline action`,
+        "Use one of add_section, edit_section, remove_section, add_topic, edit_topic, remove_topic or duplicate_topic.",
+      ),
+    )
+  }
+  const operation: Record<string, unknown> = { action }
+  const strings: readonly [string, number][] = [
+    ["ref", ID_MAX],
+    ["sectionId", ID_MAX],
+    ["topicId", ID_MAX],
+    ["afterSectionId", ID_MAX],
+    ["afterTopicId", ID_MAX],
+    ["name", ID_MAX],
+    ["question", 2000],
+  ]
+  for (const [field, max] of strings) {
+    const value = outlineText(raw[field], `${field} on operation ${index + 1}`, max, code)
+    if (value !== undefined) operation[field] = value
+  }
+  const placeFirst = outlineBoolean(raw["placeFirst"], `placeFirst on operation ${index + 1}`, code)
+  if (placeFirst !== undefined) operation["placeFirst"] = placeFirst
+  const topicType = raw["topicType"]
+  if (topicType !== undefined) {
+    if (topicType !== "competency" && topicType !== "criteria" && topicType !== "open_ended") {
+      throw new RegisterError(refusal(code, `topicType on operation ${index + 1} is not competency, criteria or open_ended`, "Use one of Ashby's topic types."))
+    }
+    operation["topicType"] = topicType
+  }
+  const competency = raw["competency"]
+  if (competency !== undefined) {
+    if (!record(competency))
+      throw new RegisterError(refusal(code, `competency on operation ${index + 1} is not an object`, "Pass competency fields as an object."))
+    const allowed = new Set(["requirements", "personalizeQuestion", "probeDepth"])
+    for (const key of Object.keys(competency)) {
+      if (!allowed.has(key))
+        throw new RegisterError(
+          refusal(code, `competency on operation ${index + 1} carries unknown field ${key}`, "Use only requirements, personalizeQuestion and probeDepth."),
+        )
+    }
+    const fields: Record<string, unknown> = {}
+    const req = outlineText(competency["requirements"], `competency.requirements on operation ${index + 1}`, 4000, code)
+    if (req !== undefined) fields["requirements"] = req
+    const personalize = outlineBoolean(competency["personalizeQuestion"], `competency.personalizeQuestion on operation ${index + 1}`, code)
+    if (personalize !== undefined) fields["personalizeQuestion"] = personalize
+    const depth = competency["probeDepth"]
+    if (depth !== undefined) {
+      if (typeof depth !== "number" || !Number.isFinite(depth) || depth < 0 || depth > 2) {
+        throw new RegisterError(
+          refusal(code, `competency.probeDepth on operation ${index + 1} is not between 0 and 2`, "Pass probeDepth as a number from 0 to 2."),
+        )
+      }
+      fields["probeDepth"] = depth
+    }
+    operation["competency"] = fields
+  }
+  const criteria = raw["criteria"]
+  if (criteria !== undefined) {
+    if (!record(criteria)) throw new RegisterError(refusal(code, `criteria on operation ${index + 1} is not an object`, "Pass criteria fields as an object."))
+    const allowed = new Set(["criteriaType", "customPrompt"])
+    for (const key of Object.keys(criteria)) {
+      if (!allowed.has(key))
+        throw new RegisterError(refusal(code, `criteria on operation ${index + 1} carries unknown field ${key}`, "Use only criteriaType and customPrompt."))
+    }
+    const fields: Record<string, unknown> = {}
+    const type = criteria["criteriaType"]
+    if (type !== undefined) {
+      if (type !== "Affirmative" && type !== "Negative" && type !== "Custom") {
+        throw new RegisterError(
+          refusal(code, `criteria.criteriaType on operation ${index + 1} is not Affirmative, Negative or Custom`, "Use one of Ashby's criteria types."),
+        )
+      }
+      fields["criteriaType"] = type
+    }
+    const prompt = outlineText(criteria["customPrompt"], `criteria.customPrompt on operation ${index + 1}`, 1000, code)
+    if (prompt !== undefined) fields["customPrompt"] = prompt
+    operation["criteria"] = fields
+  }
+  const openEnded = raw["openEnded"]
+  if (openEnded !== undefined) {
+    if (!record(openEnded))
+      throw new RegisterError(refusal(code, `openEnded on operation ${index + 1} is not an object`, "Pass openEnded fields as an object."))
+    for (const key of Object.keys(openEnded)) {
+      if (key !== "personalizeQuestion")
+        throw new RegisterError(refusal(code, `openEnded on operation ${index + 1} carries unknown field ${key}`, "Use only personalizeQuestion."))
+    }
+    const personalize = outlineBoolean(openEnded["personalizeQuestion"], `openEnded.personalizeQuestion on operation ${index + 1}`, code)
+    operation["openEnded"] = personalize === undefined ? {} : { personalizeQuestion: personalize }
+  }
+  return operation
+}
+
+function outlineOperationsOf(value: unknown, code: "INPUT_INVALID" | "PLAN_INVALID"): Record<string, unknown>[] {
+  if (!Array.isArray(value) || value.length === 0 || value.length > 25) {
+    throw new RegisterError(refusal(code, "operations must name 1 to 25 outline operations", "Pass one to twenty-five outline operations in one call."))
+  }
+  return value.map((entry, index) => outlineOperationOf(entry, index, code))
+}
+
+/** One preview line naming an outline operation without echoing a whole question. */
+function outlineOperationLine(operation: Readonly<Record<string, unknown>>, index: number): string {
+  const label = typeof operation["name"] === "string" ? ` "${operation["name"]}"` : ""
+  const section = typeof operation["sectionId"] === "string" ? ` in section ${operation["sectionId"]}` : ""
+  const topic = typeof operation["topicId"] === "string" ? ` topic ${operation["topicId"]}` : ""
+  return `${index + 1}. ${String(operation["action"])}${label}${section}${topic}.`
+}
+
+/** `plan_ai_screening_create`: preview creating a blank AI screening interviewer. */
+export function createPlanAiScreeningCreateHandler(provider: Provider): MethodHandler {
+  return {
+    description:
+      "Preview creating one blank AI screening interviewer, without calling Ashby. Inputs: account, internalTitle, optional externalTitle. Returns the planId commit_ai_screening_create commits through create_ai_interviewer.",
+    input: AI_CREATE_INPUT,
+    output: COMMIT_AI_CREATE,
+    async run(input, call) {
+      const internalTitle = requiredText(input["internalTitle"], "internalTitle", ID_MAX)
+      const externalTitle = optionalText(input, "externalTitle", ID_MAX)
+      const ownerDigest = ownerDigestOf(await provider.owner(call.account))
+      return {
+        method: "commit_ai_screening_create",
+        output: {
+          account: call.account,
+          internalTitle,
+          ...(externalTitle === undefined ? {} : { externalTitle }),
+          created: true,
+          trust: "untrusted" as const,
+        },
+        private: { ownerDigest },
+        changes: changesOf(
+          `Create a blank AI screening interviewer with the internal title "${internalTitle}"${externalTitle === undefined ? "" : ` and the external title "${externalTitle}"`}.`,
+          "It starts as an empty draft outline, which the hiring team sees; nothing reaches a candidate until someone publishes it and assigns it to a job in Ashby.",
+        ),
+        cost: "Creating an AI screening interviewer is free; Ashby's own rate limits apply.",
+        trust: "untrusted" as const,
+      }
+    },
+  }
+}
+
+/** `commit_ai_screening_create`: create the interviewer plan_ai_screening_create previewed. */
+export function createCommitAiScreeningCreateHandler(parts: ActionParts): MethodHandler {
+  return {
+    description:
+      "Commit the AI screening interviewer plan_ai_screening_create previewed using create_ai_interviewer, as the account's Ashby user. Input: planId only. Refuses a missing, drifted or other-account plan and replays a completed plan.",
+    input: COMMIT_INPUT,
+    output: COMMIT_AI_CREATE,
+    async run(_input, call) {
+      const output = storedPlan(call, "commit_ai_screening_create")
+      const internalTitle = text(output["internalTitle"])
+      const externalTitle = text(output["externalTitle"])
+      if (internalTitle === undefined || internalTitle.length > ID_MAX || (externalTitle !== undefined && externalTitle.length > ID_MAX)) {
+        throw new RegisterError(refusal("PLAN_INVALID", "the stored plan carries no internal title", "Plan the interviewer again, then commit the new planId."))
+      }
+      await verifyOwner(call, parts.provider)
+      const answer = await parts.provider.tool(call, "create_ai_interviewer", {
+        internalTitle,
+        ...(externalTitle === undefined ? {} : { externalTitle }),
+        reason: AI_CREATE_REASON,
+      })
+      const interviewerId = idIn(answer, ["aiInterviewerId", "interviewerId", "id"])
+      return {
+        account: call.account,
+        internalTitle,
+        ...(externalTitle === undefined ? {} : { externalTitle }),
+        ...(interviewerId === undefined ? {} : { interviewerId }),
+        created: true,
+        trust: "untrusted" as const,
+      }
+    },
+  }
+}
+
+/** `plan_ai_screening_version`: preview creating a blank or copied AI screening draft version. */
+export function createPlanAiScreeningVersionHandler(provider: Provider): MethodHandler {
+  return {
+    description:
+      "Preview creating a blank or copied draft version of one AI screening interviewer, without calling Ashby. Inputs: account, aiInterviewerId, source, optional copyFromVersionId, label and allowAdditionalDraft. Returns the planId commit_ai_screening_version commits.",
+    input: AI_VERSION_INPUT,
+    output: COMMIT_AI_VERSION,
+    async run(input, call) {
+      const aiInterviewerId = idOf(input["aiInterviewerId"], "aiInterviewerId")
+      const source = input["source"]
+      if (source !== "blank" && source !== "copy") {
+        throw new RegisterError(refusal("INPUT_INVALID", 'source must be "blank" or "copy"', 'Pass source as "blank" or "copy".'))
+      }
+      const copyFromVersionId = optionalText(input, "copyFromVersionId", ID_MAX)
+      if (source === "blank" && copyFromVersionId !== undefined) {
+        throw new RegisterError(
+          refusal("INPUT_INVALID", "copyFromVersionId is only valid with source copy", 'Leave copyFromVersionId out when source is "blank".'),
+        )
+      }
+      const label = optionalText(input, "label", ID_MAX)
+      const allow = input["allowAdditionalDraft"]
+      if (allow !== undefined && typeof allow !== "boolean") {
+        throw new RegisterError(
+          refusal("INPUT_INVALID", "allowAdditionalDraft is not true or false", "Pass allowAdditionalDraft as a boolean, or leave it out."),
+        )
+      }
+      const allowAdditionalDraft = allow === true
+      const ownerDigest = ownerDigestOf(await provider.owner(call.account))
+      const described =
+        source === "copy"
+          ? `Copy ${copyFromVersionId === undefined ? "the active version" : `version ${copyFromVersionId}`} as a new draft of AI interviewer ${aiInterviewerId}`
+          : `Create a blank draft version of AI interviewer ${aiInterviewerId}`
+      return {
+        method: "commit_ai_screening_version",
+        output: {
+          account: call.account,
+          aiInterviewerId,
+          source,
+          ...(copyFromVersionId === undefined ? {} : { copyFromVersionId }),
+          ...(label === undefined ? {} : { label }),
+          ...(allowAdditionalDraft ? { allowAdditionalDraft: true } : {}),
+          created: true,
+          trust: "untrusted" as const,
+        },
+        private: { ownerDigest },
+        changes: changesOf(
+          `${described}${label === undefined ? "" : ` labelled "${label}"`}.`,
+          ...(allowAdditionalDraft ? ["Ashby may create another draft even though one already exists."] : []),
+          "It changes only a draft; the hiring team sees it, and nothing reaches a candidate until someone publishes it and assigns it to a job in Ashby.",
+        ),
+        cost: "Creating a draft version is free; Ashby's own rate limits apply.",
+        trust: "untrusted" as const,
+      }
+    },
+  }
+}
+
+/** `commit_ai_screening_version`: create the draft version plan_ai_screening_version previewed. */
+export function createCommitAiScreeningVersionHandler(parts: ActionParts): MethodHandler {
+  return {
+    description:
+      "Commit the AI screening draft plan_ai_screening_version previewed using create_ai_interviewer_version, as the account's Ashby user. Input: planId only. Refuses a missing, drifted or other-account plan and replays a completed plan.",
+    input: COMMIT_INPUT,
+    output: COMMIT_AI_VERSION,
+    async run(_input, call) {
+      const output = storedPlan(call, "commit_ai_screening_version")
+      const aiInterviewerId = text(output["aiInterviewerId"])
+      const source = output["source"]
+      if (
+        aiInterviewerId === undefined ||
+        aiInterviewerId.length > ID_MAX ||
+        (source !== "blank" && source !== "copy") ||
+        (output["label"] !== undefined && (typeof output["label"] !== "string" || output["label"].length > ID_MAX)) ||
+        (output["allowAdditionalDraft"] !== undefined && typeof output["allowAdditionalDraft"] !== "boolean")
+      ) {
+        throw new RegisterError(
+          refusal("PLAN_INVALID", "the stored plan carries no valid draft version", "Plan the version again, then commit the new planId."),
+        )
+      }
+      const copyFromVersionId = text(output["copyFromVersionId"])
+      if ((source === "blank" && copyFromVersionId !== undefined) || (copyFromVersionId !== undefined && copyFromVersionId.length > ID_MAX)) {
+        throw new RegisterError(
+          refusal("PLAN_INVALID", "the stored plan carries an invalid version to copy", "Plan the version again, then commit the new planId."),
+        )
+      }
+      const label = text(output["label"])
+      const allowAdditionalDraft = output["allowAdditionalDraft"] === true
+      await verifyOwner(call, parts.provider)
+      const answer = await parts.provider.tool(call, "create_ai_interviewer_version", {
+        aiInterviewerId,
+        source,
+        ...(copyFromVersionId === undefined ? {} : { copyFromVersionId }),
+        ...(label === undefined ? {} : { label }),
+        ...(allowAdditionalDraft ? { allowAdditionalDraft: true } : {}),
+        reason: AI_VERSION_REASON,
+      })
+      const versionId = idIn(answer, ["versionId", "aiInterviewerVersionId", "id"])
+      return {
+        account: call.account,
+        aiInterviewerId,
+        source,
+        ...(copyFromVersionId === undefined ? {} : { copyFromVersionId }),
+        ...(label === undefined ? {} : { label }),
+        ...(versionId === undefined ? {} : { versionId }),
+        ...(allowAdditionalDraft ? { allowAdditionalDraft: true } : {}),
+        created: true,
+        trust: "untrusted" as const,
+      }
+    },
+  }
+}
+
+/** `plan_ai_screening_update`: preview one or more operations on a draft AI screening outline. */
+export function createPlanAiScreeningUpdateHandler(provider: Provider): MethodHandler {
+  return {
+    description:
+      "Preview one to twenty-five add, edit, remove or duplicate operations on one draft AI screening outline, without calling Ashby. Inputs: account, versionId, operations. Returns the planId commit_ai_screening_update commits.",
+    input: AI_UPDATE_INPUT,
+    output: COMMIT_AI_UPDATE,
+    async run(input, call) {
+      const versionId = idOf(input["versionId"], "versionId")
+      const operations = outlineOperationsOf(input["operations"], "INPUT_INVALID")
+      const ownerDigest = ownerDigestOf(await provider.owner(call.account))
+      return {
+        method: "commit_ai_screening_update",
+        output: {
+          account: call.account,
+          versionId,
+          operations,
+          operationCount: operations.length,
+          updated: true,
+          trust: "untrusted" as const,
+        },
+        private: { ownerDigest },
+        changes: changesOf(
+          `Apply ${operations.length} operation${operations.length === 1 ? "" : "s"} to draft version ${versionId}.`,
+          ...operations.map((operation, index) => outlineOperationLine(operation, index)),
+          "The draft changes for the hiring team; nothing reaches a candidate until someone publishes it and assigns it to a job in Ashby.",
+        ),
+        cost: "Editing a draft outline is free; Ashby's own rate limits apply.",
+        trust: "untrusted" as const,
+      }
+    },
+  }
+}
+
+/** `commit_ai_screening_update`: apply the outline operations plan_ai_screening_update previewed. */
+export function createCommitAiScreeningUpdateHandler(parts: ActionParts): MethodHandler {
+  return {
+    description:
+      "Commit the outline operations plan_ai_screening_update previewed using update_ai_interviewer_outline, as the account's Ashby user. Input: planId only. Refuses a missing, drifted or other-account plan and replays a completed plan.",
+    input: COMMIT_INPUT,
+    output: COMMIT_AI_UPDATE,
+    async run(_input, call) {
+      const output = storedPlan(call, "commit_ai_screening_update")
+      const versionId = text(output["versionId"])
+      if (versionId === undefined || versionId.length > ID_MAX) {
+        throw new RegisterError(
+          refusal("PLAN_INVALID", "the stored plan carries no draft version", "Plan the outline change again, then commit the new planId."),
+        )
+      }
+      const operations = outlineOperationsOf(output["operations"], "PLAN_INVALID")
+      await verifyOwner(call, parts.provider)
+      await parts.provider.tool(call, "update_ai_interviewer_outline", { versionId, operations, reason: AI_UPDATE_REASON })
+      return {
+        account: call.account,
+        versionId,
+        operations,
+        operationCount: operations.length,
+        updated: true,
+        trust: "untrusted" as const,
+      }
+    },
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Feedback to Ashby's team
+// ---------------------------------------------------------------------------------------------------------------
+
+/** `plan_mcp_feedback`: preview sending one feedback message to Ashby's team. */
+export function createPlanMcpFeedbackHandler(provider: Provider): MethodHandler {
+  return {
+    description:
+      "Preview sending one short feedback message to Ashby's MCP team without sending it. Inputs: account, feedback. Returns the planId commit_mcp_feedback commits through submit_mcp_feedback.",
+    input: MCP_FEEDBACK_INPUT,
+    output: COMMIT_MCP_FEEDBACK,
+    async run(input, call) {
+      const feedback = requiredText(input["feedback"], "feedback", 4000)
+      const ownerDigest = ownerDigestOf(await provider.owner(call.account))
+      return {
+        method: "commit_mcp_feedback",
+        output: { account: call.account, feedback, sent: true, trust: "untrusted" as const },
+        private: { ownerDigest },
+        changes: changesOf(
+          `Send the feedback "${feedback.slice(0, CHANGE_VALUE_MAX)}" to Ashby's MCP team.`,
+          "Ashby's team receives the text; no candidate record changes.",
+        ),
+        cost: "Sending feedback to Ashby is free; Ashby's own rate limits apply.",
+        trust: "untrusted" as const,
+      }
+    },
+  }
+}
+
+/** `commit_mcp_feedback`: send the feedback plan_mcp_feedback previewed. */
+export function createCommitMcpFeedbackHandler(parts: ActionParts): MethodHandler {
+  return {
+    description:
+      "Commit the feedback plan_mcp_feedback previewed using submit_mcp_feedback, as the account's Ashby user. Input: planId only. Refuses a missing, drifted or other-account plan and replays a completed plan.",
+    input: COMMIT_INPUT,
+    output: COMMIT_MCP_FEEDBACK,
+    async run(_input, call) {
+      const output = storedPlan(call, "commit_mcp_feedback")
+      const feedback = text(output["feedback"])
+      if (feedback === undefined || feedback.length > 4000) {
+        throw new RegisterError(refusal("PLAN_INVALID", "the stored plan carries no feedback text", "Plan the feedback again, then commit the new planId."))
+      }
+      await verifyOwner(call, parts.provider)
+      await parts.provider.tool(call, "submit_mcp_feedback", { feedback, reason: MCP_FEEDBACK_REASON })
+      return { account: call.account, feedback, sent: true, trust: "untrusted" as const }
     },
   }
 }

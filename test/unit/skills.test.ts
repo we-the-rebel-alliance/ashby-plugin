@@ -57,7 +57,9 @@ describe("readSkills", () => {
     expect(write).not.toMatch(/ashby_plan_scorecard|ashby_submit_scorecard/)
     const flatWrite = write.replace(/\s+/g, " ")
     const flatAshby = ashby.replace(/\s+/g, " ")
-    expect(flatWrite).toContain("The four matching raw pass-through tools ask every time; the typed pair shows more before the person decides, so use it:")
+    expect(flatWrite).toContain(
+      "The eight matching raw pass-through tools take the same access effect; the typed pair shows more before the person decides, so use it:",
+    )
     expect(flatWrite).not.toContain("refused pass-through equivalents")
     expect(flatWrite).toContain("archiving cancels upcoming scheduled interviews by default")
     expect(flatWrite).not.toContain("(the scheduled ones stay)")
@@ -68,16 +70,23 @@ describe("readSkills", () => {
       "`plan_stage_change`/`commit_stage_change` beside `ashby_change_application_stage`",
       "`plan_candidate_create`/`commit_candidate_create` beside `ashby_create_candidate`",
       "`plan_candidate_consider`/`commit_candidate_consider` beside `ashby_consider_candidate_for_job`",
+      "`plan_ai_screening_create`/`commit_ai_screening_create` beside `ashby_create_ai_interviewer`",
+      "`plan_ai_screening_version`/`commit_ai_screening_version` beside `ashby_create_ai_interviewer_version`",
+      "`plan_ai_screening_update`/`commit_ai_screening_update` beside `ashby_update_ai_interviewer_outline`",
+      "`plan_mcp_feedback`/`commit_mcp_feedback` beside `ashby_submit_mcp_feedback`",
     ]) {
       expect(flatWrite).toContain(pair)
     }
     expect(flatWrite).toContain("The scorecard has no pass-through tool")
     expect(flatWrite).toContain("passing another `account` to the commit")
-    expect(flatWrite).toContain("explicit ask")
-    expect(flatWrite).toContain('even under `access: "all"`')
+    expect(flatWrite).toContain('allow-by-default under `access: "all"`')
+    expect(flatWrite).toContain("ask-changes")
     expect(flatAshby).toContain("pass `jobIds` in batches of up to ten")
-    expect(flatAshby).toContain("explicit ask")
+    expect(flatAshby).toContain("allow-by-default")
+    expect(flatAshby).toContain("allows every method the manifest does not deny")
     expect(flatAshby).toContain("more than fifty tasks is")
+    expect(flatAshby).toContain("candidates_read")
+    expect(flatAshby).toContain("feedback_forms_list")
   })
 
   test("YAML block scalars are folded, literal or stripped as YAML specifies", () => {

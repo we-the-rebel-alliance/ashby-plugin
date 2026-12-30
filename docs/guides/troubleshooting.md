@@ -12,11 +12,13 @@ person Elevated Access.
 
 ## A scorecard answers `NEEDS_SIGN_IN` naming an API key
 
-The alias names no Ashby workspace API key, or the credential or variable it names is not set. Reading a form and
-submitting a scorecard use Ashby's public API, which needs a workspace key per alias. Set
+The alias names no Ashby workspace API key, or the credential or variable it names is not set. Reading a form,
+submitting a scorecard and reading the candidate, job and feedback form snapshots use Ashby's public API, which needs a
+workspace key per alias. Set
 `accounts.<alias>.credential` to a credential descriptor, or set `accounts.<alias>.apiKey` in the plugin's setup, or
-`accounts.<alias>.apiKeyEnv` to a variable name and set that variable. The key needs `candidatesWrite`,
-`feedbackFormDefinitionsRead` and `organizationRead`, and the **Allow acting on behalf of a user** setting. Never paste
+`accounts.<alias>.apiKeyEnv` to a variable name and set that variable. The key needs `candidatesRead`,
+`candidatesWrite`, `jobsRead`, `feedbackFormDefinitionsRead` and `organizationRead`, and the **Allow acting on behalf of
+a user** setting. Never paste
 the key in chat: it belongs in the setup or the environment.
 
 ## A scorecard answers `NEEDS_SIGN_IN` naming an email or user
@@ -36,9 +38,9 @@ The plugin serves several aliases and the call names none. Pass `account`, one o
 `RATE_LIMITED` means Ashby asked the plugin to slow down: wait a minute, then retry with fewer, narrower calls.
 `UNAVAILABLE` means Ashby could not be reached, or the plugin could not read the answer as a whole, including a
 snapshot Ashby marks incomplete or malformed, or one whose reported count exceeds what it returned. Retry once, then
-call `status`. `TOO_LARGE` means the answer exceeds the source's byte bound or its item limit (fifty tasks, five
-hundred pipeline rows, or ten discovered active jobs); narrow the read or pass `jobIds` in batches of up to ten rather
-than expecting truncated data.
+call `status`. `TOO_LARGE` means the answer exceeds the source's byte bound or its item limit (fifty tasks or feedback forms, five
+hundred pipeline, candidate or job rows, or ten discovered active jobs); narrow the read or pass `jobIds` in batches of
+up to ten rather than expecting truncated data.
 
 ## `CURSOR_INVALID` or `ACCOUNT_MISMATCH`
 

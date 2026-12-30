@@ -69,8 +69,8 @@ function stepScripts(path: string): string[] {
 }
 
 describe("install docs", () => {
-  test("name v0.0.11 and carry no placeholder or untagged install", () => {
-    expect(version).toBe("0.0.11")
+  test("name v0.0.12 and carry no placeholder or untagged install", () => {
+    expect(version).toBe("0.0.12")
     for (const file of DOCS) {
       const body = text(file)
       expect({ file, untagged: /ashby-plugin#(?:master|main)\b/.test(body) }).toEqual({ file, untagged: false })
@@ -78,14 +78,14 @@ describe("install docs", () => {
     }
   })
 
-  test("README carries the install command at v0.0.11", () => {
+  test("README carries the install command at v0.0.12", () => {
     const readme = text("README.md")
-    expect(readme).toContain("opencode plugin add github:we-the-rebel-alliance/ashby-plugin#v0.0.11")
+    expect(readme).toContain("opencode plugin add github:we-the-rebel-alliance/ashby-plugin#v0.0.12")
   })
 
-  test("the installation page carries the config example at v0.0.11", () => {
+  test("the installation page carries the config example at v0.0.12", () => {
     const installation = text("docs/getting-started/installation.md")
-    expect(installation).toContain('"package": "github:we-the-rebel-alliance/ashby-plugin#v0.0.11"')
+    expect(installation).toContain('"package": "github:we-the-rebel-alliance/ashby-plugin#v0.0.12"')
   })
 })
 
@@ -224,7 +224,7 @@ describe("repository style", () => {
 
   test("the changelog's first section is the version the package resets to", () => {
     const changelog = text("CHANGELOG.md")
-    expect(changelog).toMatch(new RegExp(`^## ${version.replaceAll(".", "\\.")} \\(\\d{4}-\\d{2}-\\d{2}\\)$`, "m"))
+    expect(changelog).toMatch(new RegExp(`^## \\[${version.replaceAll(".", "\\.")}\\] - \\d{4}-\\d{2}-\\d{2}$`, "m"))
     expect(changelog).not.toMatch(/^## 0\.0\.[12]\b/m)
   })
 

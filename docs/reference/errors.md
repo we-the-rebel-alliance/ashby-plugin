@@ -8,7 +8,7 @@ repository README is the complete list. This page says what to do about each one
 
 | Code | What to do |
 |---|---|
-| `NEEDS_SIGN_IN` | Sign in to that alias: open `/mcps` and choose the server, or run `opencode mcp auth ashby` and `opencode mcp auth ashby-<alias>`. A refusal from `feedback_form`, `plan_scorecard` or `submit_scorecard` that names `accounts.<alias>.credential`, `accounts.<alias>.apiKey` or an environment variable is the workspace API key: set it in the plugin's setup, never in chat. |
+| `NEEDS_SIGN_IN` | Sign in to that alias: open `/mcps` and choose the server, or run `opencode mcp auth ashby` and `opencode mcp auth ashby-<alias>`. A refusal from `feedback_form`, `plan_scorecard`, `submit_scorecard`, `candidates_read`, `jobs_read` or `feedback_forms_list` that names `accounts.<alias>.credential`, `accounts.<alias>.apiKey` or an environment variable is the workspace API key: set it in the plugin's setup, never in chat. |
 | `SCOPE_MISSING` | Confirm the OAuth scope OpenCode asks for. The plugin requests no OAuth scope of its own; its source read scopes are separate. |
 | `ACCOUNT_REQUIRED` | Pass `account`, one of the aliases `status` lists. |
 | `ACCOUNT_UNKNOWN` | The alias is not configured. Add it under `accounts` and sign in to its server. |
@@ -23,7 +23,7 @@ repository README is the complete list. This page says what to do about each one
 | `RATE_LIMITED` | Wait a minute, then retry with fewer, narrower calls. A scorecard submission can hit this too. |
 | `BUDGET_EXCEEDED` | Raise the person's budget for the source, or read a smaller window. |
 | `SOURCE_DISABLED` | Turn the source back on for the person. |
-| `TOO_LARGE` | Read fewer tasks, rows or jobs; pass `jobIds` in batches of up to ten, or read a smaller window. Each source's `maxBytes` is 65536 unless raised. |
+| `TOO_LARGE` | Read fewer tasks, rows, forms or jobs; pass `jobIds` in batches of up to ten, or read a smaller window. Each source's `maxBytes` is listed in `capabilities.md`. |
 | `UNAVAILABLE` | Retry once, then call `status`; Ashby may be unreachable or the answer unreadable as a whole. |
 
 ## Input, host and permissions
@@ -31,7 +31,7 @@ repository README is the complete list. This page says what to do about each one
 | Code | What to do |
 |---|---|
 | `INPUT_INVALID` | Fix the input against the method's schema; `capabilities.md` names the method. |
-| `SOURCE_UNKNOWN` | The plugin declares no such source. Use `ashby` (interviews), `tasks` or `pipeline` as that method's descriptor says. |
+| `SOURCE_UNKNOWN` | The plugin declares no such source. Use `ashby` (interviews), `tasks`, `pipeline`, `candidates`, `jobs` or `feedback-forms` as that method's descriptor says. |
 | `SCHEMA_VIOLATION` | An answer did not keep the contract's shape, or a bundled skill file is malformed. The error names the file. |
 | `PERMISSION_DENIED` | The person declined the change, or their rules, access level or granted read scope refused it, including a `jobIds` value outside a restricted `job_ids` scope. Do not ask again or route around it; the change was not made and no out-of-scope read ran. |
 | `PLAN_INVALID` | The plan is missing, belongs to another method or account, or names another person than the one committing it. Plan again. |

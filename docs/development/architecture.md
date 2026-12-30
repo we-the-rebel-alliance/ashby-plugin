@@ -2,10 +2,10 @@
 
 The plugin is a thin contract layer over Ashby. OpenCode owns the MCP transport, OAuth, permission prompts and result
 limits; Ashby owns its 22 tool inputs and results, and its public API owns the feedback form and the scorecard. The
-plugin declares the accounts, writes one handler table for its nineteen own methods, runs Ashby's MCP tools through
-OpenCode's own executor, reaches Ashby's public API for a form and a scorecard, reports status, and registers its two
+plugin declares the accounts, writes one handler table for its 32 own methods, runs Ashby's MCP tools through
+OpenCode's own executor, reaches Ashby's public API for a form, a scorecard and three directory snapshots, reports status, and registers its two
 skills. It has no runtime dependencies. Its one credential is the alias's workspace API key, used only by the scorecard
-methods. All provider tests are synthetic and local.
+methods and the three API directory snapshots. All provider tests are synthetic and local.
 
 ## Layout
 
@@ -18,10 +18,11 @@ methods. All provider tests are synthetic and local.
 | `src/provider/index.ts`      | The only place the Ashby endpoint is named; `ctx.tool.list()`/`execute`, result and error mapping, the owner from OpenCode's sign-in |
 | `src/provider/interviews.ts` | Ashby's `list_interviews` envelope, the interview facts, the event, and contact masking |
 | `src/provider/snapshot.ts`   | The task and pipeline answer readers, item caps, completion markers and bounds |
+| `src/provider/directory.ts`  | The candidate, job and feedback form API list readers and bounds |
 | `src/provider/api.ts`        | The one public-API endpoint, Basic auth, the API version, `X-On-Behalf-Of`, and error mapping |
 | `src/provider/scorecard.ts`  | A feedback form read as fields, a submission body, and the person's id |
 | `src/credential.ts`          | The alias's workspace key and acting person, from the contract descriptor, profile or host sign-in |
-| `src/workspace.ts`           | The key, the person and the client, shared by the three scorecard methods |
+| `src/workspace.ts`           | The key, the person and the client, shared by the scorecard methods and API snapshots |
 | `src/handlers/index.ts`      | The one handler table: status, accounts, interviews, probe, form, scorecard, snapshots and typed writes |
 | `src/handlers/accounts.ts`   | `accounts_list`, with non-secret connection details per alias |
 | `src/handlers/status.ts`     | `statusAnswer` from the accounts module, one state per alias |
@@ -30,8 +31,8 @@ methods. All provider tests are synthetic and local.
 | `src/handlers/feedback-form.ts` | `feedback_form`, and the shared form read |
 | `src/handlers/schemas.ts`    | The one input schema for `plan_scorecard` |
 | `src/handlers/scorecard.ts`  | `plan_scorecard` and `submit_scorecard` |
-| `src/handlers/actions.ts`    | the typed note, stage-change, candidate-create, candidate-consider and revoke preview/commit pairs |
-| `src/handlers/snapshot.ts`   | `tasks_list` and `pipeline_read`, both in the snapshot envelope |
+| `src/handlers/actions.ts`    | the ten typed preview/commit pairs: note, stage, candidate create/consider, AI screening create/version/update, MCP feedback and revoke |
+| `src/handlers/snapshot.ts`   | `tasks_list`, `pipeline_read`, `candidates_read`, `jobs_read` and `feedback_forms_list`, all in the snapshot envelope |
 | `src/skills.ts`              | Reads `skills/<id>/SKILL.md`, parses its YAML frontmatter (including `>`, `|` block scalars), checks it and registers it through `ctx.skill.transform` |
 
 ## Setup
@@ -51,26 +52,27 @@ methods. All provider tests are synthetic and local.
 5. `createProvider(ctx)` closes over the host context; no provider answer is cached between calls.
 6. `createHandlers(...)` builds one handler per own method and passes the manifest's `maxBytes` for the source.
 7. `register(ctx, manifest, handlers)` validates the table against `methods` (wire version 2), generates the access
-   rules into every agent, wires the plan store and bus writer, and registers the nineteen tools in the `ashby`
+   rules into every agent, wires the plan store and bus writer, and registers the 32 own tools in the `ashby`
    namespace and the one RPC id `ashby`.
 8. `createQuietSurface` wraps `registerSkills(ctx, skills)` so checked skills are registered through
    `ctx.skill.transform` only while at least one account is connected. Setup returns one cleanup that disposes the
    account watcher, the quiet skill surface and the registration.
 
-The package is version `0.0.11`, capabilities version 2, presentation sidecar version 1 and exact host
+The package is version `0.0.12`, capabilities version 2, presentation sidecar version 1 and exact host
 `2.6.7` with `tested: []`. `presentation.v1.json` stays neutral and records the admin
 setup prerequisite; alternate branding lives only in `fixtures/sign-in.json`.
 
-The manifest declares three personal sources. `ashby.interviews` (`meeting`) and `ashby.tasks` (`work`) are
-whole-source consent only; `ashby.pipeline` (`work`) publishes exact static `job_ids` scope (one to ten, independently
-narrowable within a grant) and binds its `jobIds` param to the host-verified `jobIds` capability. The
+The manifest declares six personal sources. `ashby.interviews` (`meeting`) and the `work` sources `ashby.tasks`,
+`ashby.candidates`, `ashby.jobs` and `ashby.feedback-forms` are whole-source consent only; `ashby.pipeline` (`work`)
+publishes exact static `job_ids` scope (one to ten, independently narrowable within a grant) and binds its `jobIds`
+param to the host-verified `jobIds` capability. The
 pipeline handler inherits a restricted `scope.job_ids` when `jobIds` is omitted and refuses requested ids outside it,
 so a restricted read never widens to active-job discovery; whole-source omission keeps discovery. The plugin installs
 no host grant route or exact-value authority check; the host must supply that current proof and refuse without it.
-`ashby.interviews` and `ashby.pipeline` advertise a `bus` signal emitted after own successful writes; `ashby.tasks` and
-pass-through tools are pull only. Actions carry titles, descriptions, `effects` and `reversible: false` without undo
-claims. Every own commit and every non-read pass-through MCP row declares an explicit `effect: "ask"`, so it asks for
-confirmation even under `all`.
+`ashby.interviews` and `ashby.pipeline` advertise a `bus` signal emitted after own successful writes; the other four
+sources and pass-through tools are pull only. Actions carry titles, descriptions, `effects` and `reversible: false`
+without undo claims. Permissions are allow-by-default under `access: "all"`; `ask-changes` asks before every mutating
+method, `read-only` denies them, and `effect: "deny"` plus the person's OpenCode rules always apply.
 
 The manifest declares the vendor's tools as 22 explicit `mcp:<tool>` rows. `register` refuses a handler for an `mcp:`
 method: the vendor's server owns the tool and its input, so the plugin neither proxies nor re-registers it. That is why
@@ -100,8 +102,8 @@ manifest states by declaring no operation for `probe`.
 
 ## The public API
 
-`feedback_form`, `plan_scorecard` and `submit_scorecard` use `src/provider/api.ts`, the only code that reaches
-`api.ashbyhq.com`. Each call is `POST <endpoint>/<category>.<method>` with `Authorization: Basic base64(key + ":")`,
+`feedback_form`, `plan_scorecard`, `submit_scorecard`, `candidates_read`, `jobs_read` and `feedback_forms_list` use
+`src/provider/api.ts`, the only code that reaches `api.ashbyhq.com`. Each call is `POST <endpoint>/<category>.<method>` with `Authorization: Basic base64(key + ":")`,
 `Ashby-Version: 2026-01-01` and, for a write, `X-On-Behalf-Of: <userId>`. Ashby answers a 4XX as HTTP 200 with
 `success: false`, so both the status and the envelope decide. An authorisation failure is `NEEDS_SIGN_IN`, a rate limit
 `RATE_LIMITED`, anything else `UNAVAILABLE`, and every line goes through `maskSecret` first.
@@ -131,7 +133,7 @@ no provider data.
 | `Plugin.define`                                              | The one server entry                                      |
 | `ctx.app.version`                                            | The host gate                                             |
 | `ctx.mcp.transform`, `ctx.mcp.list()`                        | One Ashby server per alias, and its state                 |
-| `ctx.tool.transform` (through `register`)                    | the nineteen own tools, in the `ashby` namespace           |
+| `ctx.tool.transform` (through `register`)                    | the 32 own tools, in the `ashby` namespace                 |
 | `ctx.tool.list()`, `tool.execute`                            | `list_interviews` through the vendor's own executor       |
 | `ctx.integration.connection.active`                          | The signed-in owner `probe`, every page name, and the scorecard's address |
 | `ctx.integration.connection.status`                          | Marks one alias's connection as needing a sign-in again on revoke |

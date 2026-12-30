@@ -5,7 +5,7 @@
  * `ashby:credential:<id>` with the credential's label, and `verified: false`, because Ashby does not confirm it. The
  * probe calls Ashby for nothing, which the manifest says by declaring no operation.
  *
- * One account backs all three sources, so the probe answers whichever one the caller names, and `ashby` when it names
+ * One account backs every source, so the probe answers whichever one the caller names, and `ashby` when it names
  * none. A name that is not one of the plugin's sources is `SOURCE_UNKNOWN`: a probe never guesses an account.
  */
 import { PROBE_SCHEMA, parseProbeInput, probeResult } from "@we-the-rebel-alliance/plugin-contract/events"
@@ -18,7 +18,7 @@ import { SOURCE } from "./events.ts"
 const PROBE_INPUT = {
   type: "object",
   properties: {
-    source: { type: "string", description: "The source to name: ashby, tasks or pipeline. Leave it out for ashby." },
+    source: { type: "string", description: "The source to name: ashby, candidates, feedback-forms, jobs, pipeline or tasks. Leave it out for ashby." },
   },
   additionalProperties: false,
 } as const
@@ -33,7 +33,7 @@ export function createProbeHandler(provider: Provider, manifest: Manifest): Meth
   const names = sourceNames(manifest)
   return {
     description:
-      "Report who is signed in to one Ashby account from OpenCode's sign-in for that alias's Ashby MCP server, unconfirmed by Ashby. Inputs: optional account and source (ashby, tasks or pipeline). Reads no Ashby content and calls Ashby for nothing.",
+      "Report who is signed in to one Ashby account from OpenCode's sign-in for that alias's Ashby MCP server, unconfirmed by Ashby. Inputs: optional account and source (ashby, candidates, feedback-forms, jobs, pipeline or tasks). Reads no Ashby content and calls Ashby for nothing.",
     input: PROBE_INPUT,
     output: PROBE_SCHEMA,
     async run(input, call) {

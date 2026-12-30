@@ -1,6 +1,6 @@
 /**
  * The manifest is the plugin's declaration, so this test is the declaration's own proof: the contract validates it as
- * wire version 2, the 19 own rows and Ashby's 22 tools keep their recorded classes, every action carries complete
+ * wire version 2, the own rows and Ashby's 22 tools keep their recorded classes, every action carries complete
  * effects metadata, every source declares its category, privacy and truthful signals, and no removed key is back.
  */
 import { readFileSync } from "node:fs"
@@ -104,12 +104,12 @@ describe("the capabilities manifest", () => {
     ])
     expect(manifestHash(manifest)).toMatch(/^sha256:[0-9a-f]{64}$/)
     expect(packageName).toBe("@we-the-rebel-alliance/ashby-plugin")
-    expect(version).toBe("0.0.11")
+    expect(version).toBe("0.0.12")
   })
 
   test("declares the package shape the standard names: one server entry, no runtime dependencies, pinned dev tooling", () => {
     expect(pkg["name"]).toBe("@we-the-rebel-alliance/ashby-plugin")
-    expect(pkg["version"]).toBe("0.0.11")
+    expect(pkg["version"]).toBe("0.0.12")
     expect(pkg["engines"]).toEqual({ node: ">=24" })
     expect(pkg["type"]).toBe("module")
     expect(pkg["license"]).toBe("MIT")
@@ -135,7 +135,7 @@ describe("the capabilities manifest", () => {
       "@opencode/plugin": "2.6.7",
       "@opencode/sdk": "2.6.7",
       "@types/node": "24.19.2",
-      "@we-the-rebel-alliance/plugin-contract": "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.8.1",
+      "@we-the-rebel-alliance/plugin-contract": "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.8.3",
       esbuild: "0.28.2",
       typescript: "5.9.3",
       vitest: "5.1.1",
@@ -192,20 +192,20 @@ describe("the capabilities manifest", () => {
     expect(manifest.egress).toEqual({ hosts: ["api.ashbyhq.com", "mcp.ashbyhq.com"], authorization: [] })
   })
 
-  test("declares 43 methods: 21 own and 22 pass-through, with 27 reads, 9 writes, 5 sends and 2 admin", () => {
-    expect(Object.keys(manifest.methods)).toHaveLength(43)
-    expect(own).toHaveLength(21)
+  test("declares 54 methods: 32 own and 22 pass-through, with 34 reads, 12 writes, 6 sends and 2 admin", () => {
+    expect(Object.keys(manifest.methods)).toHaveLength(54)
+    expect(own).toHaveLength(32)
     expect(passThrough).toHaveLength(22)
     const classes: Record<string, number> = {}
     for (const item of Object.values(manifest.methods)) classes[item.class] = (classes[item.class] ?? 0) + 1
-    expect(classes).toEqual({ read: 27, write: 9, send: 5, admin: 2 })
+    expect(classes).toEqual({ read: 34, write: 12, send: 6, admin: 2 })
   })
 
   test("gives every own method its recorded class, account rule and operations", () => {
     expect(manifest.methods["status"]).toEqual({ class: "read", accounts: "none" })
     expect(manifest.methods["accounts_list"]).toEqual({ class: "read", accounts: "none" })
-    expect(manifest.methods["accounts_add"]).toEqual({ class: "admin", accounts: "none", effect: "ask" })
-    expect(manifest.methods["accounts_remove"]).toEqual({ class: "admin", accounts: "none", effect: "ask" })
+    expect(manifest.methods["accounts_add"]).toEqual({ class: "admin", accounts: "none" })
+    expect(manifest.methods["accounts_remove"]).toEqual({ class: "admin", accounts: "none" })
     expect(manifest.methods["events_list"]).toEqual({ class: "read", accounts: "optional", operations: ["list_interviews"] })
     expect(manifest.methods["probe"]).toEqual({ class: "read", accounts: "optional" })
     expect(manifest.methods["feedback_form"]).toEqual({ class: "read", accounts: "optional", operations: ["feedbackFormDefinition.info"] })
@@ -221,11 +221,13 @@ describe("the capabilities manifest", () => {
       accounts: "none",
       commits: "plan_scorecard",
       operations: ["user.search", "applicationFeedback.submit"],
-      effect: "ask",
     })
-    // The two snapshots read one Ashby tool each.
+    // The MCP snapshots read one Ashby tool each, and the API snapshots read one public API list method each.
     expect(manifest.methods["tasks_list"]).toEqual({ class: "read", accounts: "optional", operations: ["get_pending_tasks"] })
     expect(manifest.methods["pipeline_read"]).toEqual({ class: "read", accounts: "optional", operations: ["get_job_pipeline", "filter_records"] })
+    expect(manifest.methods["candidates_read"]).toEqual({ class: "read", accounts: "optional", operations: ["candidate.list"] })
+    expect(manifest.methods["jobs_read"]).toEqual({ class: "read", accounts: "optional", operations: ["job.list"] })
+    expect(manifest.methods["feedback_forms_list"]).toEqual({ class: "read", accounts: "optional", operations: ["feedbackFormDefinition.list"] })
     // Each typed write is a plan and its commit; the commit names no account, because its plan records one.
     expect(manifest.methods["plan_note"]).toEqual({ class: "read", accounts: "optional", plans: true, operations: ["add_note_to_candidate"] })
     expect(manifest.methods["commit_note"]).toEqual({
@@ -233,7 +235,6 @@ describe("the capabilities manifest", () => {
       accounts: "none",
       commits: "plan_note",
       operations: ["add_note_to_candidate"],
-      effect: "ask",
     })
     expect(manifest.methods["plan_stage_change"]).toEqual({
       class: "read",
@@ -246,7 +247,6 @@ describe("the capabilities manifest", () => {
       accounts: "none",
       commits: "plan_stage_change",
       operations: ["change_application_stage"],
-      effect: "ask",
     })
     expect(manifest.methods["plan_candidate_create"]).toEqual({ class: "read", accounts: "optional", plans: true, operations: ["create_candidate"] })
     expect(manifest.methods["commit_candidate_create"]).toEqual({
@@ -254,7 +254,6 @@ describe("the capabilities manifest", () => {
       accounts: "none",
       commits: "plan_candidate_create",
       operations: ["create_candidate"],
-      effect: "ask",
     })
     expect(manifest.methods["plan_candidate_consider"]).toEqual({
       class: "read",
@@ -267,12 +266,59 @@ describe("the capabilities manifest", () => {
       accounts: "none",
       commits: "plan_candidate_consider",
       operations: ["consider_candidate_for_job"],
-      effect: "ask",
     })
-    // Every own commit narrows access to an ask of its own, including under `all`; each commit takes only the planId
-    // its plan answered.
+    expect(manifest.methods["plan_ai_screening_create"]).toEqual({
+      class: "read",
+      accounts: "optional",
+      plans: true,
+      operations: ["create_ai_interviewer"],
+    })
+    expect(manifest.methods["commit_ai_screening_create"]).toEqual({
+      class: "write",
+      accounts: "none",
+      commits: "plan_ai_screening_create",
+      operations: ["create_ai_interviewer"],
+    })
+    expect(manifest.methods["plan_ai_screening_version"]).toEqual({
+      class: "read",
+      accounts: "optional",
+      plans: true,
+      operations: ["create_ai_interviewer_version"],
+    })
+    expect(manifest.methods["commit_ai_screening_version"]).toEqual({
+      class: "write",
+      accounts: "none",
+      commits: "plan_ai_screening_version",
+      operations: ["create_ai_interviewer_version"],
+    })
+    expect(manifest.methods["plan_ai_screening_update"]).toEqual({
+      class: "read",
+      accounts: "optional",
+      plans: true,
+      operations: ["update_ai_interviewer_outline"],
+    })
+    expect(manifest.methods["commit_ai_screening_update"]).toEqual({
+      class: "write",
+      accounts: "none",
+      commits: "plan_ai_screening_update",
+      operations: ["update_ai_interviewer_outline"],
+    })
+    expect(manifest.methods["plan_mcp_feedback"]).toEqual({
+      class: "read",
+      accounts: "optional",
+      plans: true,
+      operations: ["submit_mcp_feedback"],
+    })
+    expect(manifest.methods["commit_mcp_feedback"]).toEqual({
+      class: "send",
+      accounts: "none",
+      commits: "plan_mcp_feedback",
+      operations: ["submit_mcp_feedback"],
+    })
+    // Every own commit takes only the planId its plan answered and carries no effect narrowing; access is controlled
+    // by options.access and the person's own OpenCode rules.
     expect(manifest.methods["plan_revoke"]).toEqual({ class: "read", accounts: "optional", plans: true })
-    expect(manifest.methods["revoke"]).toEqual({ class: "write", accounts: "none", commits: "plan_revoke", effect: "ask" })
+    expect(manifest.methods["revoke"]).toEqual({ class: "write", accounts: "none", commits: "plan_revoke" })
     for (const [method] of own) expect(pkg["capabilities"].methods[method]).not.toHaveProperty("agent")
   })
 
@@ -286,13 +332,12 @@ describe("the capabilities manifest", () => {
         class: CLASSES[tool],
         accounts: "none",
         operations: [tool],
-        ...(CLASSES[tool] === "read" ? {} : { effect: "ask" }),
       })
     }
     expect(Object.keys(manifest.methods)).not.toContain("mcp:*")
   })
 
-  test("carries no agent or pinned key, one plans/commits pair per own write, and every non-read narrows access to ask", () => {
+  test("carries no agent, pinned key or effect narrowing, and one plans/commits pair per own write", () => {
     for (const [method, item] of Object.entries(manifest.methods)) {
       for (const key of Object.keys(item))
         expect({ method, key, allowed: ["class", "accounts", "operations", "plans", "commits", "effect"].includes(key) }).toEqual({
@@ -302,6 +347,7 @@ describe("the capabilities manifest", () => {
         })
       expect(item).not.toHaveProperty("agent")
       expect(item).not.toHaveProperty("pinned")
+      expect({ method, effect: item.effect }).toEqual({ method, effect: undefined })
     }
     const pairs = Object.entries(manifest.methods).flatMap(([method, item]) => (item.commits === undefined ? [] : [[method, item.commits]]))
     expect(pairs).toEqual([
@@ -311,34 +357,11 @@ describe("the capabilities manifest", () => {
       ["commit_candidate_create", "plan_candidate_create"],
       ["commit_candidate_consider", "plan_candidate_consider"],
       ["revoke", "plan_revoke"],
+      ["commit_ai_screening_create", "plan_ai_screening_create"],
+      ["commit_ai_screening_version", "plan_ai_screening_version"],
+      ["commit_ai_screening_update", "plan_ai_screening_update"],
+      ["commit_mcp_feedback", "plan_mcp_feedback"],
     ])
-    const narrowed = Object.entries(manifest.methods).filter(([, item]) => item.effect !== undefined)
-    expect(Object.fromEntries(narrowed.map(([method, item]) => [method, item.effect]))).toEqual({
-      accounts_add: "ask",
-      accounts_remove: "ask",
-      submit_scorecard: "ask",
-      commit_note: "ask",
-      commit_stage_change: "ask",
-      commit_candidate_create: "ask",
-      commit_candidate_consider: "ask",
-      revoke: "ask",
-      "mcp:add_note_to_candidate": "ask",
-      "mcp:change_application_stage": "ask",
-      "mcp:consider_candidate_for_job": "ask",
-      "mcp:create_ai_interviewer": "ask",
-      "mcp:create_ai_interviewer_version": "ask",
-      "mcp:create_candidate": "ask",
-      "mcp:submit_mcp_feedback": "ask",
-      "mcp:update_ai_interviewer_outline": "ask",
-    })
-    for (const [method, item] of narrowed) {
-      expect({ method, nonRead: item.class !== "read" }).toEqual({ method, nonRead: true })
-    }
-    // Every read stays unrestricted by any effect, so no stale ask or deny narrows a read.
-    for (const [method, item] of Object.entries(manifest.methods)) {
-      if (item.class !== "read") continue
-      expect({ method, effect: item.effect }).toEqual({ method, effect: undefined })
-    }
   })
 
   test("declares complete action metadata: titles, descriptions, reversibility and combined effects", () => {
@@ -349,6 +372,10 @@ describe("the capabilities manifest", () => {
       "ashby.candidate-create",
       "ashby.candidate-consider",
       "ashby.revoke",
+      "ashby.ai-screening-create",
+      "ashby.ai-screening-version",
+      "ashby.ai-screening-update",
+      "ashby.mcp-feedback",
     ])
     const byId = Object.fromEntries(manifest.actions.map((action) => [action.id, action]))
     // Each effect is what the commit really does. A note and the scorecard may notify followers or the hiring team;
@@ -370,6 +397,30 @@ describe("the capabilities manifest", () => {
       commit: "commit_candidate_consider",
     })
     expect(byId["ashby.revoke"]).toMatchObject({ effects: ["local"], reversible: false, preview: "plan_revoke", commit: "revoke" })
+    expect(byId["ashby.ai-screening-create"]).toMatchObject({
+      effects: ["local"],
+      reversible: false,
+      preview: "plan_ai_screening_create",
+      commit: "commit_ai_screening_create",
+    })
+    expect(byId["ashby.ai-screening-version"]).toMatchObject({
+      effects: ["local"],
+      reversible: false,
+      preview: "plan_ai_screening_version",
+      commit: "commit_ai_screening_version",
+    })
+    expect(byId["ashby.ai-screening-update"]).toMatchObject({
+      effects: ["irreversible"],
+      reversible: false,
+      preview: "plan_ai_screening_update",
+      commit: "commit_ai_screening_update",
+    })
+    expect(byId["ashby.mcp-feedback"]).toMatchObject({
+      effects: ["notify"],
+      reversible: false,
+      preview: "plan_mcp_feedback",
+      commit: "commit_mcp_feedback",
+    })
     for (const action of manifest.actions) {
       expect({ action: action.id, title: action.title.trim().length > 0, description: action.description.trim().length > 0 }).toEqual({
         action: action.id,
@@ -411,6 +462,8 @@ describe("the capabilities manifest", () => {
       sources: ["ashby.pipeline", "ashby.interviews"],
       events: [{ kind: "meeting", input: { candidateId: "ids.candidateId" } }],
     })
+    for (const id of ["ashby.ai-screening-create", "ashby.ai-screening-version", "ashby.ai-screening-update", "ashby.mcp-feedback"])
+      expect(byId[id]?.appliesTo).toBeUndefined()
     // Every action's output is the one its commit's handler answers, so a preview and its commit describe the same
     // thing and a trust field agrees with `trust: "untrusted"` on both. A declaration adds titles; the shape is the
     // handler's own.
@@ -431,7 +484,7 @@ describe("the capabilities manifest", () => {
     }
   })
 
-  test("declares its three sources: one events feed and two snapshots, each with category, privacy and truthful signals", () => {
+  test("declares its six sources: one events feed and five snapshots, each with category, privacy and truthful signals", () => {
     expect(manifest.sources).toEqual([
       {
         id: "ashby.interviews",
@@ -499,13 +552,55 @@ describe("the capabilities manifest", () => {
         cost: { class: "free" },
         maxBytes: 65536,
       },
+      {
+        id: "ashby.candidates",
+        kind: "snapshot",
+        category: "work",
+        output: "table",
+        method: "candidates_read",
+        input: { source: "candidates" },
+        service: { id: "ashby.candidates", label: "Candidates" },
+        operations: ["candidate.list"],
+        private: true,
+        cost: { class: "free" },
+        maxBytes: 262144,
+      },
+      {
+        id: "ashby.jobs",
+        kind: "snapshot",
+        category: "work",
+        output: "table",
+        method: "jobs_read",
+        input: { source: "jobs" },
+        service: { id: "ashby.jobs", label: "Jobs" },
+        operations: ["job.list"],
+        private: true,
+        cost: { class: "free" },
+        maxBytes: 262144,
+      },
+      {
+        id: "ashby.feedback-forms",
+        kind: "snapshot",
+        category: "work",
+        output: "list",
+        method: "feedback_forms_list",
+        input: { source: "feedback-forms" },
+        service: { id: "ashby.feedback-forms", label: "Feedback forms" },
+        operations: ["feedbackFormDefinition.list"],
+        private: true,
+        cost: { class: "free" },
+        maxBytes: 65536,
+      },
     ])
-    // The interviews and tasks sources are whole-source only. The pipeline publishes an exact job_ids set (independent
+    // Every source but the pipeline is whole-source only. The pipeline publishes an exact job_ids set (independent
     // because fewer granted jobs are strictly narrower; static because the active-job discovery is not a static grant)
     // with a 1..10 provider limit, and binds its jobIds param to a host-verified capability rather than a static local
     // grant. No source invents a suggest method.
     expect(manifest.sources.find((source) => source.id === "ashby.interviews")).not.toHaveProperty("scope")
     expect(manifest.sources.find((source) => source.id === "ashby.tasks")).not.toHaveProperty("scope")
+    expect(manifest.sources.find((source) => source.id === "ashby.candidates")).not.toHaveProperty("scope")
+    expect(manifest.sources.find((source) => source.id === "ashby.jobs")).not.toHaveProperty("scope")
+    expect(manifest.sources.find((source) => source.id === "ashby.feedback-forms")).not.toHaveProperty("scope")
     const pipelineSource = manifest.sources.find((source) => source.id === "ashby.pipeline")
     expect(pipelineSource?.scope?.keys).toHaveLength(1)
     expect(pipelineSource?.scope?.suggest).toBeUndefined()
@@ -517,8 +612,11 @@ describe("the capabilities manifest", () => {
         expect(["account", "scope"]).not.toContain(param)
       }
     }
-    // Only the two sources with a real changed emitter after plugin writes advertise bus nudges. Tasks is pull only.
+    // Only the two sources with a real changed emitter after plugin writes advertise bus nudges. The rest are pull only.
     expect(manifest.sources.find((source) => source.id === "ashby.tasks")).not.toHaveProperty("signals")
+    for (const id of ["ashby.candidates", "ashby.jobs", "ashby.feedback-forms"]) {
+      expect(manifest.sources.find((source) => source.id === id)).not.toHaveProperty("signals")
+    }
     for (const source of manifest.sources) expect(source.private).toBe(true)
     expect(manifest.sources[0]).not.toHaveProperty("thumbnails")
     expect(manifest.sources[0]).not.toHaveProperty("identityService")

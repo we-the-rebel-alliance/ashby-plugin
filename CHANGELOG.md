@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.0.12] - 2026-12-30
+
+- **Contract:** updates `@we-the-rebel-alliance/plugin-contract` to `v0.8.3`, commit `cccf84a31421717b335bde9f7d06bf86e5a863ec`, and rebuilds `dist/index.js`. Permissions are allow-by-default under `access: "all"`; `ask-changes` prompts for mutating methods, `read-only` denies them, and `effect: "deny"` plus the person's OpenCode permission rules always apply. Removed the manifest-level `effect: "ask"` declarations and the old `methodRequiresAsk` expectations.
+- **Sources:** adds `ashby.candidates` and `ashby.jobs` as personal `table` snapshots through the public API's `candidate.list` and `job.list`, and `ashby.feedback-forms` as a personal `list` snapshot through `feedbackFormDefinition.list`, with real `candidates_read`, `jobs_read` and `feedback_forms_list` handlers, bounded rows, refusal of malformed or oversized answers, and tests. The public API client now exposes list page metadata and documents the added `candidatesRead` and `jobsRead` key permissions.
+- **Actions:** adds `ashby.ai-screening-create`, `ashby.ai-screening-version` and `ashby.ai-screening-update` preview-then-commit actions over `create_ai_interviewer`, `create_ai_interviewer_version` and `update_ai_interviewer_outline`, plus `ashby.mcp-feedback` over `submit_mcp_feedback`, each with schemas, handlers, owner binding, raw-tool routing and tests. `ashby.application-archive` remains covered by `ashby.stage-change`, and Ashby's MCP server exposes no task create or complete tool, so no task actions are invented.
+- **Docs and skills:** updates the configuration, capabilities, accounts, contract, security, architecture, testing and skill guidance for allow-by-default access and the new sources and actions.
+
 ## 0.0.11 (2026-12-28)
 
 - **Contract:** updates `@we-the-rebel-alliance/plugin-contract` to `v0.8.1`, commit `ac7885054679c116c4df5633dfd6a258063fd324`, and rebuilds `dist/index.js`.

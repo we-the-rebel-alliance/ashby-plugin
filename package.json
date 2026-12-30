@@ -1,6 +1,6 @@
 {
   "name": "@we-the-rebel-alliance/ashby-plugin",
-  "version": "0.0.11",
+  "version": "0.0.12",
   "private": true,
   "type": "module",
   "engines": {
@@ -55,7 +55,7 @@
     "@opencode/plugin": "2.6.7",
     "@opencode/sdk": "2.6.7",
     "@types/node": "24.19.2",
-    "@we-the-rebel-alliance/plugin-contract": "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.8.1",
+    "@we-the-rebel-alliance/plugin-contract": "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.8.3",
     "esbuild": "0.28.2",
     "typescript": "5.9.3",
     "vitest": "5.1.1",
@@ -121,7 +121,7 @@
             "read-only"
           ],
           "default": "all",
-          "description": "Reads always run. This decides the rest: ask-changes asks before each change and read-only turns them off; changes that narrow themselves to ask still ask under all."
+          "description": "Reads always run. This decides the rest: all allows every method by default, ask-changes asks before each mutating method and read-only turns them off; explicit OpenCode permission rules and effect deny always apply."
         },
         "accounts": {
           "type": "object",
@@ -230,13 +230,11 @@
       },
       "accounts_add": {
         "class": "admin",
-        "accounts": "none",
-        "effect": "ask"
+        "accounts": "none"
       },
       "accounts_remove": {
         "class": "admin",
-        "accounts": "none",
-        "effect": "ask"
+        "accounts": "none"
       },
       "events_list": {
         "class": "read",
@@ -272,8 +270,7 @@
         "operations": [
           "user.search",
           "applicationFeedback.submit"
-        ],
-        "effect": "ask"
+        ]
       },
       "tasks_list": {
         "class": "read",
@@ -304,8 +301,7 @@
         "commits": "plan_note",
         "operations": [
           "add_note_to_candidate"
-        ],
-        "effect": "ask"
+        ]
       },
       "plan_stage_change": {
         "class": "read",
@@ -321,8 +317,7 @@
         "commits": "plan_stage_change",
         "operations": [
           "change_application_stage"
-        ],
-        "effect": "ask"
+        ]
       },
       "plan_candidate_create": {
         "class": "read",
@@ -338,8 +333,7 @@
         "commits": "plan_candidate_create",
         "operations": [
           "create_candidate"
-        ],
-        "effect": "ask"
+        ]
       },
       "plan_candidate_consider": {
         "class": "read",
@@ -355,8 +349,7 @@
         "commits": "plan_candidate_consider",
         "operations": [
           "consider_candidate_for_job"
-        ],
-        "effect": "ask"
+        ]
       },
       "plan_revoke": {
         "class": "read",
@@ -366,56 +359,134 @@
       "revoke": {
         "class": "write",
         "accounts": "none",
-        "commits": "plan_revoke",
-        "effect": "ask"
+        "commits": "plan_revoke"
+      },
+      "candidates_read": {
+        "class": "read",
+        "accounts": "optional",
+        "operations": [
+          "candidate.list"
+        ]
+      },
+      "jobs_read": {
+        "class": "read",
+        "accounts": "optional",
+        "operations": [
+          "job.list"
+        ]
+      },
+      "feedback_forms_list": {
+        "class": "read",
+        "accounts": "optional",
+        "operations": [
+          "feedbackFormDefinition.list"
+        ]
+      },
+      "plan_ai_screening_create": {
+        "class": "read",
+        "accounts": "optional",
+        "plans": true,
+        "operations": [
+          "create_ai_interviewer"
+        ]
+      },
+      "commit_ai_screening_create": {
+        "class": "write",
+        "accounts": "none",
+        "commits": "plan_ai_screening_create",
+        "operations": [
+          "create_ai_interviewer"
+        ]
+      },
+      "plan_ai_screening_version": {
+        "class": "read",
+        "accounts": "optional",
+        "plans": true,
+        "operations": [
+          "create_ai_interviewer_version"
+        ]
+      },
+      "commit_ai_screening_version": {
+        "class": "write",
+        "accounts": "none",
+        "commits": "plan_ai_screening_version",
+        "operations": [
+          "create_ai_interviewer_version"
+        ]
+      },
+      "plan_ai_screening_update": {
+        "class": "read",
+        "accounts": "optional",
+        "plans": true,
+        "operations": [
+          "update_ai_interviewer_outline"
+        ]
+      },
+      "commit_ai_screening_update": {
+        "class": "write",
+        "accounts": "none",
+        "commits": "plan_ai_screening_update",
+        "operations": [
+          "update_ai_interviewer_outline"
+        ]
+      },
+      "plan_mcp_feedback": {
+        "class": "read",
+        "accounts": "optional",
+        "plans": true,
+        "operations": [
+          "submit_mcp_feedback"
+        ]
+      },
+      "commit_mcp_feedback": {
+        "class": "send",
+        "accounts": "none",
+        "commits": "plan_mcp_feedback",
+        "operations": [
+          "submit_mcp_feedback"
+        ]
       },
       "mcp:add_note_to_candidate": {
         "class": "write",
         "accounts": "none",
         "operations": [
           "add_note_to_candidate"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:change_application_stage": {
         "class": "send",
         "accounts": "none",
         "operations": [
           "change_application_stage"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:consider_candidate_for_job": {
         "class": "send",
         "accounts": "none",
         "operations": [
           "consider_candidate_for_job"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:create_ai_interviewer": {
         "class": "write",
         "accounts": "none",
         "operations": [
           "create_ai_interviewer"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:create_ai_interviewer_version": {
         "class": "write",
         "accounts": "none",
         "operations": [
           "create_ai_interviewer_version"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:create_candidate": {
         "class": "write",
         "accounts": "none",
         "operations": [
           "create_candidate"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:describe_object_fields": {
         "class": "read",
@@ -520,16 +591,14 @@
         "accounts": "none",
         "operations": [
           "submit_mcp_feedback"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:update_ai_interviewer_outline": {
         "class": "write",
         "accounts": "none",
         "operations": [
           "update_ai_interviewer_outline"
-        ],
-        "effect": "ask"
+        ]
       }
     },
     "sources": [
@@ -642,6 +711,72 @@
         "signals": [
           "bus"
         ]
+      },
+      {
+        "id": "ashby.candidates",
+        "kind": "snapshot",
+        "category": "work",
+        "output": "table",
+        "method": "candidates_read",
+        "input": {
+          "source": "candidates"
+        },
+        "service": {
+          "id": "ashby.candidates",
+          "label": "Candidates"
+        },
+        "operations": [
+          "candidate.list"
+        ],
+        "private": true,
+        "cost": {
+          "class": "free"
+        },
+        "maxBytes": 262144
+      },
+      {
+        "id": "ashby.jobs",
+        "kind": "snapshot",
+        "category": "work",
+        "output": "table",
+        "method": "jobs_read",
+        "input": {
+          "source": "jobs"
+        },
+        "service": {
+          "id": "ashby.jobs",
+          "label": "Jobs"
+        },
+        "operations": [
+          "job.list"
+        ],
+        "private": true,
+        "cost": {
+          "class": "free"
+        },
+        "maxBytes": 262144
+      },
+      {
+        "id": "ashby.feedback-forms",
+        "kind": "snapshot",
+        "category": "work",
+        "output": "list",
+        "method": "feedback_forms_list",
+        "input": {
+          "source": "feedback-forms"
+        },
+        "service": {
+          "id": "ashby.feedback-forms",
+          "label": "Feedback forms"
+        },
+        "operations": [
+          "feedbackFormDefinition.list"
+        ],
+        "private": true,
+        "cost": {
+          "class": "free"
+        },
+        "maxBytes": 65536
       }
     ],
     "actions": [
@@ -1232,6 +1367,663 @@
         },
         "effects": [
           "local"
+        ]
+      },
+      {
+        "id": "ashby.ai-screening-create",
+        "title": "Create an AI screening interviewer",
+        "description": "Create a blank AI screening interviewer with an empty draft outline in the chosen account.",
+        "reversible": false,
+        "preview": "plan_ai_screening_create",
+        "commit": "commit_ai_screening_create",
+        "input": {
+          "type": "object",
+          "title": "A new AI screening interviewer",
+          "description": "The internal and optional external title for a new AI screening interviewer with an empty draft outline.",
+          "properties": {
+            "internalTitle": {
+              "type": "string",
+              "title": "Internal title",
+              "description": "Title shown to your team in Ashby.",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "externalTitle": {
+              "type": "string",
+              "title": "External title",
+              "description": "Optional title shown to candidates; defaults to the internal title.",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          },
+          "required": [
+            "internalTitle"
+          ],
+          "additionalProperties": false
+        },
+        "output": {
+          "type": "object",
+          "title": "A created AI screening interviewer",
+          "properties": {
+            "account": {
+              "type": "string",
+              "minLength": 1,
+              "title": "Account"
+            },
+            "internalTitle": {
+              "type": "string",
+              "minLength": 1,
+              "title": "Internal title"
+            },
+            "externalTitle": {
+              "type": "string",
+              "minLength": 1,
+              "title": "External title"
+            },
+            "interviewerId": {
+              "type": "string",
+              "minLength": 1,
+              "title": "AI interviewer"
+            },
+            "created": {
+              "type": "boolean",
+              "title": "Created"
+            },
+            "trust": {
+              "type": "string",
+              "enum": [
+                "untrusted"
+              ],
+              "title": "Trust"
+            }
+          },
+          "required": [
+            "account",
+            "internalTitle",
+            "created",
+            "trust"
+          ],
+          "additionalProperties": false
+        },
+        "effects": [
+          "local"
+        ]
+      },
+      {
+        "id": "ashby.ai-screening-version",
+        "title": "Create an AI screening draft version",
+        "description": "Create a blank or copied draft version of one AI screening interviewer in the chosen account.",
+        "reversible": false,
+        "preview": "plan_ai_screening_version",
+        "commit": "commit_ai_screening_version",
+        "input": {
+          "type": "object",
+          "title": "A new AI screening draft version",
+          "description": "One AI screening interviewer, the draft version source and optional copy, label and extra-draft choice.",
+          "properties": {
+            "aiInterviewerId": {
+              "type": "string",
+              "title": "AI interviewer",
+              "description": "The AI interviewer's id, as Ashby's tools give it.",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "source": {
+              "type": "string",
+              "title": "Source",
+              "description": "Either blank or copy, as Ashby names the draft source.",
+              "enum": [
+                "blank",
+                "copy"
+              ]
+            },
+            "copyFromVersionId": {
+              "type": "string",
+              "title": "Version to copy",
+              "description": "Optional version id to copy when source is copy.",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "label": {
+              "type": "string",
+              "title": "Label",
+              "description": "Optional label for the draft version.",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "allowAdditionalDraft": {
+              "type": "boolean",
+              "title": "Allow another draft",
+              "description": "Create a draft even if the interviewer already has one; set only when the person asked for another draft."
+            }
+          },
+          "required": [
+            "aiInterviewerId",
+            "source"
+          ],
+          "additionalProperties": false
+        },
+        "output": {
+          "type": "object",
+          "title": "A created AI screening draft version",
+          "properties": {
+            "account": {
+              "type": "string",
+              "minLength": 1,
+              "title": "Account"
+            },
+            "aiInterviewerId": {
+              "type": "string",
+              "minLength": 1,
+              "title": "AI interviewer"
+            },
+            "source": {
+              "type": "string",
+              "enum": [
+                "blank",
+                "copy"
+              ],
+              "title": "Source"
+            },
+            "label": {
+              "type": "string",
+              "minLength": 1,
+              "title": "Label"
+            },
+            "versionId": {
+              "type": "string",
+              "minLength": 1,
+              "title": "Draft version"
+            },
+            "allowAdditionalDraft": {
+              "type": "boolean",
+              "title": "Allow another draft"
+            },
+            "created": {
+              "type": "boolean",
+              "title": "Created"
+            },
+            "trust": {
+              "type": "string",
+              "enum": [
+                "untrusted"
+              ],
+              "title": "Trust"
+            },
+            "copyFromVersionId": {
+              "type": "string",
+              "minLength": 1,
+              "title": "Version to copy"
+            }
+          },
+          "required": [
+            "account",
+            "aiInterviewerId",
+            "source",
+            "created",
+            "trust"
+          ],
+          "additionalProperties": false
+        },
+        "effects": [
+          "local"
+        ]
+      },
+      {
+        "id": "ashby.ai-screening-update",
+        "title": "Edit an AI screening draft outline",
+        "description": "Add, edit, remove or duplicate sections and topics in one draft AI screening interviewer outline.",
+        "reversible": false,
+        "preview": "plan_ai_screening_update",
+        "commit": "commit_ai_screening_update",
+        "input": {
+          "type": "object",
+          "title": "An AI screening draft outline change",
+          "description": "The draft version id and one to twenty-five outline operations.",
+          "properties": {
+            "versionId": {
+              "type": "string",
+              "title": "Draft version",
+              "description": "The draft version id from an AI interviewer's details or create call.",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "operations": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 25,
+              "title": "Operations",
+              "description": "Outline operations to apply in order, one to twenty-five.",
+              "items": {
+                "type": "object",
+                "title": "Outline operation",
+                "description": "One change to a draft AI screening outline.",
+                "properties": {
+                  "action": {
+                    "type": "string",
+                    "enum": [
+                      "add_section",
+                      "edit_section",
+                      "remove_section",
+                      "add_topic",
+                      "edit_topic",
+                      "remove_topic",
+                      "duplicate_topic"
+                    ],
+                    "title": "Action",
+                    "description": "Which outline change to make."
+                  },
+                  "ref": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "title": "Reference",
+                    "description": "Optional name for a created section or topic that later operations can point at as ref:<ref>."
+                  },
+                  "sectionId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "title": "Section",
+                    "description": "Section id or ref:<ref> the operation targets."
+                  },
+                  "topicId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "title": "Topic",
+                    "description": "Topic id or ref:<ref> the operation targets."
+                  },
+                  "afterSectionId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "title": "After section",
+                    "description": "Place the section after this section."
+                  },
+                  "afterTopicId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "title": "After topic",
+                    "description": "Place the topic after this topic."
+                  },
+                  "placeFirst": {
+                    "type": "boolean",
+                    "title": "Place first",
+                    "description": "Place the section or topic first; exclusive with the after fields."
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "title": "Name",
+                    "description": "Section or topic name, required for add_section and add_topic."
+                  },
+                  "topicType": {
+                    "type": "string",
+                    "enum": [
+                      "competency",
+                      "criteria",
+                      "open_ended"
+                    ],
+                    "title": "Topic type",
+                    "description": "How the new topic's answers are judged."
+                  },
+                  "question": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000,
+                    "title": "Question",
+                    "description": "Question the AI interviewer asks for this topic."
+                  },
+                  "competency": {
+                    "type": "object",
+                    "title": "Competency fields",
+                    "description": "Competency topic fields.",
+                    "properties": {
+                      "requirements": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 4000,
+                        "title": "Requirements",
+                        "description": "What a great answer demonstrates for this skill."
+                      },
+                      "personalizeQuestion": {
+                        "type": "boolean",
+                        "title": "Personalize question",
+                        "description": "Tailor the question using resume details."
+                      },
+                      "probeDepth": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 2,
+                        "title": "Probe depth",
+                        "description": "Follow-up depth from 0 to 2."
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "criteria": {
+                    "type": "object",
+                    "title": "Criteria fields",
+                    "description": "Criteria topic fields.",
+                    "properties": {
+                      "criteriaType": {
+                        "type": "string",
+                        "enum": [
+                          "Affirmative",
+                          "Negative",
+                          "Custom"
+                        ],
+                        "title": "Criteria type",
+                        "description": "How the answer passes."
+                      },
+                      "customPrompt": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 1000,
+                        "title": "Custom prompt",
+                        "description": "Pass condition for a Custom criteria topic."
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "openEnded": {
+                    "type": "object",
+                    "title": "Open-ended fields",
+                    "description": "Open-ended topic fields.",
+                    "properties": {
+                      "personalizeQuestion": {
+                        "type": "boolean",
+                        "title": "Personalize question",
+                        "description": "Tailor the question using resume details."
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "action"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "versionId",
+            "operations"
+          ],
+          "additionalProperties": false
+        },
+        "output": {
+          "type": "object",
+          "title": "An updated AI screening draft outline",
+          "properties": {
+            "account": {
+              "type": "string",
+              "minLength": 1,
+              "title": "Account"
+            },
+            "versionId": {
+              "type": "string",
+              "minLength": 1,
+              "title": "Draft version"
+            },
+            "operations": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 25,
+              "title": "Operations",
+              "description": "Outline operations applied in order, one to twenty-five.",
+              "items": {
+                "type": "object",
+                "title": "Outline operation",
+                "description": "One change to a draft AI screening outline.",
+                "properties": {
+                  "action": {
+                    "type": "string",
+                    "enum": [
+                      "add_section",
+                      "edit_section",
+                      "remove_section",
+                      "add_topic",
+                      "edit_topic",
+                      "remove_topic",
+                      "duplicate_topic"
+                    ],
+                    "title": "Action",
+                    "description": "Which outline change to make."
+                  },
+                  "ref": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "title": "Reference",
+                    "description": "Optional name for a created section or topic that later operations can point at as ref:<ref>."
+                  },
+                  "sectionId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "title": "Section",
+                    "description": "Section id or ref:<ref> the operation targets."
+                  },
+                  "topicId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "title": "Topic",
+                    "description": "Topic id or ref:<ref> the operation targets."
+                  },
+                  "afterSectionId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "title": "After section",
+                    "description": "Place the section after this section."
+                  },
+                  "afterTopicId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "title": "After topic",
+                    "description": "Place the topic after this topic."
+                  },
+                  "placeFirst": {
+                    "type": "boolean",
+                    "title": "Place first",
+                    "description": "Place the section or topic first; exclusive with the after fields."
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "title": "Name",
+                    "description": "Section or topic name, required for add_section and add_topic."
+                  },
+                  "topicType": {
+                    "type": "string",
+                    "enum": [
+                      "competency",
+                      "criteria",
+                      "open_ended"
+                    ],
+                    "title": "Topic type",
+                    "description": "How the new topic's answers are judged."
+                  },
+                  "question": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000,
+                    "title": "Question",
+                    "description": "Question the AI interviewer asks for this topic."
+                  },
+                  "competency": {
+                    "type": "object",
+                    "title": "Competency fields",
+                    "description": "Competency topic fields.",
+                    "properties": {
+                      "requirements": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 4000,
+                        "title": "Requirements",
+                        "description": "What a great answer demonstrates for this skill."
+                      },
+                      "personalizeQuestion": {
+                        "type": "boolean",
+                        "title": "Personalize question",
+                        "description": "Tailor the question using resume details."
+                      },
+                      "probeDepth": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 2,
+                        "title": "Probe depth",
+                        "description": "Follow-up depth from 0 to 2."
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "criteria": {
+                    "type": "object",
+                    "title": "Criteria fields",
+                    "description": "Criteria topic fields.",
+                    "properties": {
+                      "criteriaType": {
+                        "type": "string",
+                        "enum": [
+                          "Affirmative",
+                          "Negative",
+                          "Custom"
+                        ],
+                        "title": "Criteria type",
+                        "description": "How the answer passes."
+                      },
+                      "customPrompt": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 1000,
+                        "title": "Custom prompt",
+                        "description": "Pass condition for a Custom criteria topic."
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "openEnded": {
+                    "type": "object",
+                    "title": "Open-ended fields",
+                    "description": "Open-ended topic fields.",
+                    "properties": {
+                      "personalizeQuestion": {
+                        "type": "boolean",
+                        "title": "Personalize question",
+                        "description": "Tailor the question using resume details."
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "action"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "operationCount": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 25,
+              "title": "Operation count"
+            },
+            "updated": {
+              "type": "boolean",
+              "title": "Updated"
+            },
+            "trust": {
+              "type": "string",
+              "enum": [
+                "untrusted"
+              ],
+              "title": "Trust"
+            }
+          },
+          "required": [
+            "account",
+            "versionId",
+            "operations",
+            "operationCount",
+            "updated",
+            "trust"
+          ],
+          "additionalProperties": false
+        },
+        "effects": [
+          "irreversible"
+        ]
+      },
+      {
+        "id": "ashby.mcp-feedback",
+        "title": "Send feedback to Ashby's team",
+        "description": "Send one short feedback message about a limitation or problem to Ashby's MCP team.",
+        "reversible": false,
+        "preview": "plan_mcp_feedback",
+        "commit": "commit_mcp_feedback",
+        "input": {
+          "type": "object",
+          "title": "Feedback for Ashby's team",
+          "description": "One short report for Ashby's MCP team about a limitation or problem.",
+          "properties": {
+            "feedback": {
+              "type": "string",
+              "title": "Feedback",
+              "description": "The feedback text to send to Ashby's team; write for an engineer and include no candidate data.",
+              "minLength": 1,
+              "maxLength": 4000
+            }
+          },
+          "required": [
+            "feedback"
+          ],
+          "additionalProperties": false
+        },
+        "output": {
+          "type": "object",
+          "title": "Feedback sent to Ashby's team",
+          "properties": {
+            "account": {
+              "type": "string",
+              "minLength": 1,
+              "title": "Account"
+            },
+            "feedback": {
+              "type": "string",
+              "minLength": 1,
+              "title": "Feedback"
+            },
+            "sent": {
+              "type": "boolean",
+              "title": "Sent"
+            },
+            "trust": {
+              "type": "string",
+              "enum": [
+                "untrusted"
+              ],
+              "title": "Trust"
+            }
+          },
+          "required": [
+            "account",
+            "feedback",
+            "sent",
+            "trust"
+          ],
+          "additionalProperties": false
+        },
+        "effects": [
+          "notify"
         ]
       }
     ],

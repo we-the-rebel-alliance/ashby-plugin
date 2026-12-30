@@ -1,8 +1,9 @@
 /**
  * The workspace an alias acts in: its API key, the person a write is attributed to, and the client that sends both.
  *
- * One object is built at setup and shared by the three scorecard methods, so the key is resolved in one place, the person
- * is looked up once per process, and no handler reaches Ashby's public API without both. An alias that names no key, or
+ * One object is built at setup and shared by the scorecard methods and the three API directory snapshots, so the key
+ * is resolved in one place, the person is looked up once per process, and no handler reaches Ashby's public API without
+ * the key it needs. An alias that names no key, or
  * whose key cannot be resolved, is `NEEDS_SIGN_IN` with a next step before a call is made; an alias whose person cannot
  * be named is the same, so a scorecard is never submitted as the workspace.
  */

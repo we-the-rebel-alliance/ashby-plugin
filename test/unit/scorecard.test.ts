@@ -388,11 +388,11 @@ describe("the scorecard over the plugin's doors", () => {
     }
   })
 
-  test("refuses submit_scorecard under access all when the explicit ask is declined, with a valid plan and no write", async () => {
+  test("refuses submit_scorecard under ask-changes when the ask is declined, with a valid plan and no write", async () => {
     const harness = await startHarness({
       accounts: { work: {} },
       emails: { work: "ana@example.test" },
-      options: WITH_KEY,
+      options: { ...WITH_KEY, access: "ask-changes" },
       api: { form: FORM_ANSWER, users: { "ana@example.test": { id: PERSON } }, submit: SUBMITTED },
     })
     try {
