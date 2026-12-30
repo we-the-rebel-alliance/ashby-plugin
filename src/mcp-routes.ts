@@ -12,6 +12,10 @@ export const RAW_WRITE_ROUTES: Readonly<Record<string, McpActionRouteInput>> = {
   change_application_stage: "ashby.stage-change",
   create_candidate: "ashby.candidate-create",
   consider_candidate_for_job: "ashby.candidate-consider",
+  create_ai_interviewer: "ashby.ai-screening-create",
+  create_ai_interviewer_version: "ashby.ai-screening-version",
+  update_ai_interviewer_outline: "ashby.ai-screening-update",
+  submit_mcp_feedback: "ashby.mcp-feedback",
 }
 
 /** The raw tools the declared actions duplicate. */

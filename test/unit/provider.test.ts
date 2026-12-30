@@ -230,7 +230,7 @@ describe("the provider", () => {
     try {
       expect(refusal(await harness.callTool("events_list", { since: SINCE, scope: { jobs: ["x"] } })).code).toBe("INPUT_INVALID")
       expect(refusal(await harness.callTool("status", { account: "default" })).code).toBe("INPUT_INVALID")
-      expect(refusal(await harness.callTool("probe", { source: "candidates" })).code).toBe("SOURCE_UNKNOWN")
+      expect(refusal(await harness.callTool("probe", { source: "nobodyhere" })).code).toBe("SOURCE_UNKNOWN")
     } finally {
       await harness.dispose()
     }

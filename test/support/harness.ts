@@ -146,6 +146,9 @@ export interface RecordedApiCall {
 }
 
 /** One alias's fake Ashby public API answers: the form, the users and the submission. */
+/** One API list answer: a plain results array, or a page with its continuation flags. */
+export type HarnessApiList = readonly unknown[] | { readonly results: readonly unknown[]; readonly moreDataAvailable?: boolean; readonly nextCursor?: string }
+
 export interface HarnessApi {
   /** The form `feedbackFormDefinition.info` answers, or `"refuse"` for an authorisation failure. */
   readonly form?: unknown
@@ -153,6 +156,12 @@ export interface HarnessApi {
   readonly users?: Readonly<Record<string, { readonly id: string; readonly firstName?: string; readonly lastName?: string }>> | undefined
   /** The `applicationFeedback.submit` answer, or `"refuse"`. */
   readonly submit?: unknown
+  /** The `candidate.list` answer. */
+  readonly candidates?: HarnessApiList | undefined
+  /** The `job.list` answer. */
+  readonly jobs?: HarnessApiList | undefined
+  /** The `feedbackFormDefinition.list` answer. */
+  readonly forms?: HarnessApiList | undefined
   /** Make one method answer a given HTTP status and body instead. */
   readonly failures?: Readonly<Record<string, { readonly status: number; readonly body: unknown }>> | undefined
 }
@@ -292,6 +301,24 @@ export async function startHarness(options: HarnessOptions = {}): Promise<Harnes
         return new Response(JSON.stringify({ success: false, errorInfo: { code: "unauthorized", message: "Invalid API key" } }), { status: 401 })
       return new Response(JSON.stringify({ success: true, results: api.submit }), { status: 200 })
     }
+    const listAnswer = (value: HarnessApiList | undefined) => {
+      const isArray = (candidate: HarnessApiList | undefined): candidate is readonly unknown[] => Array.isArray(candidate)
+      const page: { readonly results: readonly unknown[]; readonly moreDataAvailable?: boolean; readonly nextCursor?: string } | undefined = isArray(value)
+        ? { results: value, moreDataAvailable: false }
+        : value
+      return new Response(
+        JSON.stringify({
+          success: true,
+          results: page?.results ?? [],
+          ...(page?.moreDataAvailable === undefined ? {} : { moreDataAvailable: page.moreDataAvailable }),
+          ...(page?.nextCursor === undefined ? {} : { nextCursor: page.nextCursor }),
+        }),
+        { status: 200 },
+      )
+    }
+    if (method === "candidate.list") return listAnswer(api.candidates)
+    if (method === "job.list") return listAnswer(api.jobs)
+    if (method === "feedbackFormDefinition.list") return listAnswer(api.forms)
     return new Response(JSON.stringify({ success: false, errorInfo: { code: "not_found", message: `${method} is not scripted` } }), { status: 404 })
   }) as typeof fetch
 
@@ -572,7 +599,7 @@ export async function startHarness(options: HarnessOptions = {}): Promise<Harnes
     options: pluginOptions,
     provider,
     context,
-    version: "0.0.11",
+    version: "0.0.12",
     hostVersion: context.app.version,
     accountProblems: registered.problems,
     workspace,

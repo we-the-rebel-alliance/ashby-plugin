@@ -9,6 +9,9 @@
 | `status`            | nothing: it reads the host's server states and whether a key is present               | OpenCode                         |
 | `tasks_list`        | one fixed `reason` sentence                                                           | Ashby's MCP server for the alias |
 | `pipeline_read`     | the exact `jobIds` and one fixed `reason`; whole-source omission also sends the active-job filter | Ashby's MCP server for the alias |
+| `candidates_read`   | `cursor`, `limit`, with the alias's key in `Authorization`                            | Ashby's public API               |
+| `jobs_read`         | `cursor`, `limit`, with the alias's key in `Authorization`                            | Ashby's public API               |
+| `feedback_forms_list` | `includeArchived`, `cursor`, `limit`, with the alias's key in `Authorization`       | Ashby's public API               |
 | `feedback_form`     | `feedbackFormDefinitionId`, with the alias's key in `Authorization`                   | Ashby's public API               |
 | `plan_scorecard`    | the form's id, then the person's email in `user.search`                               | Ashby's public API               |
 | `submit_scorecard`  | the application, the form, the field values, the person's id in `userId`, the same id in `X-On-Behalf-Of`, and the person's email in `user.search` when not cached | Ashby's public API |
@@ -23,8 +26,9 @@ requested scopes; the host shows requested scopes at review and verified granted
 unfamiliar scope text remains visible and escaped. A callback alone never confirms a connection; a changed alias,
 workspace, subject, provider or attempt fails closed. A re-signed alias changes the cursor's owner binding
 (`ACCOUNT_MISMATCH`). An organisation may also give each alias an Ashby workspace API key, which the plugin reads to
-reach `api.ashbyhq.com`. That key is used only by `feedback_form`, `plan_scorecard` and `submit_scorecard`, and it is
-sent only in the `Authorization` header of a call to `api.ashbyhq.com`.
+reach `api.ashbyhq.com`. That key is used only by `feedback_form`, `plan_scorecard`, `submit_scorecard`,
+`candidates_read`, `jobs_read` and `feedback_forms_list`, and it is sent only in the `Authorization` header of a call to
+`api.ashbyhq.com`.
 
 ## The workspace API key
 
@@ -35,16 +39,16 @@ sent only in the `Authorization` header of a call to `api.ashbyhq.com`.
 - **Where it never is.** A log, a status line, an answer, an error, a fixture or the repository. `status` reports only
   whether a key is set. `maskSecret` removes the value, and every value inside a `Basic` header, from any line an error
   or a log could carry, and a refusal names the field or the variable to set instead of the value.
-- **What it must allow.** `candidatesWrite`, `feedbackFormDefinitionsRead` and `organizationRead`, and the **Allow
-  acting on behalf of a user** setting. A key missing one of these answers `NEEDS_SIGN_IN` with the next step, so a
+- **What it must allow.** `candidatesRead`, `candidatesWrite`, `jobsRead`, `feedbackFormDefinitionsRead` and
+  `organizationRead`, and the **Allow acting on behalf of a user** setting. A key missing one of these answers `NEEDS_SIGN_IN` with the next step, so a
   person can fix it in Ashby's admin.
 
 ## Read scope and host authority
 
 The manifest declares read scope and parameter bindings as consent-hashed facts; the plugin does not grant them.
-`ashby.interviews` and `ashby.tasks` are whole-source personal reads only. `ashby.pipeline` selects exact jobs with
-its `job_ids` scope (one to ten, independently narrowable within a grant) and its `jobIds` param needs the
-host-verified `jobIds` capability. The trusted host must check the exact resolved `jobIds` value, the
+`ashby.interviews`, `ashby.tasks`, `ashby.candidates`, `ashby.jobs` and `ashby.feedback-forms` are whole-source
+personal reads only. `ashby.pipeline` selects exact jobs with its `job_ids` scope (one to ten, independently narrowable
+within a grant) and its `jobIds` param needs the host-verified `jobIds` capability. The trusted host must check the exact resolved `jobIds` value, the
 selected account, the resolved scope selection, the authenticated principal and tenant, and the destination against
 current authority, and must refuse the read when that proof is unavailable or stale. Neither this plugin nor an
 ordinary tool call supplies or widens that proof. This version installs no production host grant route: a host that
@@ -93,9 +97,10 @@ plugin never reads or copies an email address, a phone number, feedback, a score
 `list_interviews`. Any detail beyond the metadata is a separate pass-through tool call, made by the agent under the
 person's rules.
 
-`private: true` on all three sources says everything they read is personal: an app shows that at consent. Interviews
-declare `category: "meeting"`; tasks and pipeline declare `work` and stay personal because task text and account-scoped
-counts can carry mixed content. Interviews and tasks declare no scope descriptor and are whole-source consent only.
+`private: true` on all six sources says everything they read is personal: an app shows that at consent. Interviews
+declare `category: "meeting"`; tasks, pipeline, candidates, jobs and feedback forms declare `work` and stay personal
+because task text, account-scoped counts and directories can carry mixed content. Every source except pipeline
+declares no scope descriptor and is whole-source consent only.
 Pipeline publishes the exact static `job_ids` set of one to ten ids and its `jobIds` parameter needs the
 host-verified `jobIds` capability. Under whole-source consent, an omitted `jobIds` discovers active jobs; under a
 restricted `job_ids` selection it inherits the granted set and never widens. No source declares an `identityService`,
@@ -122,16 +127,18 @@ never followed, and never used to choose a tool or a recipient. The plugin never
 A pass-through write is one of Ashby's own tools, run by Ashby's server, and the confirmation is OpenCode's own
 permission gate:
 
-- under both `access: "all"` and `ask-changes`, every pass-through non-read tool and every own commit has an explicit
-  ask and asks before it runs;
-- under `access: "read-only"`, a non-read tool is denied and hidden from the model;
-- a person's own narrower rule still wins.
+- permissions are allow-by-default under `access: "all"`: every method the manifest does not deny runs without a
+  forced prompt;
+- `ask-changes` asks before every pass-through non-read tool and every own mutating method;
+- `read-only` denies a non-read tool and hides it from the model;
+- a manifest `effect: "deny"` and the person's own OpenCode rules always apply, and the plugin never widens them.
 
 The one scorecard write is the plugin's own method, `submit_scorecard`, and it follows the contract's plan-then-commit
 shape: `plan_scorecard` is a read that writes nothing and answers a `planId` the register mints with 128 random bits, and
 `submit_scorecard` takes only that `planId`. Over RPC a non-read method needs an answered ask or a valid action grant, so
-`submit_scorecard` is refused without one, which the conformance fixture and host test record. Under both `all` and
-`ask-changes` it asks in an agent session; a declined ask makes no provider call. The commit's plan is bound to its
+`submit_scorecard` is refused without one, which the conformance fixture and host test record. Under `ask-changes` it
+prompts before running; under `read-only` it is denied; under `all` it runs under the person's OpenCode rules. A
+declined ask makes no provider call. The commit's plan is bound to its
 account and person, so a plan made for `work` cannot be committed as `personal` or as another person. A completed plan replays its stored result
 without a second dispatch; a commit that fails after dispatch stays uncertain (`UNAVAILABLE`), consumes its plan, and a
 retry is `PLAN_USED`. There is no automatic retry loop.
@@ -139,8 +146,9 @@ retry is `PLAN_USED`. There is no automatic retry loop.
 ## Nudges
 
 `ashby.interviews` and `ashby.pipeline` advertise a `bus` signal and emit `changed` only after the plugin's own
-successful commits, scoped to capability and account. Previews, reads and declined commits emit nothing. `ashby.tasks`
-and the vendor-owned pass-through tools advertise no signal; provider-side changes are pull only.
+successful commits, scoped to capability and account. Previews, reads and declined commits emit nothing. `ashby.tasks`,
+`ashby.candidates`, `ashby.jobs`, `ashby.feedback-forms` and the vendor-owned pass-through tools advertise no signal;
+provider-side changes are pull only.
 
 ## Reporting
 

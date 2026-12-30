@@ -14,8 +14,17 @@ const actionFor = (alias: string, tool: string): string => toolAction(`ashby-${a
 const allowanceFor = (aliases: readonly string[]) => createMcpActionAllowance({ plugin: manifest.plugin.name, aliases, manifest, routes: RAW_WRITE_ROUTES })
 
 describe("the shared raw-write allowance", () => {
-  test("guards only the raw writes the declared Ashby actions duplicate", () => {
-    expect([...GUARDED_RAW_WRITES].sort()).toEqual(["add_note_to_candidate", "change_application_stage", "consider_candidate_for_job", "create_candidate"])
+  test("guards every raw Ashby write the declared actions duplicate", () => {
+    expect([...GUARDED_RAW_WRITES].sort()).toEqual([
+      "add_note_to_candidate",
+      "change_application_stage",
+      "consider_candidate_for_job",
+      "create_ai_interviewer",
+      "create_ai_interviewer_version",
+      "create_candidate",
+      "submit_mcp_feedback",
+      "update_ai_interviewer_outline",
+    ])
   })
 
   test("routes a raw write on every account alias and leaves reads and other tools alone", () => {
@@ -28,8 +37,12 @@ describe("the shared raw-write allowance", () => {
         expect(allowance.allows("call_direct", action)).toBe(false)
       }
     }
-    for (const tool of ["get_candidate", "create_ai_interviewer", "submit_mcp_feedback", "update_ai_interviewer_outline"]) {
+    for (const tool of ["get_candidate", "list_interviews", "get_pending_tasks", "change_application_stage"]) {
+      if (GUARDED_RAW_WRITES.includes(tool)) continue
       expect(allowance.routeFor(actionFor("work", tool))).toBeUndefined()
+    }
+    for (const tool of ["create_ai_interviewer", "create_ai_interviewer_version", "submit_mcp_feedback", "update_ai_interviewer_outline"]) {
+      expect(allowance.routeFor(actionFor("work", tool))).toBeDefined()
     }
     expect(allowance.routeFor("ashby.commit_note")).toBeUndefined()
     expect(allowance.routeFor("ashby.plan_note")).toBeUndefined()

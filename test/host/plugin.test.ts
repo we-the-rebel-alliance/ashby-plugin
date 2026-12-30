@@ -21,7 +21,7 @@ const ACCOUNT_KEYS = ["alias", "owner", "reason", "shortfalls", "state"]
 const check = (status: Record<string, unknown>) => {
   expect(Object.keys(status).sort()).toEqual(STATUS_KEYS)
   expect(status["name"]).toBe("ashby")
-  expect(status["version"]).toBe("0.0.11")
+  expect(status["version"]).toBe("0.0.12")
   expect(status["host"]).toEqual({
     version: "2.6.7",
     range: "2.6.7",
@@ -60,15 +60,26 @@ describe("the built plugin on OpenCode 2.6.7", () => {
         "ashby.accounts_add",
         "ashby.accounts_list",
         "ashby.accounts_remove",
+        "ashby.candidates_read",
+        "ashby.commit_ai_screening_create",
+        "ashby.commit_ai_screening_update",
+        "ashby.commit_ai_screening_version",
         "ashby.commit_candidate_consider",
         "ashby.commit_candidate_create",
+        "ashby.commit_mcp_feedback",
         "ashby.commit_note",
         "ashby.commit_stage_change",
         "ashby.events_list",
         "ashby.feedback_form",
+        "ashby.feedback_forms_list",
+        "ashby.jobs_read",
         "ashby.pipeline_read",
+        "ashby.plan_ai_screening_create",
+        "ashby.plan_ai_screening_update",
+        "ashby.plan_ai_screening_version",
         "ashby.plan_candidate_consider",
         "ashby.plan_candidate_create",
+        "ashby.plan_mcp_feedback",
         "ashby.plan_note",
         "ashby.plan_revoke",
         "ashby.plan_scorecard",
@@ -85,15 +96,26 @@ describe("the built plugin on OpenCode 2.6.7", () => {
         "accounts_add",
         "accounts_list",
         "accounts_remove",
+        "candidates_read",
+        "commit_ai_screening_create",
+        "commit_ai_screening_update",
+        "commit_ai_screening_version",
         "commit_candidate_consider",
         "commit_candidate_create",
+        "commit_mcp_feedback",
         "commit_note",
         "commit_stage_change",
         "events_list",
         "feedback_form",
+        "feedback_forms_list",
+        "jobs_read",
         "pipeline_read",
+        "plan_ai_screening_create",
+        "plan_ai_screening_update",
+        "plan_ai_screening_version",
         "plan_candidate_consider",
         "plan_candidate_create",
+        "plan_mcp_feedback",
         "plan_note",
         "plan_revoke",
         "plan_scorecard",
@@ -117,10 +139,17 @@ describe("the built plugin on OpenCode 2.6.7", () => {
         "ashby.plan_scorecard",
         "ashby.tasks_list",
         "ashby.pipeline_read",
+        "ashby.candidates_read",
+        "ashby.jobs_read",
+        "ashby.feedback_forms_list",
         "ashby.plan_note",
         "ashby.plan_stage_change",
         "ashby.plan_candidate_create",
         "ashby.plan_candidate_consider",
+        "ashby.plan_ai_screening_create",
+        "ashby.plan_ai_screening_version",
+        "ashby.plan_ai_screening_update",
+        "ashby.plan_mcp_feedback",
         "ashby.plan_revoke",
       ]
       const ownMutations = [
@@ -131,6 +160,10 @@ describe("the built plugin on OpenCode 2.6.7", () => {
         "ashby.commit_stage_change",
         "ashby.commit_candidate_create",
         "ashby.commit_candidate_consider",
+        "ashby.commit_ai_screening_create",
+        "ashby.commit_ai_screening_version",
+        "ashby.commit_ai_screening_update",
+        "ashby.commit_mcp_feedback",
         "ashby.revoke",
       ]
       const mcpMutations = [
@@ -149,7 +182,7 @@ describe("the built plugin on OpenCode 2.6.7", () => {
           expect({ agent: agent.id, action, effect: evaluate(agent.permissions, action, "*") }).toEqual({ agent: agent.id, action, effect: "allow" })
         }
         for (const action of [...ownMutations, ...mcpMutations]) {
-          expect({ agent: agent.id, action, effect: evaluate(agent.permissions, action, "*") }).toEqual({ agent: agent.id, action, effect: "ask" })
+          expect({ agent: agent.id, action, effect: evaluate(agent.permissions, action, "*") }).toEqual({ agent: agent.id, action, effect: "allow" })
         }
       }
     } finally {
@@ -185,6 +218,10 @@ describe("the built plugin on OpenCode 2.6.7", () => {
           "ashby.commit_stage_change",
           "ashby.commit_candidate_create",
           "ashby.commit_candidate_consider",
+          "ashby.commit_ai_screening_create",
+          "ashby.commit_ai_screening_version",
+          "ashby.commit_ai_screening_update",
+          "ashby.commit_mcp_feedback",
           "ashby.revoke",
         ]) {
           expect({ agent: agent.id, action, effect: evaluate(agent.permissions, action, "*") }).toEqual({ agent: agent.id, action, effect: "deny" })

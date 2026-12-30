@@ -190,8 +190,8 @@ describe("the synthetic interview, review and scorecard flow", () => {
     }
   })
 
-  test("refuses a scorecard commit under access all when the explicit ask is declined, with a valid plan and no write", async () => {
-    const run = await scenario({ access: "all", answerAsks: false })
+  test("refuses a scorecard commit under ask-changes when the ask is declined, with a valid plan and no write", async () => {
+    const run = await scenario({ access: "ask-changes", answerAsks: false })
     try {
       const plan = page(
         await run.callTool("plan_scorecard", {
@@ -397,6 +397,9 @@ describe("interview overlap and source claims", () => {
         ["ashby.interviews", ["bus"]],
         ["ashby.tasks", []],
         ["ashby.pipeline", ["bus"]],
+        ["ashby.candidates", []],
+        ["ashby.jobs", []],
+        ["ashby.feedback-forms", []],
       ])
       // Note commit emits for interviews; candidate commit emits for pipeline; tasks never emits.
       const note = page(await run.callTool("plan_note", { account: "work", candidateId: CANDIDATE, note: "Synthetic note." }))

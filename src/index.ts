@@ -7,8 +7,8 @@
  * adds one Ashby MCP server per alias (`ashby`, `ashby-work`, …), each with its own OAuth (`redirect_uri` only during
  * setup with no network calls), dynamic Way B account
  * persistence, and per-alias revoke cleanup. The
- * workspace reads each alias's Ashby API key and the person a scorecard is submitted as, so those three methods reach
- * Ashby's public API; no other method does. `register` writes doors 1-3 from the one handler table and installs the
+ * workspace reads each alias's Ashby API key and the person a scorecard is submitted as, so the scorecard methods and
+ * the three API directory snapshots reach Ashby's public API; no other method does. `register` writes doors 1-3 from the one handler table and installs the
  * shared MCP action allowance. Bundled skills stay quiet until at least one account is connected.
  */
 import { Plugin } from "@opencode/plugin"

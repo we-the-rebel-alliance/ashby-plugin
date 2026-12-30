@@ -3,7 +3,8 @@
 Ashby's MCP server holds the sign-in. The plugin declares accounts through the contract's `accounts` module with
 `via: "mcp"`: one vendor MCP server per alias, named `ashby` for `default` and `ashby-<alias>` otherwise. Each server
 has its own OAuth, so two aliases never share a token, a permission rule or a cursor. An alias may also name a workspace
-API key, which is the only credential the plugin itself reads and holds, and only for the scorecard methods.
+API key, which is the only credential the plugin itself reads and holds, and only for the scorecard methods and the
+three API directory snapshots.
 
 <!-- generated:accounts -->
 Accounts are held by the **mcp** mechanism: the vendor's MCP server holds them.
@@ -23,8 +24,9 @@ An alias is the account; Ashby's server already knows which organisation it serv
 account, `default`, whose server is `ashby`.
 
 A profile may also name the organisation's Ashby workspace API key and the person a scorecard is submitted as. The key
-is what `feedback_form`, `plan_scorecard` and `submit_scorecard` use, because Ashby's public API accepts only HTTP Basic
-auth with a workspace key; every other method uses the alias's MCP sign-in alone.
+is what `feedback_form`, `plan_scorecard`, `submit_scorecard`, `candidates_read`, `jobs_read` and `feedback_forms_list`
+use, because Ashby's public API accepts only HTTP Basic auth with a workspace key; every other method uses the alias's
+MCP sign-in alone.
 
 | Field | Type | Meaning |
 |---|---|---|
@@ -42,8 +44,8 @@ auth with a workspace key; every other method uses the alias's MCP sign-in alone
 }
 ```
 
-A scorecard method resolves the key at call time from the `credential` descriptor first, then `apiKey`, then the
-variable named by `apiKeyEnv`. A missing variable or a blank value refuses the call with `NEEDS_SIGN_IN` and a next step
+A scorecard or API snapshot method resolves the key at call time from the `credential` descriptor first, then
+`apiKey`, then the variable named by `apiKeyEnv`. A missing variable or a blank value refuses the call with `NEEDS_SIGN_IN` and a next step
 before a request leaves the machine. The key is never written to a log, a status line, an answer, an error or a fixture;
 `status` checks only whether one is set.
 
@@ -87,8 +89,9 @@ name. `probe` reports the credential's own label, or `Ashby sign-in` when OpenCo
 
 ## Picking an account in a call
 
-`events_list`, `probe`, `feedback_form`, `plan_scorecard`, `tasks_list`, `pipeline_read` and every `plan_*` method take
-`account`; commits take only `planId` and run on the alias their plan recorded. `status` and `accounts_list` take no
+`events_list`, `probe`, `feedback_form`, `plan_scorecard`, `tasks_list`, `pipeline_read`, `candidates_read`,
+`jobs_read`, `feedback_forms_list` and every `plan_*` method take `account`; commits take only `planId` and run on the
+alias their plan recorded. `status` and `accounts_list` take no
 account: `accounts_list` returns every configured alias with its server, non-secret connection details and `active`
 state without mutating active credentials. Disconnecting or revoking one alias clears only that alias's cached user
 attribution without affecting other aliases. With more than one alias, leaving `account` out is `ACCOUNT_REQUIRED`,

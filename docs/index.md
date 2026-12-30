@@ -4,8 +4,9 @@
 
 Ashby for OpenCode is for recruiters and hiring teams. It reads the signed-in person's interviews as meeting events
 for automations, reports who is signed in, and passes Ashby's 22 MCP tools through to the agent: find a candidate,
-read a pipeline, add a note, move an application. It also reads an interview's feedback form and submits a scorecard
-with a rating and text, through Ashby's public API, credited to the signed-in person. Each account alias is its own
+read a pipeline, add a note, move an application. It also reads an interview's feedback form, submits a scorecard
+with a rating and text, and reads candidate, job and feedback form directory snapshots through Ashby's public API,
+credited to the signed-in person where a write names them. Each account alias is its own
 Ashby MCP server, so two accounts never share an OAuth credential, a permission rule or a cursor.
 
 ## Start here
@@ -21,15 +22,16 @@ Ashby MCP server, so two accounts never share an OAuth credential, a permission 
 
 ## What it declares
 
-The plugin has nineteen methods of its own: `status` and `accounts_list`, which read the host; `events_list`, which
+The plugin has 32 methods of its own: `status` and `accounts_list`, which read the host; `events_list`, which
 reads Ashby's MCP server for one alias, and `probe`, which reads the host's sign-in record; `feedback_form`,
-`plan_scorecard` and `submit_scorecard`, which
-reach Ashby's public API for a form and a scorecard; two snapshots, `tasks_list` and `pipeline_read`; and five more
-preview-then-commit pairs, a note, a stage change, a new candidate, a candidate considered for a job and a revoke. There
-are 22 pass-through `mcp:<tool>` rows, three personal sources (`ashby.interviews`, `ashby.tasks` and `ashby.pipeline`),
-one bus event (`changed`, after each own commit that writes to Ashby) and six actions. `ashby.interviews` and
-`ashby.pipeline` advertise a bus signal for those writes; `ashby.tasks` is pull only, and pass-through tools emit no
-plugin nudge. The complete declaration is in [Capabilities](capabilities.md); the error codes are in
+`plan_scorecard` and `submit_scorecard`, which reach Ashby's public API for a form and a scorecard; five snapshots,
+`tasks_list`, `pipeline_read`, `candidates_read`, `jobs_read` and `feedback_forms_list`; and ten preview-then-commit
+pairs, a scorecard, a note, a stage change, a new candidate, a candidate considered for a job, AI screening
+create/version/update, feedback to Ashby's team and a revoke. There are 22 pass-through `mcp:<tool>` rows, six personal
+sources (`ashby.interviews`, `ashby.tasks`, `ashby.pipeline`, `ashby.candidates`, `ashby.jobs` and
+`ashby.feedback-forms`), one bus event (`changed`, after each own commit that writes to Ashby) and ten actions.
+`ashby.interviews` and `ashby.pipeline` advertise a bus signal for those writes; the other four sources and pass-through
+tools are pull only. The complete declaration is in [Capabilities](capabilities.md); the error codes are in
 [Errors](reference/errors.md).
 
 ## How a read works
@@ -60,9 +62,9 @@ flowchart LR
   G --> H[Credited to the person]
 ```
 
-The three scorecard methods use the alias's workspace API key, which the organisation sets in the plugin's setup through
-the contract `credential` descriptor, `apiKey` or `apiKeyEnv`. Every write carries the person's Ashby id, so Ashby
-credits the person and never the workspace.
+The three scorecard methods and the three API directory snapshots use the alias's workspace API key, which the
+organisation sets in the plugin's setup through the contract `credential` descriptor, `apiKey` or `apiKeyEnv`. Every
+write carries the person's Ashby id, so Ashby credits the person and never the workspace.
 
 ## Help
 

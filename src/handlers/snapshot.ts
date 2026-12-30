@@ -1,9 +1,10 @@
 /**
- * `tasks_list` and `pipeline_read`: the two Ashby snapshots, each in the contract's snapshot envelope.
+ * The Ashby snapshots, each in the contract's snapshot envelope: `tasks_list` and `pipeline_read` over Ashby's MCP
+ * tools, and `candidates_read`, `jobs_read` and `feedback_forms_list` over Ashby's public API.
  *
  * `ashby.tasks` is the `list` output: what the person owes in Ashby, up to fifty items. `ashby.pipeline` is the `table`
- * output: one row per stage of one job, with its candidate count. Both read Ashby's MCP tools for the alias and answer
- * `{ account, data, asOf, trust }`, which is what a collector binds to and what `pick` narrows.
+ * output: one row per stage of one job, with its candidate count. Every snapshot answers `{ account, data, asOf, trust }`,
+ * which is what a collector binds to and what `pick` narrows.
  *
  * Ashby's recorded live schema requires `jobIds` on `get_job_pipeline` (1 to 10 jobs) and recommends resolving them with
  * `filter_records` first, so `pipeline_read` takes an optional `jobIds`. Under an explicit whole-source read, omitting it
@@ -13,13 +14,18 @@
  */
 import type { MethodHandler } from "@we-the-rebel-alliance/plugin-contract/register"
 import { RegisterError, refusal } from "@we-the-rebel-alliance/plugin-contract/register"
+import type { ApiPage } from "../provider/api.ts"
+import { candidatesFrom, feedbackFormsFrom, jobsFrom } from "../provider/directory.ts"
 import type { Provider } from "../provider/index.ts"
 import { jobIdsFrom, MAX_ID, pipelineFrom, tasksFrom } from "../provider/snapshot.ts"
+import type { Workspace } from "../workspace.ts"
 
-/** The task source's name, as its input and its page carry it. */
+/** Each snapshot source's name, as its input and its page carry it. */
 const TASKS_SOURCE = "tasks"
-/** The pipeline source's name. */
 const PIPELINE_SOURCE = "pipeline"
+const CANDIDATES_SOURCE = "candidates"
+const JOBS_SOURCE = "jobs"
+const FEEDBACK_FORMS_SOURCE = "feedback-forms"
 
 /**
  * The `reason` each call sends: Ashby requires one sentence on the goal and keeps it out of the result. It names no
@@ -28,6 +34,12 @@ const PIPELINE_SOURCE = "pipeline"
 const TASKS_REASON = "Read what the signed-in user owes in Ashby, for their own record."
 const PIPELINE_REASON = "Read the active job pipeline counts in Ashby."
 const JOBS_REASON = "Find the active jobs whose pipeline counts the signed-in user asked for."
+
+/** The most rows a directory table may carry, and the most forms a list may carry. */
+const MAX_DIRECTORY_ROWS = 500
+const MAX_FEEDBACK_FORMS = 50
+const PAGE_LIMIT = 100
+const MAX_PAGES = 10
 
 /** The most jobs one `get_job_pipeline` call takes, as Ashby's own schema says. */
 const MAX_JOB_IDS = 10
@@ -241,6 +253,13 @@ interface SnapshotParts {
   readonly maxBytes: number
 }
 
+/** What an API directory snapshot needs beside the clock and byte bound: the alias's workspace key and client. */
+interface ApiSnapshotParts {
+  readonly workspace: Workspace
+  readonly now: () => number
+  readonly maxBytes: number
+}
+
 /** `tasks_list`: the alias's pending Ashby tasks as the `list` output. */
 export function createTasksHandler(parts: SnapshotParts): MethodHandler {
   return {
@@ -325,6 +344,155 @@ export function createPipelineHandler(parts: SnapshotParts): MethodHandler {
         trust: "untrusted" as const,
       }
       withinBound(snapshot, parts.maxBytes, "ashby.pipeline")
+      return snapshot
+    },
+  }
+}
+
+/** The one-source input every snapshot handler takes. */
+const SNAPSHOT_INPUT = (description: string) =>
+  ({
+    type: "object",
+    properties: { source: { type: "string", description: `The one source this method reads: ${description}.` } },
+    additionalProperties: false,
+  }) as const
+
+/** Refuse a list page whose continuation facts are malformed, so no page is silently dropped. */
+function pageFactProblems(page: ApiPage, method: string): void {
+  const more = page.moreDataAvailable
+  if (more !== undefined && typeof more !== "boolean") {
+    throw new RegisterError(
+      refusal(
+        "UNAVAILABLE",
+        `Ashby's ${method} answered a malformed continuation flag`,
+        "Call status, then read again; if it keeps failing, update the plugin.",
+      ),
+    )
+  }
+  if (more === true) {
+    if (typeof page.nextCursor !== "string" || page.nextCursor.trim() === "") {
+      throw new RegisterError(
+        refusal(
+          "UNAVAILABLE",
+          `Ashby's ${method} marked more data available without a cursor`,
+          "Call status, then read again; if it keeps failing, update the plugin.",
+        ),
+      )
+    }
+  }
+}
+
+/**
+ * Every row of one API list, page by page, up to `cap`. More rows than the output shape allows is `TOO_LARGE`, never a
+ * truncated page; a malformed continuation is `UNAVAILABLE`.
+ */
+async function apiRows(
+  parts: ApiSnapshotParts,
+  call: Parameters<MethodHandler["run"]>[1],
+  method: string,
+  args: Readonly<Record<string, unknown>>,
+  cap: number,
+): Promise<readonly unknown[]> {
+  const rows: unknown[] = []
+  let cursor = "start"
+  for (let index = 0; index < MAX_PAGES; index += 1) {
+    const page = await parts.workspace.api.page(
+      method,
+      { ...args, cursor, limit: PAGE_LIMIT },
+      parts.workspace.call(call.account, call.signal, undefined, call.credential?.secret),
+    )
+    pageFactProblems(page, method)
+    if (!Array.isArray(page.results)) {
+      throw new RegisterError(
+        refusal("UNAVAILABLE", `Ashby's ${method} answered no list`, "Call status, then read again; if it keeps failing, update the plugin."),
+      )
+    }
+    rows.push(...page.results)
+    if (rows.length > cap) {
+      throw new RegisterError(
+        refusal(
+          "TOO_LARGE",
+          `the ${method} snapshot holds more than ${cap} rows, over the output bound`,
+          "Read fewer records in Ashby's web app; this snapshot offers no cursor and does not truncate.",
+        ),
+      )
+    }
+    if (page.moreDataAvailable !== true) return rows
+    cursor = page.nextCursor as string
+  }
+  throw new RegisterError(
+    refusal(
+      "TOO_LARGE",
+      `the ${method} snapshot still had more pages after ${MAX_PAGES}`,
+      "Read fewer records in Ashby's web app; this snapshot does not truncate.",
+    ),
+  )
+}
+
+/** `candidates_read`: candidate directory rows from Ashby's public API as the `table` output. */
+export function createCandidatesHandler(parts: ApiSnapshotParts): MethodHandler {
+  return {
+    description:
+      'Read the candidate directory as the contract table snapshot through candidate.list: id, name, email, company, position and created, up to 500 rows. Inputs: account and optional source "candidates". Needs the workspace API key; reads only.',
+    input: SNAPSHOT_INPUT("candidates"),
+    output: ENVELOPE(TABLE_DATA),
+    async run(input, call) {
+      sourceOf(input, CANDIDATES_SOURCE)
+      const rows = await apiRows(parts, call, "candidate.list", {}, MAX_DIRECTORY_ROWS)
+      const table = candidatesFrom(rows)
+      const snapshot = {
+        account: call.account,
+        data: { columns: table.columns, rows: table.rows },
+        asOf: new Date(parts.now()).toISOString(),
+        trust: "untrusted" as const,
+      }
+      withinBound(snapshot, parts.maxBytes, "ashby.candidates")
+      return snapshot
+    },
+  }
+}
+
+/** `jobs_read`: job directory rows from Ashby's public API as the `table` output. */
+export function createJobsHandler(parts: ApiSnapshotParts): MethodHandler {
+  return {
+    description:
+      'Read the jobs directory as the contract table snapshot through job.list: id, title, status, employment type, confidential, created and updated, up to 500 rows. Inputs: account and optional source "jobs". Needs the workspace API key; reads only.',
+    input: SNAPSHOT_INPUT("jobs"),
+    output: ENVELOPE(TABLE_DATA),
+    async run(input, call) {
+      sourceOf(input, JOBS_SOURCE)
+      const rows = await apiRows(parts, call, "job.list", {}, MAX_DIRECTORY_ROWS)
+      const table = jobsFrom(rows)
+      const snapshot = {
+        account: call.account,
+        data: { columns: table.columns, rows: table.rows },
+        asOf: new Date(parts.now()).toISOString(),
+        trust: "untrusted" as const,
+      }
+      withinBound(snapshot, parts.maxBytes, "ashby.jobs")
+      return snapshot
+    },
+  }
+}
+
+/** `feedback_forms_list`: feedback form definitions from Ashby's public API as the `list` output. */
+export function createFeedbackFormsHandler(parts: ApiSnapshotParts): MethodHandler {
+  return {
+    description:
+      'Read the feedback form definitions as the contract list snapshot through feedbackFormDefinition.list: each form id, title and note, up to 50 items, never editable. Inputs: account and optional source "feedback-forms". Needs the workspace API key; reads only.',
+    input: SNAPSHOT_INPUT("feedback-forms"),
+    output: ENVELOPE(LIST_DATA),
+    async run(input, call) {
+      sourceOf(input, FEEDBACK_FORMS_SOURCE)
+      const rows = await apiRows(parts, call, "feedbackFormDefinition.list", { includeArchived: true }, MAX_FEEDBACK_FORMS)
+      const list = feedbackFormsFrom(rows)
+      const snapshot = {
+        account: call.account,
+        data: { items: list.items, editable: list.editable },
+        asOf: new Date(parts.now()).toISOString(),
+        trust: "untrusted" as const,
+      }
+      withinBound(snapshot, parts.maxBytes, "ashby.feedback-forms")
       return snapshot
     },
   }

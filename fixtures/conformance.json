@@ -1,5 +1,5 @@
 {
-  "$comment": "Recorded by test/conformance/fixture.test.ts through the plugin's real handlers, provider and register, over a fake Ashby MCP transport and a fake Ashby public API. This is a synthetic recording: two mcp accounts (work and personal), one events source and its probe, status, two snapshots, one feedback form, six actions' previews and commits, the host key and its five grant cases, with every person, job, id, link, key and message invented.",
+  "$comment": "Recorded by test/conformance/fixture.test.ts through the plugin's real handlers, provider and register, over a fake Ashby MCP transport and a fake Ashby public API. This is a synthetic recording: two mcp accounts (work and personal), one events source and its probe, status, five snapshots and their probes, one feedback form, ten actions' previews and commits, the host key and its five grant cases, with every person, job, id, link, key and message invented.",
   "plugin": "@we-the-rebel-alliance/ashby-plugin",
   "accounts": {
     "real": false,
@@ -665,6 +665,184 @@
           "trust": "untrusted"
         }
       }
+    },
+    "ashby.candidates": {
+      "snapshot": {
+        "input": {
+          "source": "candidates",
+          "account": "work"
+        },
+        "answer": {
+          "account": "work",
+          "data": {
+            "columns": [
+              {
+                "key": "id",
+                "label": "Candidate ID"
+              },
+              {
+                "key": "name",
+                "label": "Candidate"
+              },
+              {
+                "key": "email",
+                "label": "Email"
+              },
+              {
+                "key": "company",
+                "label": "Company"
+              },
+              {
+                "key": "position",
+                "label": "Position"
+              },
+              {
+                "key": "created",
+                "label": "Created"
+              }
+            ],
+            "rows": [
+              {
+                "id": "0f2a7c1e-8d4b-4a6f-9c3e-5b1d7e9f2a40",
+                "name": "<redacted:personal>",
+                "email": "<redacted:personal>",
+                "company": "Example Co",
+                "position": "Engineer",
+                "created": "2026-11-01T10:00:00.000Z"
+              }
+            ]
+          },
+          "asOf": "2026-11-20T12:00:00.000Z",
+          "trust": "untrusted"
+        }
+      },
+      "probe": {
+        "input": {
+          "source": "candidates",
+          "account": "work"
+        },
+        "answer": {
+          "source": "candidates",
+          "account": "work",
+          "owner": {
+            "id": "ashby:credential:cred-work",
+            "label": "Ashby (work)",
+            "verified": false
+          },
+          "trust": "untrusted"
+        }
+      }
+    },
+    "ashby.jobs": {
+      "snapshot": {
+        "input": {
+          "source": "jobs",
+          "account": "work"
+        },
+        "answer": {
+          "account": "work",
+          "data": {
+            "columns": [
+              {
+                "key": "id",
+                "label": "Job ID"
+              },
+              {
+                "key": "title",
+                "label": "Job"
+              },
+              {
+                "key": "status",
+                "label": "Status"
+              },
+              {
+                "key": "employmentType",
+                "label": "Employment type"
+              },
+              {
+                "key": "confidential",
+                "label": "Confidential"
+              },
+              {
+                "key": "created",
+                "label": "Created"
+              },
+              {
+                "key": "updated",
+                "label": "Updated"
+              }
+            ],
+            "rows": [
+              {
+                "id": "9c4b2e6d-1f3a-4b8c-9d2e-6a7f8b9c0d1e",
+                "title": "Platform Engineer",
+                "status": "Open",
+                "employmentType": "FullTime",
+                "confidential": false,
+                "created": "2026-11-01T10:00:00.000Z",
+                "updated": "2026-11-02T10:00:00.000Z"
+              }
+            ]
+          },
+          "asOf": "2026-11-20T12:00:00.000Z",
+          "trust": "untrusted"
+        }
+      },
+      "probe": {
+        "input": {
+          "source": "jobs",
+          "account": "work"
+        },
+        "answer": {
+          "source": "jobs",
+          "account": "work",
+          "owner": {
+            "id": "ashby:credential:cred-work",
+            "label": "Ashby (work)",
+            "verified": false
+          },
+          "trust": "untrusted"
+        }
+      }
+    },
+    "ashby.feedback-forms": {
+      "snapshot": {
+        "input": {
+          "source": "feedback-forms",
+          "account": "work"
+        },
+        "answer": {
+          "account": "work",
+          "data": {
+            "items": [
+              {
+                "id": "c56d8409-8846-44a7-b09e-8959154bcf17",
+                "text": "Interview Scorecard",
+                "note": "default, shared"
+              }
+            ],
+            "editable": false
+          },
+          "asOf": "2026-11-20T12:00:00.000Z",
+          "trust": "untrusted"
+        }
+      },
+      "probe": {
+        "input": {
+          "source": "feedback-forms",
+          "account": "work"
+        },
+        "answer": {
+          "source": "feedback-forms",
+          "account": "work",
+          "owner": {
+            "id": "ashby:credential:cred-work",
+            "label": "Ashby (work)",
+            "verified": false
+          },
+          "trust": "untrusted"
+        }
+      }
     }
   },
   "actions": [
@@ -840,6 +1018,133 @@
           "trust": "untrusted"
         }
       }
+    },
+    {
+      "id": "ashby.ai-screening-create",
+      "preview": {
+        "answer": {
+          "output": {
+            "account": "work",
+            "internalTitle": "Platform screening",
+            "externalTitle": "Platform role screen",
+            "created": true,
+            "trust": "untrusted"
+          },
+          "changes": [
+            "Create a blank AI screening interviewer with the internal title \"Platform screening\" and the external title \"Platform role screen\".",
+            "It starts as an empty draft outline, which the hiring team sees; nothing reaches a candidate until someone publishes it and assigns it to a job in Ashby."
+          ],
+          "cost": "Creating an AI screening interviewer is free; Ashby's own rate limits apply.",
+          "trust": "untrusted"
+        }
+      },
+      "commit": {
+        "answer": {
+          "account": "work",
+          "internalTitle": "Platform screening",
+          "externalTitle": "Platform role screen",
+          "created": true,
+          "trust": "untrusted"
+        }
+      }
+    },
+    {
+      "id": "ashby.ai-screening-version",
+      "preview": {
+        "answer": {
+          "output": {
+            "account": "work",
+            "aiInterviewerId": "ai-1001",
+            "source": "blank",
+            "created": true,
+            "trust": "untrusted"
+          },
+          "changes": [
+            "Create a blank draft version of AI interviewer ai-1001.",
+            "It changes only a draft; the hiring team sees it, and nothing reaches a candidate until someone publishes it and assigns it to a job in Ashby."
+          ],
+          "cost": "Creating a draft version is free; Ashby's own rate limits apply.",
+          "trust": "untrusted"
+        }
+      },
+      "commit": {
+        "answer": {
+          "account": "work",
+          "aiInterviewerId": "ai-1001",
+          "source": "blank",
+          "created": true,
+          "trust": "untrusted"
+        }
+      }
+    },
+    {
+      "id": "ashby.ai-screening-update",
+      "preview": {
+        "answer": {
+          "output": {
+            "account": "work",
+            "versionId": "ver-2002",
+            "operations": [
+              {
+                "action": "add_section",
+                "name": "<redacted:personal>"
+              }
+            ],
+            "operationCount": 1,
+            "updated": true,
+            "trust": "untrusted"
+          },
+          "changes": [
+            "Apply 1 operation to draft version ver-2002.",
+            "1. add_section \"Scale\".",
+            "The draft changes for the hiring team; nothing reaches a candidate until someone publishes it and assigns it to a job in Ashby."
+          ],
+          "cost": "Editing a draft outline is free; Ashby's own rate limits apply.",
+          "trust": "untrusted"
+        }
+      },
+      "commit": {
+        "answer": {
+          "account": "work",
+          "versionId": "ver-2002",
+          "operations": [
+            {
+              "action": "add_section",
+              "name": "<redacted:personal>"
+            }
+          ],
+          "operationCount": 1,
+          "updated": true,
+          "trust": "untrusted"
+        }
+      }
+    },
+    {
+      "id": "ashby.mcp-feedback",
+      "preview": {
+        "answer": {
+          "output": {
+            "account": "work",
+            "feedback": "The filter_records tool needs a clearer date example.",
+            "sent": true,
+            "trust": "untrusted"
+          },
+          "changes": [
+            "Send the feedback \"The filter_records tool needs a clearer date example.\" to Ashby's MCP team.",
+            "Ashby's team receives the text; no candidate record changes."
+          ],
+          "cost": "Sending feedback to Ashby is free; Ashby's own rate limits apply.",
+          "trust": "untrusted"
+        }
+      },
+      "commit": {
+        "answer": {
+          "account": "work",
+          "feedback": "The filter_records tool needs a clearer date example.",
+          "sent": true,
+          "trust": "untrusted"
+        }
+      }
     }
   ],
   "rpc": {
@@ -866,6 +1171,26 @@
         "candidateId": "0f2a7c1e-8d4b-4a6f-9c3e-5b1d7e9f2a40",
         "jobId": "9c4b2e6d-1f3a-4b8c-9d2e-6a7f8b9c0d1e"
       },
+      "plan_ai_screening_create": {
+        "internalTitle": "Platform screening",
+        "externalTitle": "Platform role screen"
+      },
+      "plan_ai_screening_version": {
+        "aiInterviewerId": "ai-1001",
+        "source": "blank"
+      },
+      "plan_ai_screening_update": {
+        "versionId": "ver-2002",
+        "operations": [
+          {
+            "action": "add_section",
+            "name": "<redacted:personal>"
+          }
+        ]
+      },
+      "plan_mcp_feedback": {
+        "feedback": "The filter_records tool needs a clearer date example."
+      },
       "plan_revoke": {}
     },
     "calls": [
@@ -891,7 +1216,7 @@
     ],
     "status": {
       "name": "ashby",
-      "version": "0.0.11",
+      "version": "0.0.12",
       "host": {
         "version": "2.6.7",
         "range": "2.6.7",

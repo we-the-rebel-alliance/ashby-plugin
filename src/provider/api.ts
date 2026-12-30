@@ -38,10 +38,20 @@ export interface ApiCall {
   readonly onBehalfOf?: string | undefined
 }
 
+/** One list page's answers: its results and the envelope's own continuation facts. */
+export interface ApiPage {
+  readonly results: unknown
+  readonly moreDataAvailable?: boolean
+  readonly nextCursor?: string
+  readonly syncToken?: string
+}
+
 /** A client over one fetch, so a test can answer without a network. */
 export interface ApiClient {
   /** One `<category>.<method>` call, answering its `results`; a failure is a `RegisterError` in the contract's form. */
   call(method: string, args: Readonly<Record<string, unknown>>, call: ApiCall): Promise<unknown>
+  /** One list call, answering its `results` together with any `moreDataAvailable`, `nextCursor` and `syncToken`. */
+  page(method: string, args: Readonly<Record<string, unknown>>, call: ApiCall): Promise<ApiPage>
 }
 
 const record = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value)
@@ -69,7 +79,7 @@ function refusalFor(status: number, body: unknown, method: string, secret: strin
       refusal(
         "NEEDS_SIGN_IN",
         `Ashby refused the workspace API key for ${method}${detail}`,
-        "Check the key's permissions: it needs candidatesWrite, feedbackFormDefinitionsRead and organizationRead, and Allow acting on behalf of a user.",
+        "Check the key's permissions: it needs candidatesRead, candidatesWrite, jobsRead, feedbackFormDefinitionsRead and organizationRead, and Allow acting on behalf of a user.",
       ),
     )
   }
@@ -81,50 +91,62 @@ function refusalFor(status: number, body: unknown, method: string, secret: strin
 
 /** The plugin's Ashby API client. */
 export function createApiClient(fetchImpl: typeof fetch = fetch): ApiClient {
+  async function page(method: string, args: Readonly<Record<string, unknown>>, call: ApiCall): Promise<ApiPage> {
+    call.signal.throwIfAborted()
+    const headers: Record<string, string> = {
+      Authorization: basicAuth(call.secret),
+      "Content-Type": "application/json",
+      Accept: "application/json",
+      "Ashby-Version": API_VERSION,
+    }
+    if (call.onBehalfOf !== undefined) headers[ON_BEHALF_HEADER] = call.onBehalfOf
+    let response: Response
+    try {
+      response = await fetchImpl(`${API_ENDPOINT}/${method}`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify(args),
+        signal: AbortSignal.any([call.signal, AbortSignal.timeout(TIMEOUT_MS)]),
+      })
+    } catch (error) {
+      if (call.signal.aborted) throw error
+      const detail = lineOf(error instanceof Error ? error.message : error, call.secret)
+      throw new RegisterError(
+        refusal("UNAVAILABLE", `Ashby's ${method} did not answer: ${detail}`, "Check the network, then try again; if it keeps failing, call status."),
+      )
+    }
+    const text = await response.text().catch(() => "")
+    if (Buffer.byteLength(text) > MAX_ANSWER_BYTES) {
+      throw new RegisterError(
+        refusal("TOO_LARGE", `Ashby's ${method} answered more than ${MAX_ANSWER_BYTES} bytes`, "Read a narrower form, or ask Ashby to reduce the answer."),
+      )
+    }
+    let body: unknown
+    try {
+      body = text.trim() === "" ? undefined : (JSON.parse(text) as unknown)
+    } catch {
+      body = undefined
+    }
+    if (!response.ok) throw refusalFor(response.status, body, method, call.secret)
+    if (!record(body))
+      throw new RegisterError(
+        refusal("UNAVAILABLE", `Ashby's ${method} answered something this plugin does not read`, "Try again; if it keeps failing, call status."),
+      )
+    if (body["success"] !== true) throw refusalFor(response.status, body, method, call.secret)
+    const more = body["moreDataAvailable"]
+    const next = body["nextCursor"]
+    const sync = body["syncToken"]
+    return {
+      results: body["results"],
+      ...(typeof more === "boolean" ? { moreDataAvailable: more } : {}),
+      ...(typeof next === "string" ? { nextCursor: next } : {}),
+      ...(typeof sync === "string" ? { syncToken: sync } : {}),
+    }
+  }
   return {
+    page,
     async call(method, args, call) {
-      call.signal.throwIfAborted()
-      const headers: Record<string, string> = {
-        Authorization: basicAuth(call.secret),
-        "Content-Type": "application/json",
-        Accept: "application/json",
-        "Ashby-Version": API_VERSION,
-      }
-      if (call.onBehalfOf !== undefined) headers[ON_BEHALF_HEADER] = call.onBehalfOf
-      let response: Response
-      try {
-        response = await fetchImpl(`${API_ENDPOINT}/${method}`, {
-          method: "POST",
-          headers,
-          body: JSON.stringify(args),
-          signal: AbortSignal.any([call.signal, AbortSignal.timeout(TIMEOUT_MS)]),
-        })
-      } catch (error) {
-        if (call.signal.aborted) throw error
-        const detail = lineOf(error instanceof Error ? error.message : error, call.secret)
-        throw new RegisterError(
-          refusal("UNAVAILABLE", `Ashby's ${method} did not answer: ${detail}`, "Check the network, then try again; if it keeps failing, call status."),
-        )
-      }
-      const text = await response.text().catch(() => "")
-      if (Buffer.byteLength(text) > MAX_ANSWER_BYTES) {
-        throw new RegisterError(
-          refusal("TOO_LARGE", `Ashby's ${method} answered more than ${MAX_ANSWER_BYTES} bytes`, "Read a narrower form, or ask Ashby to reduce the answer."),
-        )
-      }
-      let body: unknown
-      try {
-        body = text.trim() === "" ? undefined : (JSON.parse(text) as unknown)
-      } catch {
-        body = undefined
-      }
-      if (!response.ok) throw refusalFor(response.status, body, method, call.secret)
-      if (!record(body))
-        throw new RegisterError(
-          refusal("UNAVAILABLE", `Ashby's ${method} answered something this plugin does not read`, "Try again; if it keeps failing, call status."),
-        )
-      if (body["success"] !== true) throw refusalFor(response.status, body, method, call.secret)
-      return body["results"]
+      return (await page(method, args, call)).results
     },
   }
 }

@@ -39,7 +39,7 @@ describe("status", () => {
       expect(Object.keys(answer).sort()).toEqual(["accounts", "host", "name", "nextStep", "state", "unguardedAgents", "version"])
       expect(answer).toMatchObject({
         name: "ashby",
-        version: "0.0.11",
+        version: "0.0.12",
         host: { version: "2.6.7", range: "2.6.7", tested: [] },
         state: "ready",
         accounts: [{ alias: "default", state: "ready", owner: { id: "ashby:credential:cred-default", verified: false } }],

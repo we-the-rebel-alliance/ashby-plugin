@@ -261,7 +261,7 @@ describe("submit_scorecard on the OpenCode 2.6.7 RPC door", () => {
         directory: root,
         version: "2.6.7",
         pluginId: "ashby",
-        options: { access: "all", accounts: { work: { apiKey: KEY, userEmail: "ana@example.test" } } },
+        options: { access: "ask-changes", accounts: { work: { apiKey: KEY, userEmail: "ana@example.test" } } },
         fixture,
       })
       try {

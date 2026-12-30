@@ -57,8 +57,37 @@ const JOBS = { results: [{ id: "job-platform" }] }
 
 const TOOLS = { get_pending_tasks: TASKS, get_job_pipeline: PIPELINE, filter_records: JOBS }
 
-const harness = (account: HarnessAccount = {}, answerAsks = false) =>
-  startHarness({ accounts: { work: { interviews: [], tools: TOOLS, ...account } }, now: NOW, answerAsks })
+const harness = (account: HarnessAccount = {}, answerAsks = false, access = "all") => {
+  const { tools: extraTools, ...rest } = account
+  return startHarness({
+    accounts: {
+      work: {
+        interviews: [],
+        ...rest,
+        tools: { get_pending_tasks: TASKS, get_job_pipeline: PIPELINE, filter_records: JOBS, ...extraTools },
+      },
+    },
+    options: { access, accounts: { work: {} } },
+    now: NOW,
+    answerAsks,
+  })
+}
+
+const examplekey = "example-key-for-tests-0123456789"
+
+/** A harness whose work alias has a workspace API key and the fake public API answers `api`. */
+const apiHarness = (
+  api: Parameters<typeof startHarness>[0] extends infer O ? (O extends { api?: infer A } ? A : never) : never,
+  account: HarnessAccount = {},
+) => {
+  const { tools: extraTools, ...rest } = account
+  return startHarness({
+    accounts: { work: { interviews: [], ...rest, tools: { ...extraTools } } },
+    options: { access: "all", accounts: { work: { apiKey: examplekey } } },
+    api,
+    now: NOW,
+  })
+}
 
 describe("the tasks snapshot", () => {
   test("answers the list output through get_pending_tasks, and passes the contract's own check", async () => {
@@ -751,6 +780,139 @@ async function planCommit(run: Awaited<ReturnType<typeof harness>>, preview: str
   return { planned, committed }
 }
 
+describe("the API directory snapshots", () => {
+  const CANDIDATE_ROW = {
+    id: CANDIDATE,
+    name: "Casey Example",
+    primaryEmailAddress: { value: "casey@example.test", type: "Personal", isPrimary: true },
+    company: "Example Co",
+    position: "Engineer",
+    createdAt: "2026-11-01T10:00:00.000Z",
+  }
+  const JOB_ROW = {
+    id: JOB,
+    title: "Platform Engineer",
+    status: "Open",
+    employmentType: "FullTime",
+    confidential: false,
+    createdAt: "2026-11-01T10:00:00.000Z",
+    updatedAt: "2026-11-02T10:00:00.000Z",
+  }
+  const FORM_ROW = {
+    id: FORM,
+    title: "Interview Scorecard",
+    isArchived: false,
+    isDefaultForm: true,
+    interviewId: null,
+  }
+
+  test("reads candidates, jobs and feedback forms as the contract's snapshot shapes", async () => {
+    const run = await apiHarness({ candidates: [CANDIDATE_ROW], jobs: [JOB_ROW], forms: [FORM_ROW] })
+    try {
+      const candidates = page(await run.callTool("candidates_read", { account: "work" }))
+      expect(candidates["account"]).toBe("work")
+      expect(candidates["trust"]).toBe("untrusted")
+      expect(checkOutput("table", candidates["data"]).ok).toBe(true)
+      expect(candidates["data"]).toEqual({
+        columns: [
+          { key: "id", label: "Candidate ID" },
+          { key: "name", label: "Candidate" },
+          { key: "email", label: "Email" },
+          { key: "company", label: "Company" },
+          { key: "position", label: "Position" },
+          { key: "created", label: "Created" },
+        ],
+        rows: [
+          {
+            id: CANDIDATE,
+            name: "Casey Example",
+            email: "casey@example.test",
+            company: "Example Co",
+            position: "Engineer",
+            created: "2026-11-01T10:00:00.000Z",
+          },
+        ],
+      })
+      expect(run.apiCalls.find((call) => call.method === "candidate.list")?.args).toEqual({ cursor: "start", limit: 100 })
+
+      const jobs = page(await run.callTool("jobs_read", { account: "work" }))
+      expect(checkOutput("table", jobs["data"]).ok).toBe(true)
+      expect((jobs["data"] as { rows: unknown[] }).rows).toEqual([
+        {
+          id: JOB,
+          title: "Platform Engineer",
+          status: "Open",
+          employmentType: "FullTime",
+          confidential: false,
+          created: "2026-11-01T10:00:00.000Z",
+          updated: "2026-11-02T10:00:00.000Z",
+        },
+      ])
+
+      const forms = page(await run.callTool("feedback_forms_list", { account: "work" }))
+      expect(checkOutput("list", forms["data"]).ok).toBe(true)
+      expect(forms["data"]).toEqual({
+        items: [{ id: FORM, text: "Interview Scorecard", note: "default, shared" }],
+        editable: false,
+      })
+      expect(run.apiCalls.find((call) => call.method === "feedbackFormDefinition.list")?.args).toEqual({
+        includeArchived: true,
+        cursor: "start",
+        limit: 100,
+      })
+      for (const call of run.apiCalls) expect(call.authorization).toMatch(/^Basic /)
+    } finally {
+      await run.dispose()
+    }
+  })
+
+  test("refuses another source, a missing key, over-cap lists and malformed answers without truncating", async () => {
+    const run = await apiHarness({ candidates: [{ id: CANDIDATE, name: "Casey" }] })
+    try {
+      expect(refusal(await run.callTool("candidates_read", { source: "jobs" })).code).toBe("SOURCE_UNKNOWN")
+      expect(refusal(await run.callTool("jobs_read", { source: "candidates" })).code).toBe("SOURCE_UNKNOWN")
+      expect(refusal(await run.callTool("feedback_forms_list", { source: "tasks" })).code).toBe("SOURCE_UNKNOWN")
+      expect(run.apiCalls).toEqual([])
+    } finally {
+      await run.dispose()
+    }
+    const noKey = await harness()
+    try {
+      const answer = refusal(await noKey.callTool("candidates_read", {}))
+      expect(answer.code).toBe("NEEDS_SIGN_IN")
+      expect(answer.message).toContain("API key")
+    } finally {
+      await noKey.dispose()
+    }
+    const over = await apiHarness({
+      candidates: Array.from({ length: 501 }, (_, index) => ({ id: `cand-${index}`, name: `Candidate ${index}` })),
+    })
+    try {
+      expect(refusal(await over.callTool("candidates_read", {})).code).toBe("TOO_LARGE")
+    } finally {
+      await over.dispose()
+    }
+    const tooManyForms = await apiHarness({ forms: Array.from({ length: 51 }, (_, index) => ({ id: `form-${index}`, title: `Form ${index}` })) })
+    try {
+      expect(refusal(await tooManyForms.callTool("feedback_forms_list", {})).code).toBe("TOO_LARGE")
+    } finally {
+      await tooManyForms.dispose()
+    }
+    const malformed = await apiHarness({ candidates: [{ id: "bad id", name: "Broken" }] })
+    try {
+      expect(refusal(await malformed.callTool("candidates_read", {})).code).toBe("UNAVAILABLE")
+    } finally {
+      await malformed.dispose()
+    }
+    const incomplete = await apiHarness({ jobs: { results: [JOB_ROW], moreDataAvailable: true } })
+    try {
+      expect(refusal(await incomplete.callTool("jobs_read", {})).code).toBe("UNAVAILABLE")
+    } finally {
+      await incomplete.dispose()
+    }
+  })
+})
+
 describe("the typed writes", () => {
   test("a note is previewed, then added with add_note_to_candidate", async () => {
     const run = await harness({}, true)
@@ -927,9 +1089,132 @@ describe("the typed writes", () => {
     }
   })
 
+  test("an AI screening interviewer is previewed, then created with create_ai_interviewer", async () => {
+    const run = await harness({ tools: { create_ai_interviewer: { aiInterviewerId: "ai-1001" } } })
+    try {
+      const { planned, committed } = await planCommit(
+        run,
+        "plan_ai_screening_create",
+        { internalTitle: "Platform Screen", externalTitle: "Platform role screen" },
+        "commit_ai_screening_create",
+      )
+      expect(planned["method"]).toBe("commit_ai_screening_create")
+      expect((planned["changes"] as string[])[0]).toContain("Platform Screen")
+      expect(committed).toEqual({
+        account: "work",
+        internalTitle: "Platform Screen",
+        externalTitle: "Platform role screen",
+        interviewerId: "ai-1001",
+        created: true,
+        trust: "untrusted",
+      })
+      expect(run.callsOf("work").map((call) => call.tool)).toEqual(["create_ai_interviewer"])
+      expect(run.callsOf("work")[0]?.input).toMatchObject({ internalTitle: "Platform Screen", externalTitle: "Platform role screen" })
+    } finally {
+      await run.dispose()
+    }
+  })
+
+  test("an AI screening draft version and outline update call their own Ashby tools", async () => {
+    const run = await harness({
+      tools: {
+        create_ai_interviewer_version: { versionId: "ver-2002" },
+        update_ai_interviewer_outline: { versionId: "ver-2002" },
+      },
+    })
+    try {
+      const version = await planCommit(
+        run,
+        "plan_ai_screening_version",
+        { aiInterviewerId: "ai-1001", source: "copy", copyFromVersionId: "ver-1000", label: "Draft 2" },
+        "commit_ai_screening_version",
+      )
+      expect(version.committed).toEqual({
+        account: "work",
+        aiInterviewerId: "ai-1001",
+        source: "copy",
+        copyFromVersionId: "ver-1000",
+        label: "Draft 2",
+        versionId: "ver-2002",
+        created: true,
+        trust: "untrusted",
+      })
+      expect(run.callsOf("work").at(-1)?.input).toMatchObject({
+        aiInterviewerId: "ai-1001",
+        source: "copy",
+        copyFromVersionId: "ver-1000",
+        label: "Draft 2",
+      })
+
+      const update = await planCommit(
+        run,
+        "plan_ai_screening_update",
+        {
+          versionId: "ver-2002",
+          operations: [
+            { action: "add_section", name: "Scale" },
+            { action: "add_topic", sectionId: "ref:scale" },
+          ],
+        },
+        "commit_ai_screening_update",
+      )
+      expect(update.committed).toMatchObject({
+        account: "work",
+        versionId: "ver-2002",
+        operationCount: 2,
+        updated: true,
+        trust: "untrusted",
+      })
+      expect(run.callsOf("work").at(-1)?.input).toMatchObject({
+        versionId: "ver-2002",
+        operations: [
+          { action: "add_section", name: "Scale" },
+          { action: "add_topic", sectionId: "ref:scale" },
+        ],
+      })
+    } finally {
+      await run.dispose()
+    }
+  })
+
+  test("an AI screening plan refuses a blank copy source, an unknown operation field or an empty operation list", async () => {
+    const run = await harness()
+    try {
+      expect(
+        refusal(await run.callTool("plan_ai_screening_version", { account: "work", aiInterviewerId: "ai-1", source: "blank", copyFromVersionId: "ver-1" }))
+          .code,
+      ).toBe("INPUT_INVALID")
+      expect(refusal(await run.callTool("plan_ai_screening_update", { account: "work", versionId: "ver-1", operations: [] })).code).toBe("INPUT_INVALID")
+      expect(
+        refusal(
+          await run.callTool("plan_ai_screening_update", {
+            account: "work",
+            versionId: "ver-1",
+            operations: [{ action: "add_section", name: "Scale", unknownField: true }],
+          }),
+        ).code,
+      ).toBe("INPUT_INVALID")
+      expect(run.callsOf("work")).toEqual([])
+    } finally {
+      await run.dispose()
+    }
+  })
+
+  test("feedback to Ashby's team is previewed, then sent with submit_mcp_feedback", async () => {
+    const run = await harness()
+    try {
+      const { planned, committed } = await planCommit(run, "plan_mcp_feedback", { feedback: "filter_records timed out." }, "commit_mcp_feedback")
+      expect((planned["changes"] as string[])[0]).toContain("Ashby's MCP team")
+      expect(committed).toEqual({ account: "work", feedback: "filter_records timed out.", sent: true, trust: "untrusted" })
+      expect(run.callsOf("work").map((call) => call.tool)).toEqual(["submit_mcp_feedback"])
+      expect(run.callsOf("work")[0]?.input).toMatchObject({ feedback: "filter_records timed out." })
+    } finally {
+      await run.dispose()
+    }
+  })
+
   test("a revoke is previewed, then revoked without reaching Ashby", async () => {
-    // Every commit asks under access all, so the harness answers the ask the person was shown.
-    const run = await harness({}, true)
+    const run = await harness()
     try {
       const { planned, committed } = await planCommit(run, "plan_revoke", {}, "revoke")
       expect(planned["output"]).toEqual({ account: "work", revoked: true, trust: "untrusted" })
@@ -940,8 +1225,8 @@ describe("the typed writes", () => {
     }
   })
 
-  test("a revoke asks even under access all, and a declined ask changes nothing", async () => {
-    const declined = await harness()
+  test("a revoke asks under ask-changes, and a declined ask changes nothing", async () => {
+    const declined = await harness({}, false, "ask-changes")
     try {
       const planned = page(await declined.callTool("plan_revoke", { account: "work" }))
       const answer = refusal(await declined.callTool("revoke", { planId: planned["planId"] }))
@@ -954,14 +1239,18 @@ describe("the typed writes", () => {
     }
   })
 
-  test("every typed remote commit asks under access all; a declined ask leaves Ashby untouched", async () => {
-    const declined = await harness()
+  test("every typed remote commit asks under ask-changes; a declined ask leaves Ashby untouched", async () => {
+    const declined = await harness({}, false, "ask-changes")
     try {
       const cases: readonly [string, Record<string, unknown>, string][] = [
         ["plan_note", { candidateId: CANDIDATE, note: "A note." }, "commit_note"],
         ["plan_stage_change", { applicationId: APPLICATION, stageId: "stage-onsite-01" }, "commit_stage_change"],
         ["plan_candidate_create", { name: "Robin Example" }, "commit_candidate_create"],
         ["plan_candidate_consider", { candidateId: CANDIDATE, jobId: JOB }, "commit_candidate_consider"],
+        ["plan_ai_screening_create", { internalTitle: "Screening interviewer" }, "commit_ai_screening_create"],
+        ["plan_ai_screening_version", { aiInterviewerId: JOB, source: "blank" }, "commit_ai_screening_version"],
+        ["plan_ai_screening_update", { versionId: JOB, operations: [{ action: "add_section", name: "Scale" }] }, "commit_ai_screening_update"],
+        ["plan_mcp_feedback", { feedback: "A tool limitation." }, "commit_mcp_feedback"],
       ]
       for (const [preview, input, commit] of cases) {
         const planned = page(await declined.callTool(preview, { account: "work", ...input }))
@@ -976,6 +1265,37 @@ describe("the typed writes", () => {
     }
   })
 
+  test("under access all every typed commit runs without an ask", async () => {
+    const run = await harness()
+    try {
+      const cases: readonly [string, Record<string, unknown>, string, string][] = [
+        ["plan_note", { candidateId: CANDIDATE, note: "A note." }, "commit_note", "add_note_to_candidate"],
+        ["plan_stage_change", { applicationId: APPLICATION, stageId: "stage-onsite-01" }, "commit_stage_change", "change_application_stage"],
+        ["plan_candidate_create", { name: "Robin Example" }, "commit_candidate_create", "create_candidate"],
+        ["plan_candidate_consider", { candidateId: CANDIDATE, jobId: JOB }, "commit_candidate_consider", "consider_candidate_for_job"],
+        ["plan_ai_screening_create", { internalTitle: "Screening interviewer" }, "commit_ai_screening_create", "create_ai_interviewer"],
+        ["plan_ai_screening_version", { aiInterviewerId: JOB, source: "blank" }, "commit_ai_screening_version", "create_ai_interviewer_version"],
+        [
+          "plan_ai_screening_update",
+          { versionId: JOB, operations: [{ action: "add_section", name: "Scale" }] },
+          "commit_ai_screening_update",
+          "update_ai_interviewer_outline",
+        ],
+        ["plan_mcp_feedback", { feedback: "A tool limitation." }, "commit_mcp_feedback", "submit_mcp_feedback"],
+      ]
+      for (const [preview, input, commit, tool] of cases) {
+        const planned = page(await run.callTool(preview, { account: "work", ...input }))
+        const answer = await run.callTool(commit, { planId: planned["planId"] })
+        expect({ commit, ok: answer.ok }).toEqual({ commit, ok: true })
+        expect(run.callsOf("work").at(-1)?.tool).toBe(tool)
+      }
+      const revoke = page(await run.callTool("plan_revoke", { account: "work" }))
+      expect((await run.callTool("revoke", { planId: revoke["planId"] })).ok).toBe(true)
+    } finally {
+      await run.dispose()
+    }
+  })
+
   test("a preview writes nothing and calls neither Ashby nor its MCP server", async () => {
     const run = await harness()
     try {
@@ -984,6 +1304,10 @@ describe("the typed writes", () => {
         ["plan_stage_change", { applicationId: APPLICATION, stageId: "stage-onsite-01" }],
         ["plan_candidate_create", { name: "Robin Example" }],
         ["plan_candidate_consider", { candidateId: CANDIDATE, jobId: JOB }],
+        ["plan_ai_screening_create", { internalTitle: "Screening interviewer" }],
+        ["plan_ai_screening_version", { aiInterviewerId: JOB, source: "copy", copyFromVersionId: JOB, label: "Draft" }],
+        ["plan_ai_screening_update", { versionId: JOB, operations: [{ action: "add_section", name: "Scale" }] }],
+        ["plan_mcp_feedback", { feedback: "A tool limitation." }],
         ["plan_revoke", {}],
       ] as const) {
         page(await run.callTool(preview, { account: "work", ...input }))
@@ -1175,6 +1499,10 @@ describe("the changes lines and the plan answer", () => {
         ["plan_candidate_create", { name: filler(200), email: `${"a".repeat(300)}@example.test`, phone: filler(64) }],
         ["plan_candidate_consider", { candidateId: longId, jobId: longId }],
         ["plan_scorecard", { account: "work", applicationId: APPLICATION, formDefinitionId: FORM, score: 4, text: longText }],
+        ["plan_ai_screening_create", { internalTitle: filler(200), externalTitle: filler(200) }],
+        ["plan_ai_screening_version", { aiInterviewerId: longId, source: "copy", copyFromVersionId: longId, label: filler(200) }],
+        ["plan_ai_screening_update", { versionId: longId, operations: [{ action: "add_section", name: filler(200) }] }],
+        ["plan_mcp_feedback", { feedback: filler(4000) }],
         ["plan_revoke", {}],
       ]
       for (const [preview, input] of cases) {
