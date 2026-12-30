@@ -1,10 +1,10 @@
 # Configuration
 
-Every option is optional. `v0.0.12` is a release for OpenCode 2.6.7; pin `#v0.0.12`, never `master`.
+Every option is optional. `v0.0.13` is a release for OpenCode 2.6.7; pin `#v0.0.13`, never `master`.
 
 ```json
 {
-  "plugins": [{ "package": "github:we-the-rebel-alliance/ashby-plugin#v0.0.12" }]
+  "plugins": [{ "package": "github:we-the-rebel-alliance/ashby-plugin#v0.0.13" }]
 }
 ```
 
@@ -14,7 +14,7 @@ To set options, use the object form:
 {
   "plugins": [
     {
-      "package": "github:we-the-rebel-alliance/ashby-plugin#v0.0.12",
+      "package": "github:we-the-rebel-alliance/ashby-plugin#v0.0.13",
       "options": { "access": "ask-changes", "accounts": { "work": {}, "personal": {} } }
     }
   ]
@@ -26,7 +26,7 @@ To set options, use the object form:
 <!-- generated:configuration -->
 | Option | Type | Default | Description |
 |---|---|---|---|
-| `access` | `all` \| `ask-changes` \| `read-only` | `"all"` | Reads always run. This decides the rest: all allows every method by default, ask-changes asks before each mutating method and read-only turns them off; explicit OpenCode permission rules and effect deny always apply. |
+| `access` | `all` \| `ask-changes` \| `read-only` | `"all"` | Reads always run. This decides the rest: under all, every method not denied runs by default; ask-changes asks at each mutating method; read-only turns them off; explicit OpenCode permission rules and effect deny always apply. |
 | `accounts` | object | none | One profile per account alias. Each alias is its own Ashby MCP server, such as ashby-work, and may also name the workspace API key that submits a scorecard as you. |
 | `allowUntestedHost` | boolean | `false` | Reserved for host upgrades. The plugin supports OpenCode 2.6.7; another release starts and reports untested status, and only a missing required API refuses. |
 | `oauth` | object | none |  |
@@ -34,8 +34,8 @@ To set options, use the object form:
 
 ### `access`
 
-Permissions are allow-by-default under `all`: every method the manifest does not deny runs without a forced prompt.
-`ask-changes` asks before every mutating method, and `read-only` denies every mutating method; reads always run. A
+Permissions are allow-by-default under `options.access: "all"`: every method the manifest does not deny runs without a
+forced prompt. `ask-changes` asks at each mutating method, and `read-only` denies every mutating method; reads always run. A
 manifest `effect: "deny"` and the person's own OpenCode permission rules (ask or deny) always apply. A pass-through MCP
 tool is one rule per alias, so `work` and `personal` are decided separately. The plugin never widens a person's rule.
 
@@ -79,11 +79,11 @@ required API is missing, leaving nothing half-wired. This option is reserved; le
 
 ## Examples
 
-One account, asking before every change:
+One account, asking at each change:
 
 ```json
 {
-  "plugins": [{ "package": "github:we-the-rebel-alliance/ashby-plugin#v0.0.12", "options": { "access": "ask-changes" } }]
+  "plugins": [{ "package": "github:we-the-rebel-alliance/ashby-plugin#v0.0.13", "options": { "access": "ask-changes" } }]
 }
 ```
 
@@ -93,7 +93,7 @@ Two accounts, reads only:
 {
   "plugins": [
     {
-      "package": "github:we-the-rebel-alliance/ashby-plugin#v0.0.12",
+      "package": "github:we-the-rebel-alliance/ashby-plugin#v0.0.13",
       "options": { "access": "read-only", "accounts": { "work": {}, "personal": {} } }
     }
   ]

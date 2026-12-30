@@ -156,12 +156,14 @@ write.
 
 ## Changes and errors
 
-Any change, or a request to move, archive, reject or hire a candidate: load `ashby-write` first. `ashby_submit_mcp_feedback`
-sends text to Ashby's team; offer it only on request.
+Any change, or a request to move, archive, reject or hire a candidate: load `ashby-write` first. The ten actions are
+`ashby.scorecard`, `ashby.note`, `ashby.stage-change`, `ashby.candidate-create`, `ashby.candidate-consider`,
+`ashby.revoke`, `ashby.ai-screening-create`, `ashby.ai-screening-version`, `ashby.ai-screening-update` and
+`ashby.mcp-feedback`. `ashby_submit_mcp_feedback` sends text to Ashby's team; offer it only on request.
 
-`access` is `all`, `ask-changes` or `read-only`: permissions are allow-by-default under `all`; reads always run;
-`all` allows every method the manifest does not deny by default, `ask-changes` asks before each mutating method, and
-`read-only` denies changes. The person's own OpenCode
+`access` is `all`, `ask-changes` or `read-only`: permissions follow plugin-contract v0.8.3 and are allow-by-default under
+`access: "all"` (`options.access: "all"`); reads always run; `all` allows every method the manifest does not deny by
+default, `ask-changes` asks at each mutating method, and `read-only` denies changes. The person's own OpenCode
 rules and an `effect: "deny"` declaration always apply. A refusal is the person's own configuration: never work around
 it.
 

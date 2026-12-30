@@ -1,6 +1,6 @@
 {
   "name": "@we-the-rebel-alliance/ashby-plugin",
-  "version": "0.0.12",
+  "version": "0.0.13",
   "private": true,
   "type": "module",
   "engines": {
@@ -121,7 +121,7 @@
             "read-only"
           ],
           "default": "all",
-          "description": "Reads always run. This decides the rest: all allows every method by default, ask-changes asks before each mutating method and read-only turns them off; explicit OpenCode permission rules and effect deny always apply."
+          "description": "Reads always run. This decides the rest: under all, every method not denied runs by default; ask-changes asks at each mutating method; read-only turns them off; explicit OpenCode permission rules and effect deny always apply."
         },
         "accounts": {
           "type": "object",

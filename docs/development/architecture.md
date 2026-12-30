@@ -31,7 +31,7 @@ methods and the three API directory snapshots. All provider tests are synthetic 
 | `src/handlers/feedback-form.ts` | `feedback_form`, and the shared form read |
 | `src/handlers/schemas.ts`    | The one input schema for `plan_scorecard` |
 | `src/handlers/scorecard.ts`  | `plan_scorecard` and `submit_scorecard` |
-| `src/handlers/actions.ts`    | the ten typed preview/commit pairs: note, stage, candidate create/consider, AI screening create/version/update, MCP feedback and revoke |
+| `src/handlers/actions.ts`    | the nine typed preview/commit pairs beside the scorecard: note, stage, candidate create/consider, AI screening create/version/update, MCP feedback and revoke |
 | `src/handlers/snapshot.ts`   | `tasks_list`, `pipeline_read`, `candidates_read`, `jobs_read` and `feedback_forms_list`, all in the snapshot envelope |
 | `src/skills.ts`              | Reads `skills/<id>/SKILL.md`, parses its YAML frontmatter (including `>`, `|` block scalars), checks it and registers it through `ctx.skill.transform` |
 
@@ -58,7 +58,7 @@ methods and the three API directory snapshots. All provider tests are synthetic 
    `ctx.skill.transform` only while at least one account is connected. Setup returns one cleanup that disposes the
    account watcher, the quiet skill surface and the registration.
 
-The package is version `0.0.12`, capabilities version 2, presentation sidecar version 1 and exact host
+The package is version `0.0.13`, capabilities version 2, presentation sidecar version 1 and exact host
 `2.6.7` with `tested: []`. `presentation.v1.json` stays neutral and records the admin
 setup prerequisite; alternate branding lives only in `fixtures/sign-in.json`.
 
@@ -71,8 +71,9 @@ so a restricted read never widens to active-job discovery; whole-source omission
 no host grant route or exact-value authority check; the host must supply that current proof and refuse without it.
 `ashby.interviews` and `ashby.pipeline` advertise a `bus` signal emitted after own successful writes; the other four
 sources and pass-through tools are pull only. Actions carry titles, descriptions, `effects` and `reversible: false`
-without undo claims. Permissions are allow-by-default under `access: "all"`; `ask-changes` asks before every mutating
-method, `read-only` denies them, and `effect: "deny"` plus the person's OpenCode rules always apply.
+without undo claims. Permissions follow plugin-contract v0.8.3 and are allow-by-default under
+`options.access: "all"`; `ask-changes` asks at each mutating method, `read-only` denies them, and `effect: "deny"` plus
+the person's OpenCode rules always apply.
 
 The manifest declares the vendor's tools as 22 explicit `mcp:<tool>` rows. `register` refuses a handler for an `mcp:`
 method: the vendor's server owns the tool and its input, so the plugin neither proxies nor re-registers it. That is why

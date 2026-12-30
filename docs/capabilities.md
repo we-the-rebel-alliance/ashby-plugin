@@ -144,9 +144,10 @@ were: the vendor's server owns each tool, run under the person's permission, and
   signal (pull only). No source advertises `mcp-events` or `webhook`, because Ashby has no such feed and the plugin
   receives no push.
 - **Pass-through tools.** The 22 vendor MCP tools are executed by OpenCode's own MCP transport, not by a plugin handler,
-  so the plugin cannot observe or emit a nudge for them; no signal claims otherwise. Permissions are allow-by-default
-  under `access: "all"`; `ask-changes` asks before every mutating pass-through tool and `read-only` denies it per alias;
-  the person's own OpenCode rules and `effect: "deny"` always apply. A consumer reconciles by polling.
+  so the plugin cannot observe or emit a nudge for them; no signal claims otherwise. Permissions follow
+  plugin-contract v0.8.3 and are allow-by-default under `options.access: "all"`; `ask-changes` asks at each mutating
+  pass-through tool and `read-only` denies it per alias; the person's own OpenCode rules and `effect: "deny"` always
+  apply. A consumer reconciles by polling.
 - **Revocation.** `plan_revoke`/`revoke` marks one alias's connection as needing a sign-in again and clears only that
   alias's cached person; it never touches another alias or an Ashby record. A changed credential also invalidates old
   cursor bindings (`ACCOUNT_MISMATCH`).
@@ -282,8 +283,8 @@ screening create and version actions are `local` because they touch only a draft
 content the plugin cannot restore. `ashby.mcp-feedback` is `notify` because it sends text to Ashby's team. `ashby.revoke`
 is local: it clears the alias's cached person and marks that alias's connection as needing a sign-in again, and it
 reaches no Ashby record. No action sets `reversible: true`, because none has a distinct tested undo action. Access is
-allow-by-default under `all`; `ask-changes` asks before every mutating method, `read-only` denies them, and the person's
-own OpenCode rules and `effect: "deny"` always apply. Under `ask-changes`, a declined ask leaves the provider untouched. A repeated commit of a completed `planId` replays the
+allow-by-default under `options.access: "all"`; `ask-changes` asks at each mutating method, `read-only` denies them, and
+the person's own OpenCode rules and `effect: "deny"` always apply. Under `ask-changes`, a declined ask leaves the provider untouched. A repeated commit of a completed `planId` replays the
 stored result without dispatching again. A commit that fails after dispatch (for example an accepted scorecard with no
 form instance) is left as an uncertain `UNAVAILABLE`, consumes its plan, and a retry is `PLAN_USED`; there is no
 automatic second dispatch.
@@ -306,6 +307,6 @@ agent calls.
 the stage's own automations; `submit_mcp_feedback` reaches Ashby's team. `add_note_to_candidate` is `write`: it can
 notify followers, but it does not email the candidate. `update_ai_interviewer_outline` edits a draft only, so it is
 `write` even though Ashby marks the call destructive. Under `all` every non-denied pass-through row is allowed by
-default; `ask-changes` asks before every non-read row, and `read-only` denies it; the fourteen read rows stay allowed
+default; `ask-changes` asks at each non-read row, and `read-only` denies it; the fourteen read rows stay allowed
 under every level. Each non-read row is paired with a typed action and routes to its preview and commit through the
 shared raw-write allowance.
