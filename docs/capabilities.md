@@ -12,10 +12,9 @@ form through Ashby's public API; five snapshots, `tasks_list`, `pipeline_read`, 
 
 Six sources (`ashby.interviews`, a personal `meeting` events feed; `ashby.tasks`, a personal `work` list snapshot;
 `ashby.pipeline`, a personal `work` table snapshot; and the API directory snapshots `ashby.candidates` and `ashby.jobs`
-as `work` tables and `ashby.feedback-forms` as a `work` list), one bus event (`changed`, emitted by the scorecard and
-note commits for `ashby.interviews` and by the stage-change, candidate-create and candidate-consider commits for
-`ashby.pipeline`; AI screening, feedback and the local revoke emit no nudge), and ten actions, one for each pair. All
-six sources are `private: true`: interviews carry candidate names, tasks can name candidates and applications, and the directory and
+as `work` tables and `ashby.feedback-forms` as a `work` list), one bus event (`changed`, emitted after each own commit
+that writes to Ashby, not the local revoke or feedback), and ten actions, one for each pair. All six sources are
+`private: true`: interviews carry candidate names, tasks can name candidates and applications, and the directory and
 pipeline snapshots are account-scoped, so any mixed or unknown content stays personal. No source declares an
 `identityService` because Ashby provides no verified issuer evidence. The 22 pass-through rows stay exactly as they
 were: the vendor's server owns each tool, run under the person's permission, and the register refuses a handler for an
@@ -274,9 +273,8 @@ trimming, so a commit never sends a value its own output schema would refuse.
 | `ashby.revoke` | the host's connection status, for one alias | local | no |
 
 A commit reads the stored plan, refuses a plan whose account or values are not the ones this plugin produced, runs its
-one declared provider operation, and emits `changed` when its action applies to a source: scorecard and note for
-interviews; stage change, candidate create and candidate consider for the pipeline. AI screening, feedback and the local
-`revoke` emit nothing. Every commit takes only `planId`, so the commit's account is the plan's own, resolved by the
+one declared provider operation, and emits `changed` for the source its action applies to, except the local `revoke`
+which emits nothing. Every commit takes only `planId`, so the commit's account is the plan's own, resolved by the
 register: a plan made for one alias cannot be committed under another.
 `ashby.note` is `notify`, not `local`: the note reaches everyone with access and may notify followers. The AI
 screening create and version actions are `local` because they touch only a draft definition with no notification;

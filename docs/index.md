@@ -29,10 +29,9 @@ reads Ashby's MCP server for one alias, and `probe`, which reads the host's sign
 pairs, a scorecard, a note, a stage change, a new candidate, a candidate considered for a job, AI screening
 create/version/update, feedback to Ashby's team and a revoke. There are 22 pass-through `mcp:<tool>` rows, six personal
 sources (`ashby.interviews`, `ashby.tasks`, `ashby.pipeline`, `ashby.candidates`, `ashby.jobs` and
-`ashby.feedback-forms`), one bus event (`changed`, emitted by the scorecard and note commits for interviews and by the
-stage-change and candidate commits for the pipeline) and ten actions. `ashby.interviews` and `ashby.pipeline` advertise
-a bus signal for those commits; AI screening, feedback, local revoke, the other four sources and pass-through tools emit
-no nudge and stay pull only. The complete declaration is in [Capabilities](capabilities.md); the error codes are in
+`ashby.feedback-forms`), one bus event (`changed`, after each own commit that writes to Ashby) and ten actions.
+`ashby.interviews` and `ashby.pipeline` advertise a bus signal for those writes; the other four sources and pass-through
+tools are pull only. The complete declaration is in [Capabilities](capabilities.md); the error codes are in
 [Errors](reference/errors.md).
 
 ## How a read works

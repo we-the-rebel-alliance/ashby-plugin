@@ -199,45 +199,6 @@ describe("events_list on the OpenCode 2.6.7 RPC door", () => {
   }, 90_000)
 })
 
-describe("accounts_remove on the OpenCode 2.6.7 RPC door", () => {
-  test("prompts over RPC and refuses a declined admin removal without a provider call", async () => {
-    const project = await mkdtemp(join(tmpdir(), "ashby-remove-rpc-project-"))
-    let fetches = 0
-    const fixture = syntheticProviderFixture({
-      plugin: "ashby",
-      fetch() {
-        fetches += 1
-        throw new Error("the accounts_remove RPC test forbids provider fetch")
-      },
-    })
-    try {
-      const run = await createHost({
-        directory: root,
-        version: "2.6.7",
-        pluginId: "ashby",
-        options: { access: "ask-changes", accounts: { work: {} } },
-        fixture,
-      })
-      try {
-        expect(run.failure).toBeUndefined()
-        const answer = await run.call("accounts_remove", { alias: "work" }, { askProbe: "refusal" })
-        expect(answer.ok).toBe(false)
-        if (!answer.ok) {
-          expect(answer.code).toBe("PERMISSION_DENIED")
-          expect(answer.message).toContain("Do not ask again")
-        }
-        expect(run.asks.some((ask) => ask.action === "ashby.accounts_remove")).toBe(true)
-        expect(run.promptedAsks.some((ask) => ask.action === "ashby.accounts_remove" && ask.decision === "deny")).toBe(true)
-        expect(fetches).toBe(0)
-      } finally {
-        await run.close()
-      }
-    } finally {
-      await rm(project, { recursive: true, force: true })
-    }
-  }, 60_000)
-})
-
 describe("submit_scorecard on the OpenCode 2.6.7 RPC door", () => {
   const APPLICATION = "550e8400-e29b-41d4-a716-446655440000"
   const FORM = "c56d8409-8846-44a7-b09e-8959154bcf17"

@@ -94,7 +94,7 @@ export interface HarnessAccount {
    * Extra MCP tools this alias's server lists, each with the answer it gives: a fixed value, or a function of the call's
    * input for a tool whose answer depends on what it was asked, such as `get_job_pipeline` with its `jobIds`.
    */
-  readonly tools?: Readonly<Record<string, unknown | ((input: Readonly<Record<string, unknown>>) => unknown | Promise<unknown>)>> | undefined
+  readonly tools?: Readonly<Record<string, unknown | ((input: Readonly<Record<string, unknown>>) => unknown)>> | undefined
   /** Optional live input schemas advertised for individual MCP tools. */
   readonly toolSchemas?: Readonly<Record<string, Readonly<Record<string, unknown>>>> | undefined
   /** Tools this alias's server does not list, though the plugin may ask for them. */
@@ -124,10 +124,6 @@ interface HarnessOptions {
   readonly hostVersion?: string | undefined
   /** Answer an ask with an allow, as a person clicking yes does; the default declines. */
   readonly answerAsks?: boolean | undefined
-  /** Reuse a directory for the durable execution journal, so a fresh harness can replay plans after a restart. */
-  readonly executionDirectory?: string | undefined
-  /** Reuse host storage across a restart, so dynamic account records survive a fresh harness. */
-  readonly storage?: Map<string, unknown> | undefined
 }
 
 /** One recorded call the fake MCP server received. */
@@ -158,13 +154,8 @@ export interface HarnessApi {
   readonly form?: unknown
   /** The `user.search` results, keyed by email; a miss answers an empty list. */
   readonly users?: Readonly<Record<string, { readonly id: string; readonly firstName?: string; readonly lastName?: string }>> | undefined
-  /** The `applicationFeedback.submit` answer, `"refuse"`, or a scripted handler that may apply an effect before failing. */
-  readonly submit?:
-    | unknown
-    | ((
-        args: Readonly<Record<string, unknown>>,
-        call: { readonly authorization: string; readonly onBehalfOf: string | undefined },
-      ) => unknown | Promise<unknown>)
+  /** The `applicationFeedback.submit` answer, or `"refuse"`. */
+  readonly submit?: unknown
   /** The `candidate.list` answer. */
   readonly candidates?: HarnessApiList | undefined
   /** The `job.list` answer. */
@@ -260,7 +251,7 @@ export async function startHarness(options: HarnessOptions = {}): Promise<Harnes
     return `req_ashby_${String(requests).padStart(4, "0")}_${tool}`
   }
   const skillIds: string[] = []
-  const storageMap = options.storage ?? new Map<string, unknown>()
+  const storageMap = new Map<string, unknown>()
   const aliasFromServerName = (name: string): string =>
     name === manifest.plugin.name ? "default" : name.startsWith(`${manifest.plugin.name}-`) ? name.slice(manifest.plugin.name.length + 1) : "default"
   const agents: { id: string; permissions: PermissionRule[] }[] = [
@@ -308,16 +299,7 @@ export async function startHarness(options: HarnessOptions = {}): Promise<Harnes
     if (method === "applicationFeedback.submit") {
       if (api.submit === "refuse")
         return new Response(JSON.stringify({ success: false, errorInfo: { code: "unauthorized", message: "Invalid API key" } }), { status: 401 })
-      const results =
-        typeof api.submit === "function"
-          ? await (
-              api.submit as (
-                args: Readonly<Record<string, unknown>>,
-                call: { readonly authorization: string; readonly onBehalfOf: string | undefined },
-              ) => unknown
-            )(args, { authorization: headers.get("Authorization") ?? "", onBehalfOf: onBehalf })
-          : api.submit
-      return new Response(JSON.stringify({ success: true, results }), { status: 200 })
+      return new Response(JSON.stringify({ success: true, results: api.submit }), { status: 200 })
     }
     const listAnswer = (value: HarnessApiList | undefined) => {
       const isArray = (candidate: HarnessApiList | undefined): candidate is readonly unknown[] => Array.isArray(candidate)
@@ -487,7 +469,7 @@ export async function startHarness(options: HarnessOptions = {}): Promise<Harnes
             if (entry.tool === "list_interviews") return answerFor(entry.alias, request, (input ?? {}) as Record<string, unknown>)
             const scripted = accountOf(entry.alias).tools?.[entry.tool]
             if (typeof scripted === "function")
-              return { output: await (scripted as (value: Readonly<Record<string, unknown>>) => unknown)((input ?? {}) as Record<string, unknown>) }
+              return { output: (scripted as (value: Readonly<Record<string, unknown>>) => unknown)((input ?? {}) as Record<string, unknown>) }
             if (scripted !== undefined) return { output: scripted }
             return { output: { tool: entry.tool, request, input } }
           },
@@ -636,8 +618,7 @@ export async function startHarness(options: HarnessOptions = {}): Promise<Harnes
     },
     now: () => fixedNow,
   })
-  const ownsExecutionDirectory = options.executionDirectory === undefined
-  const executionDirectory = options.executionDirectory ?? mkdtempSync(join(tmpdir(), "ashby-harness-"))
+  const executionDirectory = mkdtempSync(join(tmpdir(), "ashby-harness-"))
   const executionJournal = openExecutionJournal({ path: join(executionDirectory, "execution.sqlite") })
   const hostExecution = createHostExecution({
     journal: executionJournal,
@@ -728,7 +709,7 @@ export async function startHarness(options: HarnessOptions = {}): Promise<Harnes
       try {
         executionJournal.close()
       } catch {}
-      if (ownsExecutionDirectory) rmSync(executionDirectory, { recursive: true, force: true })
+      rmSync(executionDirectory, { recursive: true, force: true })
     },
   }
 }
