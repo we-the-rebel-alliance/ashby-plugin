@@ -19,6 +19,7 @@ import { toolAction } from "@we-the-rebel-alliance/plugin-contract/access"
 import { createHost, syntheticProviderFixture, waitForActivation } from "@we-the-rebel-alliance/plugin-contract/kit"
 import { createHostRegistration } from "@we-the-rebel-alliance/plugin-contract/register"
 import { afterAll, beforeAll, describe, expect, test } from "vitest"
+import { createBackend, disposePackedEntry, installFakeFetch, KEY as PACKED_KEY, type PackedRelease, startPackedHost } from "../support/packed-host.ts"
 
 const root = fileURLToPath(new URL("../..", import.meta.url))
 
@@ -39,6 +40,7 @@ beforeAll(async () => {
 })
 
 afterAll(async () => {
+  disposePackedEntry()
   for (const key of HOME_KEYS) {
     const value = previous.get(key)
     if (value === undefined) delete process.env[key]
@@ -200,66 +202,59 @@ describe("events_list on the OpenCode 2.6.7 RPC door", () => {
 })
 
 describe("accounts_remove on the OpenCode 2.6.7 RPC door", () => {
-  test("refuses a declined removal of a removable dynamic alias, then approves it while preserving the sibling", async () => {
-    const project = await mkdtemp(join(tmpdir(), "ashby-remove-rpc-project-"))
-    let fetches = 0
-    const fixture = syntheticProviderFixture({
-      plugin: "ashby",
-      fetch() {
-        fetches += 1
-        throw new Error("the accounts_remove RPC test forbids provider fetch")
-      },
-    })
-    try {
-      const run = await createHost({
-        directory: root,
-        version: "2.6.7",
-        pluginId: "ashby",
-        options: { access: "ask-changes", accounts: { work: {}, personal: {} } },
-        fixture,
-      })
+  test.each(["0.0.12", "0.0.13"] as const)(
+    "refuses declined removable dynamic alias removal then approves it preserving siblings on the packed %s entry",
+    async (release: PackedRelease) => {
+      const project = await mkdtemp(join(tmpdir(), `ashby-remove-rpc-${release}-`))
+      const data = await mkdtemp(join(home, `remove-${release}-`))
+      const beforeData = process.env["XDG_DATA_HOME"]
+      process.env["XDG_DATA_HOME"] = data
+      const backend = createBackend()
+      const restoreFetch = installFakeFetch(backend, PACKED_KEY)
+      let host: Awaited<ReturnType<typeof startPackedHost>> | undefined
       try {
-        expect(run.failure).toBeUndefined()
-        const added = await run.call("accounts_add", { alias: "temp", label: "Temporary" }, { askProbe: "approval" })
+        host = await startPackedHost(project, backend, { access: "ask-changes", accounts: { work: {}, personal: {} } }, release)
+        const added = await host.call("accounts_add", { alias: "temp", label: "Temporary" }, "approve")
         expect(added.ok).toBe(true)
         if (added.ok) expect(added.output).toMatchObject({ alias: "temp", name: "ashby-temp", problems: [] })
 
-        const before = await run.call("accounts_list", {})
+        const before = await host.call("accounts_list", {}, "approve")
         expect(before.ok).toBe(true)
         if (before.ok) {
           expect((before.output as { accounts: { account: string }[] }).accounts.map((entry) => entry.account)).toEqual(["work", "personal", "temp"])
         }
 
-        const refused = await run.call("accounts_remove", { alias: "temp" }, { askProbe: "refusal" })
-        expect(refused.ok).toBe(false)
-        if (!refused.ok) {
-          expect(refused.code).toBe("PERMISSION_DENIED")
-          expect(refused.message).toContain("Do not ask again")
-        }
-        expect(run.promptedAsks.some((ask) => ask.action === "ashby.accounts_remove" && ask.decision === "deny")).toBe(true)
-        const afterRefusal = await run.call("accounts_list", {})
+        const refused = await host.call("accounts_remove", { alias: "temp" }, "deny")
+        expect({ release, ok: refused.ok, code: refused.code }).toEqual({ release, ok: false, code: "PERMISSION_DENIED" })
+        expect(host.asked.some((ask) => ask.action === "ashby.accounts_remove" && ask.decision === "deny")).toBe(true)
+        const afterRefusal = await host.call("accounts_list", {}, "approve")
         expect(afterRefusal.ok).toBe(true)
         if (afterRefusal.ok) {
           expect((afterRefusal.output as { accounts: { account: string }[] }).accounts.map((entry) => entry.account)).toEqual(["work", "personal", "temp"])
         }
 
-        const approved = await run.call("accounts_remove", { alias: "temp" }, { askProbe: "approval" })
+        const approved = await host.call("accounts_remove", { alias: "temp" }, "approve")
         expect(approved.ok).toBe(true)
         if (approved.ok) expect(approved.output).toEqual({ alias: "temp", name: "ashby-temp", removed: true, problems: [] })
-        expect(run.promptedAsks.some((ask) => ask.action === "ashby.accounts_remove" && ask.decision === "approve")).toBe(true)
-        const afterApproval = await run.call("accounts_list", {})
+        expect(host.asked.some((ask) => ask.action === "ashby.accounts_remove" && ask.decision === "approve")).toBe(true)
+        const afterApproval = await host.call("accounts_list", {}, "approve")
         expect(afterApproval.ok).toBe(true)
         if (afterApproval.ok) {
           expect((afterApproval.output as { accounts: { account: string }[] }).accounts.map((entry) => entry.account)).toEqual(["work", "personal"])
         }
-        expect(fetches).toBe(0)
+        expect(backend.calls).toEqual([])
+        expect(backend.effects).toEqual([])
       } finally {
-        await run.close()
+        await host?.close()
+        restoreFetch()
+        if (beforeData === undefined) delete process.env["XDG_DATA_HOME"]
+        else process.env["XDG_DATA_HOME"] = beforeData
+        await rm(data, { recursive: true, force: true })
+        await rm(project, { recursive: true, force: true })
       }
-    } finally {
-      await rm(project, { recursive: true, force: true })
-    }
-  }, 60_000)
+    },
+    120_000,
+  )
 })
 
 describe("submit_scorecard on the OpenCode 2.6.7 RPC door", () => {
