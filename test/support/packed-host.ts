@@ -1,19 +1,21 @@
 /**
  * The packed server entry on the real embedded OpenCode 2.6.7 host, with an independent stateful synthetic Ashby.
  *
- * The test extracts the actual `npm pack` tarball and imports its `dist/index.js` entry. The vendor is a fake with real
- * target records for every write: scorecards, notes, stage moves, created candidates, considered applications, AI
- * screening interviewers and versions, outline updates and MCP feedback. Every approved operation mutates its own
- * stored record and records its exact operation, account and target; no handler returns a canned answer.
+ * The tests require the exact checksum-verified v0.0.12 release archive and extract the current v0.0.13 `npm pack`
+ * tarball, importing each `dist/index.js` entry through the default installed registration path (no injected registrar).
+ * The vendor is a fake with real target records for every write: scorecards, notes, stage moves, created candidates,
+ * considered applications, seeded AI screening interviewers, versions and outlines, outline transitions and MCP
+ * feedback. Every approved operation mutates its own stored record and records its exact operation, account and target;
+ * missing targets are rejected before any mutation or effect, and no handler returns a canned answer.
  */
 import { execFileSync } from "node:child_process"
-import { mkdtempSync, rmSync } from "node:fs"
+import { createHash } from "node:crypto"
+import { mkdtempSync, readFileSync, rmSync } from "node:fs"
 import { join } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 import type { Plugin } from "@opencode/plugin"
 import { toolAction } from "@we-the-rebel-alliance/plugin-contract/access"
 import { waitForActivation } from "@we-the-rebel-alliance/plugin-contract/kit"
-import { createHostRegistration } from "@we-the-rebel-alliance/plugin-contract/register"
 
 export const APPLICATION = "550e8400-e29b-41d4-a716-446655440000"
 export const FORM = "c56d8409-8846-44a7-b09e-8959154bcf17"
@@ -69,6 +71,20 @@ export interface FixtureEffect {
   readonly target: string
 }
 
+export interface FixtureTopic {
+  id: string
+  name?: string
+  question?: string
+  [key: string]: unknown
+}
+
+export interface FixtureSection {
+  id: string
+  name?: string
+  topics: FixtureTopic[]
+  [key: string]: unknown
+}
+
 export interface FixtureBackend {
   readonly scorecards: Record<string, Record<string, unknown>>
   readonly notes: Record<string, Record<string, unknown>>
@@ -77,7 +93,7 @@ export interface FixtureBackend {
   readonly applications: Record<string, Record<string, unknown>>
   readonly aiInterviewers: Record<string, Record<string, unknown>>
   readonly aiVersions: Record<string, Record<string, unknown>>
-  readonly aiOutlines: Record<string, Record<string, unknown>[]>
+  readonly aiOutlines: Record<string, FixtureSection[]>
   readonly mcpFeedback: Record<string, Record<string, unknown>>
   readonly effects: FixtureEffect[]
   readonly calls: { readonly account: string; readonly operation: string; readonly args: Readonly<Record<string, unknown>> }[]
@@ -99,9 +115,38 @@ export const createBackend = (now = Date.now()): FixtureBackend => ({
   stages: { [APPLICATION]: { stageId: "stage-review", account: "work" } },
   candidates: {},
   applications: {},
-  aiInterviewers: {},
-  aiVersions: {},
-  aiOutlines: {},
+  aiInterviewers: {
+    "ai-1001": {
+      account: "work",
+      internalTitle: "Existing platform screen",
+      externalTitle: "Existing platform role screen",
+      reason: "fixture seed",
+    },
+  },
+  aiVersions: {
+    "ver-2002": {
+      account: "work",
+      aiInterviewerId: "ai-1001",
+      source: "blank",
+      label: "Existing draft",
+      reason: "fixture seed",
+    },
+  },
+  aiOutlines: {
+    "ver-2002": [
+      {
+        id: "section-existing",
+        name: "Existing",
+        topics: [
+          {
+            id: "topic-existing",
+            name: "Existing question",
+            question: "Tell me about a system you ran.",
+          },
+        ],
+      },
+    ],
+  },
   mcpFeedback: {},
   effects: [],
   calls: [],
@@ -158,6 +203,124 @@ const listTool = (backend: FixtureBackend, input: Readonly<Record<string, unknow
         message: selected.length === 0 ? "No interviews found." : `Found ${selected.length} interviews.`,
       },
     },
+  }
+}
+
+const applyOutlineOperations = (backend: FixtureBackend, versionId: string, operations: readonly Record<string, unknown>[]): FixtureSection[] => {
+  if (operations.length === 0) throw new Error("no outline operations were supplied")
+  const existing = backend.aiOutlines[versionId]
+  if (existing === undefined) throw new Error(`missing AI outline target ${versionId}`)
+  const outline = structuredClone(existing)
+  const beforeNext = { ...backend.next }
+  const sectionRefs = new Map<string, string>()
+  const topicRefs = new Map<string, string>()
+  const sectionIdOf = (value: unknown): string => {
+    if (typeof value !== "string" || value === "") throw new Error("outline operation names no section")
+    if (value.startsWith("ref:")) {
+      const resolved = sectionRefs.get(value.slice(4))
+      if (resolved === undefined) throw new Error(`missing section ref ${value}`)
+      return resolved
+    }
+    return value
+  }
+  const topicIdOf = (value: unknown): string => {
+    if (typeof value !== "string" || value === "") throw new Error("outline operation names no topic")
+    if (value.startsWith("ref:")) {
+      const resolved = topicRefs.get(value.slice(4))
+      if (resolved === undefined) throw new Error(`missing topic ref ${value}`)
+      return resolved
+    }
+    return value
+  }
+  const sectionAt = (value: unknown): { readonly section: FixtureSection; readonly index: number } => {
+    const id = sectionIdOf(value)
+    const index = outline.findIndex((section) => section.id === id)
+    if (index === -1) throw new Error(`missing outline section ${id}`)
+    return { section: outline[index]!, index }
+  }
+  const topicAt = (value: unknown): { readonly section: FixtureSection; readonly topic: FixtureTopic; readonly index: number } => {
+    const id = topicIdOf(value)
+    for (const section of outline) {
+      const index = section.topics.findIndex((topic) => topic.id === id)
+      if (index !== -1) return { section, topic: section.topics[index]!, index }
+    }
+    throw new Error(`missing outline topic ${id}`)
+  }
+  const topicFields = (operation: Readonly<Record<string, unknown>>, topic: FixtureTopic): void => {
+    if (typeof operation["name"] === "string") topic.name = operation["name"]
+    if (typeof operation["question"] === "string") topic.question = operation["question"]
+    for (const key of ["topicType", "competency", "criteria", "openEnded"] as const) {
+      if (operation[key] !== undefined) topic[key] = operation[key]
+    }
+  }
+  try {
+    for (const operation of operations) {
+      const action = String(operation["action"] ?? "")
+      if (action === "add_section") {
+        if (typeof operation["name"] !== "string" || operation["name"] === "") throw new Error("add_section needs a name")
+        const id = `section-${nextId(backend, "section")}`
+        const section: FixtureSection = { id, name: operation["name"], topics: [] }
+        if (operation["placeFirst"] === true) outline.unshift(section)
+        else if (operation["afterSectionId"] !== undefined) {
+          const anchor = sectionAt(operation["afterSectionId"])
+          outline.splice(anchor.index + 1, 0, section)
+        } else outline.push(section)
+        if (typeof operation["ref"] === "string") sectionRefs.set(operation["ref"], id)
+        continue
+      }
+      if (action === "edit_section") {
+        const { section } = sectionAt(operation["sectionId"])
+        if (typeof operation["name"] === "string") section.name = operation["name"]
+        continue
+      }
+      if (action === "remove_section") {
+        const { index } = sectionAt(operation["sectionId"])
+        outline.splice(index, 1)
+        continue
+      }
+      if (action === "add_topic") {
+        const { section, index: sectionIndex } = sectionAt(operation["sectionId"])
+        if (typeof operation["name"] !== "string" || operation["name"] === "") throw new Error("add_topic needs a name")
+        const id = `topic-${nextId(backend, "topic")}`
+        const topic: FixtureTopic = { id, name: operation["name"] }
+        topicFields(operation, topic)
+        if (operation["placeFirst"] === true) section.topics.unshift(topic)
+        else if (operation["afterTopicId"] !== undefined) {
+          const anchor = topicAt(operation["afterTopicId"])
+          if (anchor.section.id !== section.id) throw new Error("afterTopicId names a topic in another section")
+          section.topics.splice(anchor.index + 1, 0, topic)
+        } else section.topics.push(topic)
+        if (typeof operation["ref"] === "string") topicRefs.set(operation["ref"], id)
+        void sectionIndex
+        continue
+      }
+      if (action === "edit_topic") {
+        const { topic } = topicAt(operation["topicId"])
+        topicFields(operation, topic)
+        continue
+      }
+      if (action === "remove_topic") {
+        const { section, index } = topicAt(operation["topicId"])
+        section.topics.splice(index, 1)
+        continue
+      }
+      if (action === "duplicate_topic") {
+        const { section, topic, index } = topicAt(operation["topicId"])
+        const id = `topic-${nextId(backend, "topic")}`
+        const copy = structuredClone(topic)
+        copy.id = id
+        if (typeof operation["name"] === "string") copy.name = operation["name"]
+        section.topics.splice(index + 1, 0, copy)
+        if (typeof operation["ref"] === "string") topicRefs.set(operation["ref"], id)
+        continue
+      }
+      throw new Error(`unknown outline action ${action}`)
+    }
+    return outline
+  } catch (error) {
+    for (const key of Object.keys(backend.next)) delete backend.next[key]
+    Object.assign(backend.next, beforeNext)
+    throw error
   }
 }
 
@@ -225,25 +388,40 @@ const toolExecute = (backend: FixtureBackend, account: string, tool: string, inp
     return { output: { aiInterviewerId } }
   }
   if (tool === "create_ai_interviewer_version") {
+    const aiInterviewerId = String(input["aiInterviewerId"] ?? "")
+    if (backend.aiInterviewers[aiInterviewerId] === undefined) throw new Error(`missing AI interviewer target ${aiInterviewerId}`)
+    const source = String(input["source"] ?? "")
+    let outline: FixtureSection[] = []
+    if (source === "copy") {
+      const from =
+        input["copyFromVersionId"] === undefined
+          ? Object.keys(backend.aiVersions).find((id) => backend.aiVersions[id]?.["aiInterviewerId"] === aiInterviewerId)
+          : String(input["copyFromVersionId"])
+      if (from === undefined || backend.aiVersions[from] === undefined || backend.aiOutlines[from] === undefined) {
+        throw new Error(`missing AI version target ${String(input["copyFromVersionId"] ?? aiInterviewerId)}`)
+      }
+      outline = structuredClone(backend.aiOutlines[from]!)
+    }
     const versionId = `ver-${nextId(backend, "aiVersion")}`
     backend.aiVersions[versionId] = {
       account,
-      aiInterviewerId: input["aiInterviewerId"],
-      source: input["source"],
+      aiInterviewerId,
+      source,
       ...(input["copyFromVersionId"] === undefined ? {} : { copyFromVersionId: input["copyFromVersionId"] }),
       ...(input["label"] === undefined ? {} : { label: input["label"] }),
       ...(input["allowAdditionalDraft"] === undefined ? {} : { allowAdditionalDraft: input["allowAdditionalDraft"] }),
       reason: input["reason"],
     }
-    backend.aiOutlines[versionId] = []
+    backend.aiOutlines[versionId] = outline
     recordEffect(backend, "create_ai_interviewer_version", account, `aiVersion:${versionId}`)
     return { output: { versionId } }
   }
   if (tool === "update_ai_interviewer_outline") {
-    const versionId = String(input["versionId"])
+    const versionId = String(input["versionId"] ?? "")
+    if (backend.aiVersions[versionId] === undefined) throw new Error(`missing AI version target ${versionId}`)
+    if (backend.aiOutlines[versionId] === undefined) throw new Error(`missing AI outline target ${versionId}`)
     const operations = Array.isArray(input["operations"]) ? (input["operations"] as Record<string, unknown>[]) : []
-    const outline = backend.aiOutlines[versionId] ?? []
-    outline.push(...operations.map((operation) => ({ ...operation, account, reason: input["reason"] })))
+    const outline = applyOutlineOperations(backend, versionId, operations)
     backend.aiOutlines[versionId] = outline
     recordEffect(backend, "update_ai_interviewer_outline", account, `aiVersion:${versionId}`)
     return { output: { versionId, operationCount: operations.length } }
@@ -401,25 +579,63 @@ const hostContext = (context: Plugin.Context, backend: FixtureBackend, pluginOpt
   })
 
 const root = fileURLToPath(new URL("../../", import.meta.url))
-let loadedEntry: { readonly default: Plugin.Plugin } | undefined
-let packedStage: string | undefined
-let packedTarball: string | undefined
+const ARCHIVE_0_0_12 = {
+  release: "0.0.12",
+  path: join(root, "fixtures", "releases", "we-the-rebel-alliance-ashby-plugin-0.0.12.tgz"),
+  sha256: "ead1eab6801b1be543a395ec5056071f33d5dd8d5d6091b339cbea5c4650d4f7",
+} as const
+const RELEASE_0_0_13 = "0.0.13" as const
 
-/** Extract the actual `npm pack` tarball and import its server entry, the bytes a tag installs. */
-const packedEntry = async (): Promise<Plugin.Plugin> => {
-  if (loadedEntry !== undefined) return loadedEntry.default
-  packedStage = mkdtempSync(join(root, ".packed-entry-"))
-  const packed = JSON.parse(execFileSync("npm", ["pack", "--json"], { cwd: root, encoding: "utf8" })) as { readonly filename: string }[]
-  if (packed[0] === undefined) throw new Error("npm pack answered no tarball")
-  packedTarball = join(root, packed[0].filename)
-  execFileSync("tar", ["-xzf", packedTarball, "-C", packedStage], { cwd: root })
-  loadedEntry = (await import(pathToFileURL(join(packedStage, "package", "dist", "index.js")).href)) as { readonly default: Plugin.Plugin }
-  return loadedEntry.default
+export type PackedRelease = typeof ARCHIVE_0_0_12.release | typeof RELEASE_0_0_13
+
+const loadedEntries = new Map<PackedRelease, Plugin.Plugin>()
+const packedStages: string[] = []
+const packedTarballs: string[] = []
+
+const sha256 = (bytes: Uint8Array): string => createHash("sha256").update(bytes).digest("hex")
+
+const packageVersionIn = (stage: string): string => {
+  const pkg = JSON.parse(readFileSync(join(stage, "package", "package.json"), "utf8")) as { readonly version?: unknown }
+  if (typeof pkg.version !== "string") throw new Error("packed archive has no package version")
+  return pkg.version
+}
+
+/** Require the exact public v0.0.12 archive checksum, or the current v0.0.13 pack whose entry matches dist/index.js. */
+const packedEntry = async (release: PackedRelease): Promise<Plugin.Plugin> => {
+  const loaded = loadedEntries.get(release)
+  if (loaded !== undefined) return loaded
+  const stage = mkdtempSync(join(root, `.packed-entry-${release}-`))
+  packedStages.push(stage)
+  let archive: string
+  if (release === "0.0.12") {
+    const bytes = readFileSync(ARCHIVE_0_0_12.path)
+    const actual = sha256(bytes)
+    if (actual !== ARCHIVE_0_0_12.sha256) throw new Error(`v0.0.12 archive checksum ${actual} does not match ${ARCHIVE_0_0_12.sha256}`)
+    archive = ARCHIVE_0_0_12.path
+  } else {
+    const packed = JSON.parse(execFileSync("npm", ["pack", "--json"], { cwd: root, encoding: "utf8" })) as { readonly filename: string }[]
+    if (packed[0] === undefined) throw new Error("npm pack answered no tarball")
+    archive = join(root, packed[0].filename)
+    packedTarballs.push(archive)
+  }
+  execFileSync("tar", ["-xzf", archive, "-C", stage], { cwd: root })
+  const version = packageVersionIn(stage)
+  if (version !== release) throw new Error(`packed archive is version ${version}, not ${release}`)
+  const entryPath = join(stage, "package", "dist", "index.js")
+  if (release === "0.0.13") {
+    const packedEntryBytes = readFileSync(entryPath)
+    const builtEntryBytes = readFileSync(join(root, "dist", "index.js"))
+    if (sha256(packedEntryBytes) !== sha256(builtEntryBytes)) throw new Error("the v0.0.13 packed entry does not match the committed dist/index.js")
+  }
+  const entry = (await import(pathToFileURL(entryPath).href)) as { readonly default: Plugin.Plugin }
+  loadedEntries.set(release, entry.default)
+  return entry.default
 }
 
 export function disposePackedEntry(): void {
-  if (packedStage !== undefined) rmSync(packedStage, { recursive: true, force: true })
-  if (packedTarball !== undefined) rmSync(packedTarball, { force: true })
+  for (const stage of packedStages.splice(0)) rmSync(stage, { recursive: true, force: true })
+  for (const tarball of packedTarballs.splice(0)) rmSync(tarball, { force: true })
+  loadedEntries.clear()
 }
 
 export interface RpcAnswer {
@@ -435,19 +651,19 @@ export interface PackedHost {
   close(): Promise<void>
 }
 
-/** Start one fresh embedded OpenCode 2.6.7 host from the built packed entry over the shared fixture backend. */
-export async function startPackedHost(directory: string, backend: FixtureBackend, pluginOptions: Readonly<Record<string, unknown>>): Promise<PackedHost> {
+/** Start one fresh embedded OpenCode 2.6.7 host from the packed entry over the shared fixture backend. */
+export async function startPackedHost(
+  directory: string,
+  backend: FixtureBackend,
+  pluginOptions: Readonly<Record<string, unknown>>,
+  release: PackedRelease = "0.0.13",
+): Promise<PackedHost> {
   const { OpenCode } = await import("@opencode/sdk")
-  const entry = await packedEntry()
-  const hostRegistration = createHostRegistration({
-    authenticateInvocation(request) {
-      return { sessionID: request.claimedSessionID, agent: "build", consumer: "build", messageID: "msg_ashby_packed" }
-    },
-  })
-  const setup = entry.setup as unknown as (context: Plugin.Context, register: typeof hostRegistration.register) => ReturnType<Plugin.Plugin["setup"]>
+  const entry = await packedEntry(release)
+  const setup = entry.setup as unknown as (context: Plugin.Context) => ReturnType<Plugin.Plugin["setup"]>
   const plugin: Plugin.Plugin = {
     id: entry.id,
-    setup: (context) => setup(hostContext(context, backend, pluginOptions), hostRegistration.register),
+    setup: (context) => setup(hostContext(context, backend, pluginOptions)),
   }
   const host = await OpenCode.create({
     plugins: [plugin],
@@ -456,7 +672,7 @@ export async function startPackedHost(directory: string, backend: FixtureBackend
     log: { level: "error", emit: () => undefined },
   })
   const session = await host.sessions.create({ location: { directory }, agent: "build", permissions: [] })
-  await host.sessions.prompt({ sessionID: session.id, text: "activate the packed evidence host", delivery: "queue" }).catch(() => undefined)
+  await host.sessions.prompt({ sessionID: session.id, text: "activate the packed evidence host", delivery: "queue", resume: false })
   await waitForActivation({
     isActive: async () => {
       const list = (await host.plugin.list({ location: { directory } })) as {
@@ -466,6 +682,11 @@ export async function startPackedHost(directory: string, backend: FixtureBackend
     },
     timeoutMs: 30_000,
   })
+  const registered = (await host.plugin.list({ location: { directory } })) as {
+    readonly data: readonly { readonly id?: string; readonly state: { readonly status: string } }[]
+  }
+  if (!registered.data.some((item) => item.id === "ashby" && item.state.status === "active"))
+    throw new Error("the packed entry did not register the ashby plugin")
   let closed = false
   const asked: { readonly action: string; readonly decision: "approve" | "deny" }[] = []
   return {

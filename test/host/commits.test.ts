@@ -21,6 +21,7 @@ import {
   installFakeFetch,
   JOB,
   KEY,
+  type PackedRelease,
   PERSON,
   startPackedHost,
 } from "../support/packed-host.ts"
@@ -186,10 +187,12 @@ const REMOTE: readonly RemoteCase[] = [
     input: { internalTitle: "Platform screening", externalTitle: "Platform role screen" },
     commit: "commit_ai_screening_create",
     operation: "create_ai_interviewer",
-    target: (backend) => `aiInterviewer:${Object.keys(backend.aiInterviewers)[0]}`,
+    target: (backend) => `aiInterviewer:${Object.keys(backend.aiInterviewers).find((id) => id !== "ai-1001")}`,
     verify: (backend) => {
-      const recorded = single(backend.aiInterviewers)
-      expect(recorded).toMatchObject({
+      expect(Object.keys(backend.aiInterviewers)).toHaveLength(2)
+      expect(backend.aiInterviewers["ai-1001"]).toMatchObject({ internalTitle: "Existing platform screen" })
+      const created = Object.entries(backend.aiInterviewers).find(([id]) => id !== "ai-1001")?.[1]
+      expect(created).toMatchObject({
         account: "work",
         internalTitle: "Platform screening",
         externalTitle: "Platform role screen",
@@ -202,10 +205,14 @@ const REMOTE: readonly RemoteCase[] = [
     input: { aiInterviewerId: "ai-1001", source: "blank" },
     commit: "commit_ai_screening_version",
     operation: "create_ai_interviewer_version",
-    target: (backend) => `aiVersion:${Object.keys(backend.aiVersions)[0]}`,
+    target: (backend) => `aiVersion:${Object.keys(backend.aiVersions).find((id) => id !== "ver-2002")}`,
     verify: (backend) => {
-      const recorded = single(backend.aiVersions)
-      expect(recorded).toMatchObject({ account: "work", aiInterviewerId: "ai-1001", source: "blank" })
+      expect(Object.keys(backend.aiVersions)).toHaveLength(2)
+      expect(backend.aiVersions["ver-2002"]).toMatchObject({ aiInterviewerId: "ai-1001", label: "Existing draft" })
+      const created = Object.entries(backend.aiVersions).find(([id]) => id !== "ver-2002")?.[1]
+      expect(created).toMatchObject({ account: "work", aiInterviewerId: "ai-1001", source: "blank" })
+      const newId = Object.keys(backend.aiVersions).find((id) => id !== "ver-2002")
+      expect(newId === undefined ? undefined : backend.aiOutlines[newId]).toEqual([])
     },
   },
   {
@@ -217,8 +224,10 @@ const REMOTE: readonly RemoteCase[] = [
     target: () => "aiVersion:ver-2002",
     verify: (backend) => {
       const outline = backend.aiOutlines["ver-2002"]
-      expect(outline).toHaveLength(1)
-      expect(outline?.[0]).toMatchObject({ action: "add_section", name: "Scale", account: "work" })
+      expect(outline).toHaveLength(2)
+      expect(outline?.[0]).toMatchObject({ id: "section-existing", name: "Existing" })
+      expect(outline?.[0]?.topics).toEqual([{ id: "topic-existing", name: "Existing question", question: "Tell me about a system you ran." }])
+      expect(outline?.[1]).toMatchObject({ id: "section-1", name: "Scale", topics: [] })
     },
   },
   {
@@ -245,14 +254,14 @@ const planIdOf = (answer: { readonly ok: boolean; readonly output?: unknown }): 
   return String(value?.planId)
 }
 
-describe("nine remote commits on the packed embedded OpenCode 2.6.7 host", () => {
-  test("requests an ask for every commit, refuses decline with no provider work, and applies approval once to its target", async () => {
+describe.each(["0.0.12", "0.0.13"] as const)("nine remote commits on the packed %s embedded OpenCode 2.6.7 host", (release: PackedRelease) => {
+  test("requests an ask for every commit, refuses decline with no provider work, applies approval once, and rejects missing AI targets", async () => {
     const project = await mkdtemp(join(tmpdir(), "ashby-packed-rpc-project-"))
     const data = await useDataHome()
     const backend = createBackend()
     const restoreFetch = installFakeFetch(backend, KEY)
     const pluginOptions = { access: "ask-changes", accounts: { work: { apiKey: KEY, userEmail: "ana@example.test" } } }
-    const host = await startPackedHost(project, backend, pluginOptions)
+    const host = await startPackedHost(project, backend, pluginOptions, release)
     try {
       for (const item of REMOTE) {
         const beforePlan = { effects: backend.effects.length, state: stateOf(backend) }
@@ -286,6 +295,23 @@ describe("nine remote commits on the packed embedded OpenCode 2.6.7 host", () =>
         item.verify(backend)
       }
       expect(backend.effects).toHaveLength(REMOTE.length)
+
+      const beforeMissing = { effects: backend.effects.length, state: stateOf(backend) }
+      const missingInterviewerPlan = await host.call("plan_ai_screening_version", { account: "work", aiInterviewerId: "ai-missing", source: "blank" }, "deny")
+      const missingInterviewer = await host.call("commit_ai_screening_version", { planId: planIdOf(missingInterviewerPlan) }, "approve")
+      expect({ ok: missingInterviewer.ok, code: missingInterviewer.code }).toEqual({ ok: false, code: "UNAVAILABLE" })
+      expect(backend.effects.length).toBe(beforeMissing.effects)
+      expect(stateOf(backend)).toBe(beforeMissing.state)
+
+      const missingVersionPlan = await host.call(
+        "plan_ai_screening_update",
+        { account: "work", versionId: "ver-missing", operations: [{ action: "add_section", name: "Scale" }] },
+        "deny",
+      )
+      const missingVersion = await host.call("commit_ai_screening_update", { planId: planIdOf(missingVersionPlan) }, "approve")
+      expect({ ok: missingVersion.ok, code: missingVersion.code }).toEqual({ ok: false, code: "UNAVAILABLE" })
+      expect(backend.effects.length).toBe(beforeMissing.effects)
+      expect(stateOf(backend)).toBe(beforeMissing.state)
     } finally {
       await host.close()
       restoreFetch()
@@ -306,7 +332,7 @@ describe("nine remote commits on the packed embedded OpenCode 2.6.7 host", () =>
     let firstHost: Awaited<ReturnType<typeof startPackedHost>> | undefined
     let secondHost: Awaited<ReturnType<typeof startPackedHost>> | undefined
     try {
-      firstHost = await startPackedHost(project, backend, pluginOptions)
+      firstHost = await startPackedHost(project, backend, pluginOptions, release)
       for (const item of REMOTE) {
         const plan = await firstHost.call(item.preview, { account: "work", ...item.input }, "approve")
         planIds.set(item.id, planIdOf(plan))
@@ -328,7 +354,7 @@ describe("nine remote commits on the packed embedded OpenCode 2.6.7 host", () =>
       await firstHost.close()
       firstHost = undefined
 
-      secondHost = await startPackedHost(project, backend, pluginOptions)
+      secondHost = await startPackedHost(project, backend, pluginOptions, release)
       const resumed = await secondHost.call("events_list", { account: "work", cursor, limit: 1 }, "approve")
       expect(resumed.ok).toBe(true)
       const resumedPage = resumed.output as { readonly events: { readonly external_id: string }[]; readonly more: boolean }
@@ -370,7 +396,7 @@ describe("nine remote commits on the packed embedded OpenCode 2.6.7 host", () =>
     let firstHost: Awaited<ReturnType<typeof startPackedHost>> | undefined
     let secondHost: Awaited<ReturnType<typeof startPackedHost>> | undefined
     try {
-      firstHost = await startPackedHost(project, backend, pluginOptions)
+      firstHost = await startPackedHost(project, backend, pluginOptions, release)
       for (const item of REMOTE) {
         const plan = await firstHost.call(item.preview, { account: "work", ...item.input }, "approve")
         planIds.set(item.id, planIdOf(plan))
@@ -390,7 +416,7 @@ describe("nine remote commits on the packed embedded OpenCode 2.6.7 host", () =>
       firstHost = undefined
 
       backend.failAfterEffect.clear()
-      secondHost = await startPackedHost(project, backend, pluginOptions)
+      secondHost = await startPackedHost(project, backend, pluginOptions, release)
       const beforeReplay = {
         effects: backend.effects.length,
         calls: backend.calls.length,
