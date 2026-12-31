@@ -63,13 +63,29 @@ exercises the synthetic interview, review, scorecard, declined stage change, pip
 paths. For a real-account recording in a separate authorised environment, `npx plugin-kit record --account <alias>`
 redacts secrets and personal data before writing.
 
+## Release-path evidence for v0.0.12
+
+The 30 December 2026 release report marks 21 paths unproven because `plugin-kit check` cannot accept a
+`syntheticProviderFixture`: `T1.synthetic-fixture` (1), `T1.cursor-persistence` (`events_list`, 1), `T1.replay-safe`
+(9 commits) and `T1.rpc-confirmation` (`accounts_remove` and 9 commits). Those are gaps in the report, not failing
+checks. Independent synthetic evidence covers each path through the plugin's real doors, with fixture values and no real
+person, account, submission or outreach:
+
+| Release path | Independent evidence | CI job | Redacted synthetic effects |
+|---|---|---|---|
+| `T1.cursor-persistence` (`events_list`) | `test/unit/release-evidence.test.ts` (overlapping pages across a restart and lookback), `test/unit/events.test.ts`, `test/host/rpc.test.ts` | `plugin` | 4 events listed once over 4 pages across 2 restarts; 0 duplicates, 0 provider writes |
+| `T1.replay-safe` (9 commits and local `revoke`) | `test/unit/release-evidence.test.ts` (all-action replay table and restart proof), `test/unit/beta-scenario.test.ts`, `test/unit/actions.test.ts`, `test/unit/scorecard.test.ts`, `test/conformance/fixture.test.ts` | `plugin` | Each approved remote commit 1 provider effect, replay 0; caller-lost restart readback 1 scorecard, 1 note, 1 stage transition, 0 extra; ambiguous acceptance 1 then replay `PLAN_USED` with 0 extra |
+| `T1.rpc-confirmation` (`accounts_remove` and 9 commits) | `test/host/rpc.test.ts` (real host scorecard and accounts_remove asks), `test/unit/release-evidence.test.ts` (every commit declined under ask-changes and denied under read-only; dynamic add/remove declined), `test/unit/actions.test.ts`, `test/unit/beta-scenario.test.ts`, `test/unit/grants.test.ts` | `plugin` | Declined or denied commit 0 downstream calls, 0 API calls, 0 bus nudges, 0 status updates; declined dynamic removal leaves the alias and sibling intact |
+| `T1.synthetic-fixture` (`capabilities`) | `test/unit/release-evidence.test.ts`, `test/unit/beta-scenario.test.ts`, `test/conformance/fixture.test.ts`, `test/host/rpc.test.ts` | `plugin`, `pack` | 10 previews write 0; 10 commits run once each (local `revoke` updates one host status only); declined 0; replay 0; ambiguous 1 accepted effect then no retry |
+
 ## Limits
 
-- The embedded conformance host supplies empty account profiles, so its live RPC confirmation check cannot plan
-  `plan_scorecard`: planning reads the feedback form and resolves the person with the alias's workspace API key. The kit
-  therefore reports one `T1.rpc-confirmation` warning for `submit_scorecard`; the recorded RPC refusal and
-  `test/unit/beta-scenario.test.ts` prove refusal with a valid synthetic plan and approved execution. Wiring a synthetic
-  workspace credential into the live host check belongs to the upstream contract host work (#230/#231).
+- `plugin-kit check` cannot accept a `syntheticProviderFixture`, so on OpenCode 2.6.7 this provider-dependent plugin
+  reports 21 unproven entries and 0 errors. The programmatic T1 fixture path is also blocked on `plugin-contract` v0.8.3
+  for this plugin: its synthetic integration connection carries no `type: "credential"`, which the sign-in owner check
+  requires before a plan. The independent synthetic suites in `test/unit/release-evidence.test.ts` and
+  `test/unit/beta-scenario.test.ts` exercise the same real plugin doors and account/effect assertions instead. Wiring
+  that fixture connection belongs to the upstream contract host work (#230/#231).
 - The repository contract pin is `@we-the-rebel-alliance/plugin-contract` v0.8.3, at commit `cccf84a31421717b335bde9f7d06bf86e5a863ec`; never
   commit a local dependency path.
 - `test/unit/read-policy.test.ts` checks the installed `ashby.pipeline` declaration through `checkManifest`,
