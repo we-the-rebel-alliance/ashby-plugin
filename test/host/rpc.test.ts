@@ -199,6 +199,69 @@ describe("events_list on the OpenCode 2.6.7 RPC door", () => {
   }, 90_000)
 })
 
+describe("accounts_remove on the OpenCode 2.6.7 RPC door", () => {
+  test("refuses a declined removal of a removable dynamic alias, then approves it while preserving the sibling", async () => {
+    const project = await mkdtemp(join(tmpdir(), "ashby-remove-rpc-project-"))
+    let fetches = 0
+    const fixture = syntheticProviderFixture({
+      plugin: "ashby",
+      fetch() {
+        fetches += 1
+        throw new Error("the accounts_remove RPC test forbids provider fetch")
+      },
+    })
+    try {
+      const run = await createHost({
+        directory: root,
+        version: "2.6.7",
+        pluginId: "ashby",
+        options: { access: "ask-changes", accounts: { work: {}, personal: {} } },
+        fixture,
+      })
+      try {
+        expect(run.failure).toBeUndefined()
+        const added = await run.call("accounts_add", { alias: "temp", label: "Temporary" }, { askProbe: "approval" })
+        expect(added.ok).toBe(true)
+        if (added.ok) expect(added.output).toMatchObject({ alias: "temp", name: "ashby-temp", problems: [] })
+
+        const before = await run.call("accounts_list", {})
+        expect(before.ok).toBe(true)
+        if (before.ok) {
+          expect((before.output as { accounts: { account: string }[] }).accounts.map((entry) => entry.account)).toEqual(["work", "personal", "temp"])
+        }
+
+        const refused = await run.call("accounts_remove", { alias: "temp" }, { askProbe: "refusal" })
+        expect(refused.ok).toBe(false)
+        if (!refused.ok) {
+          expect(refused.code).toBe("PERMISSION_DENIED")
+          expect(refused.message).toContain("Do not ask again")
+        }
+        expect(run.promptedAsks.some((ask) => ask.action === "ashby.accounts_remove" && ask.decision === "deny")).toBe(true)
+        const afterRefusal = await run.call("accounts_list", {})
+        expect(afterRefusal.ok).toBe(true)
+        if (afterRefusal.ok) {
+          expect((afterRefusal.output as { accounts: { account: string }[] }).accounts.map((entry) => entry.account)).toEqual(["work", "personal", "temp"])
+        }
+
+        const approved = await run.call("accounts_remove", { alias: "temp" }, { askProbe: "approval" })
+        expect(approved.ok).toBe(true)
+        if (approved.ok) expect(approved.output).toEqual({ alias: "temp", name: "ashby-temp", removed: true, problems: [] })
+        expect(run.promptedAsks.some((ask) => ask.action === "ashby.accounts_remove" && ask.decision === "approve")).toBe(true)
+        const afterApproval = await run.call("accounts_list", {})
+        expect(afterApproval.ok).toBe(true)
+        if (afterApproval.ok) {
+          expect((afterApproval.output as { accounts: { account: string }[] }).accounts.map((entry) => entry.account)).toEqual(["work", "personal"])
+        }
+        expect(fetches).toBe(0)
+      } finally {
+        await run.close()
+      }
+    } finally {
+      await rm(project, { recursive: true, force: true })
+    }
+  }, 60_000)
+})
+
 describe("submit_scorecard on the OpenCode 2.6.7 RPC door", () => {
   const APPLICATION = "550e8400-e29b-41d4-a716-446655440000"
   const FORM = "c56d8409-8846-44a7-b09e-8959154bcf17"

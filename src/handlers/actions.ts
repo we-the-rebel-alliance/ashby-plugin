@@ -5,7 +5,8 @@
  * server; it answers the exact values the commit would send, the account, who it reaches and what changes, and the
  * `planId` the commit takes. The commit reads the stored plan, refuses a plan whose account or values are not the ones
  * this plugin produced, runs the one Ashby MCP tool the pair declares, and emits `changed` for the source its action
- * applies to, or for the tasks source when nothing else was read.
+ * applies to: the scorecard and note commits nudge interviews; the stage-change and candidate commits nudge the
+ * pipeline. AI screening, feedback and the local revoke emit nothing.
  *
  * Ashby's recorded live schema bounds `reason` at 500 characters and its ids are its own; every value the preview shows
  * is therefore cut or checked before it reaches a plan, and every `changes` line is at most 500 characters, which is
