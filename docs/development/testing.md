@@ -63,13 +63,35 @@ exercises the synthetic interview, review, scorecard, declined stage change, pip
 paths. For a real-account recording in a separate authorised environment, `npx plugin-kit record --account <alias>`
 redacts secrets and personal data before writing.
 
+## Release-path evidence for the v0.0.12 report
+
+The archived v0.0.12 release entry matches the previous build (`e991aa4`) and is required through its exact release
+archive SHA-256 (`ead1eab6801b1be543a395ec5056071f33d5dd8d5d6091b339cbea5c4650d4f7`); the current line also packs and
+checks `0.0.13`. The 30 December 2026 report marks 21 paths unproven because `plugin-kit check` cannot accept a
+`syntheticProviderFixture`: `T1.synthetic-fixture` (1), `T1.cursor-persistence` (`events_list`, 1), `T1.replay-safe`
+(9 commits) and `T1.rpc-confirmation` (`accounts_remove` and 9 commits). Those are gaps in the report, not failing
+checks. Independent synthetic evidence covers each path through the plugin's real doors on both packed entries through
+the default installed registration, with fixture values and no real person, account, submission or outreach:
+
+| Release path | Independent evidence | CI job | Redacted synthetic effects |
+|---|---|---|---|
+| `T1.cursor-persistence` (`events_list`) | `test/host/commits.test.ts` (checksum-verified v0.0.12 archive and v0.0.13 pack across a fresh host restart), `test/unit/release-evidence.test.ts` (overlapping pages across a restart and lookback), `test/unit/events.test.ts`, `test/host/rpc.test.ts` | `plugin` | Packed restart: 2 events once over 2 pages, 0 duplicates; unit harness: 4 events once over 4 pages across 2 restarts, 0 duplicates, 0 provider writes |
+| `T1.replay-safe` (9 commits and local `revoke`) | `test/host/commits.test.ts` (both packed entries across a fresh host: all nine remote commits, including candidate and seeded screening state and outline transitions, caller-lost replay and ambiguous `PLAN_USED`), `test/unit/release-evidence.test.ts` (tool-door replay table and restart proof), `test/unit/beta-scenario.test.ts`, `test/unit/actions.test.ts`, `test/unit/scorecard.test.ts`, `test/conformance/fixture.test.ts` | `plugin` | Each approved remote commit 1 provider effect and replay 0; packed restart readback 1 record per action including candidate and screening targets, 0 extra; ambiguous acceptance 1 each then `PLAN_USED` with 0 extra; unit caller-lost restart readback 1 scorecard, 1 note, 1 stage transition, 0 extra |
+| `T1.rpc-confirmation` (`accounts_remove` and 9 commits) | `test/host/commits.test.ts` (embedded SDK 2.6.7 RPC ask refusal and approval for all nine remote commits on both packed entries, missing AI targets rejected), `test/host/rpc.test.ts` (real host scorecard ask, and removable dynamic `accounts_remove` refusal then approval preserving siblings on both the checksum-verified v0.0.12 archive and v0.0.13 pack), `test/unit/release-evidence.test.ts` (tool-door declined and read-only zero downstream), `test/unit/actions.test.ts`, `test/unit/beta-scenario.test.ts`, `test/unit/grants.test.ts` | `plugin` | Nine remote commits: refused ask 0 effects, 0 provider calls, 0 state change; approved ask 1 effect on its exact target. Dynamic removal refused preserves all aliases; approved removal removes only `temp` and preserves `work` and `personal` on both packed entries; 0 provider fetches |
+| `T1.synthetic-fixture` (`capabilities`) | `test/host/commits.test.ts` (checksum-verified v0.0.12 archive and v0.0.13 pack over independent stateful target records including candidates and seeded screening outline transitions), `test/unit/release-evidence.test.ts`, `test/unit/beta-scenario.test.ts`, `test/conformance/fixture.test.ts`, `test/host/rpc.test.ts` | `plugin` | 10 previews write 0; 10 commits run once each (local `revoke` updates one host status only); each packed entry stores 1 target record per remote action; declined 0; replay 0; ambiguous 1 accepted effect then no retry |
+
+Behavioural checks run in the `plugin` job's Vitest step. The `pack` job runs only the tarball contents and entry
+import checks.
+
 ## Limits
 
-- The embedded conformance host supplies empty account profiles, so its live RPC confirmation check cannot plan
-  `plan_scorecard`: planning reads the feedback form and resolves the person with the alias's workspace API key. The kit
-  therefore reports one `T1.rpc-confirmation` warning for `submit_scorecard`; the recorded RPC refusal and
-  `test/unit/beta-scenario.test.ts` prove refusal with a valid synthetic plan and approved execution. Wiring a synthetic
-  workspace credential into the live host check belongs to the upstream contract host work (#230/#231).
+- `plugin-kit check` cannot accept a `syntheticProviderFixture`, so on OpenCode 2.6.7 this provider-dependent plugin
+  reports 21 unproven entries and 0 errors. The programmatic T1 fixture path is also blocked on `plugin-contract` v0.8.3
+  for this plugin: its synthetic integration connection carries no `type: "credential"`, which the sign-in owner check
+  requires before a plan. The independent suites in `test/host/commits.test.ts` (checksum-verified v0.0.12 archive and
+  v0.0.13 pack with independent stateful target records), `test/host/rpc.test.ts` (real host ask approval and refusal),
+  `test/unit/release-evidence.test.ts` and `test/unit/beta-scenario.test.ts` exercise the same real plugin doors and
+  account/effect assertions instead. Wiring that fixture connection belongs to the upstream contract host work (#230/#231).
 - The repository contract pin is `@we-the-rebel-alliance/plugin-contract` v0.8.3, at commit `cccf84a31421717b335bde9f7d06bf86e5a863ec`; never
   commit a local dependency path.
 - `test/unit/read-policy.test.ts` checks the installed `ashby.pipeline` declaration through `checkManifest`,

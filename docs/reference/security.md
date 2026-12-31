@@ -147,8 +147,10 @@ retry is `PLAN_USED`. There is no automatic retry loop.
 ## Nudges
 
 `ashby.interviews` and `ashby.pipeline` advertise a `bus` signal and emit `changed` only after the plugin's own
-successful commits, scoped to capability and account. Previews, reads and declined commits emit nothing. `ashby.tasks`,
-`ashby.candidates`, `ashby.jobs`, `ashby.feedback-forms` and the vendor-owned pass-through tools advertise no signal;
+successful commits: scorecard and note for interviews; stage change and candidate commits for the pipeline. The signal is
+scoped to capability and account. Previews, reads, declined commits, AI screening, feedback and local revoke emit
+nothing. `ashby.tasks`, `ashby.candidates`, `ashby.jobs`, `ashby.feedback-forms` and the vendor-owned pass-through tools
+advertise no signal;
 provider-side changes are pull only.
 
 ## Reporting

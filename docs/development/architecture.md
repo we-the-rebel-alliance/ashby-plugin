@@ -69,8 +69,9 @@ param to the host-verified `jobIds` capability. The
 pipeline handler inherits a restricted `scope.job_ids` when `jobIds` is omitted and refuses requested ids outside it,
 so a restricted read never widens to active-job discovery; whole-source omission keeps discovery. The plugin installs
 no host grant route or exact-value authority check; the host must supply that current proof and refuse without it.
-`ashby.interviews` and `ashby.pipeline` advertise a `bus` signal emitted after own successful writes; the other four
-sources and pass-through tools are pull only. Actions carry titles, descriptions, `effects` and `reversible: false`
+`ashby.interviews` advertises a `bus` signal nudged by successful scorecard and note commits, and `ashby.pipeline` one
+nudged by successful stage-change and candidate commits. The other four sources, AI screening, feedback, local revoke
+and pass-through tools are pull only. Actions carry titles, descriptions, `effects` and `reversible: false`
 without undo claims. Permissions follow plugin-contract v0.8.3 and are allow-by-default under
 `options.access: "all"`; `ask-changes` asks at each mutating method, `read-only` denies them, and `effect: "deny"` plus
 the person's OpenCode rules always apply.

@@ -35,5 +35,7 @@ opencode plugin add github:we-the-rebel-alliance/ashby-plugin#v0.0.13
 ## Before a release
 
 - `npm run check` is green on `master`.
+- The release-path mapping and synthetic effect counts in [Testing and checks](testing.md) match the tested current
+  line; the archived v0.0.12 entry is unchanged.
 - `CHANGELOG.md` names the change.
 - The docs build with `mkdocs build --strict`.
