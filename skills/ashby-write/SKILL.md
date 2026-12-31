@@ -8,8 +8,9 @@ description: "Before any Ashby change: create a candidate, add a note, add to a 
 
 Make an Ashby change only when the person asked for it. Before each write call, write one sentence in your reply on what
 the call does and **whom it reaches** (the candidate and the hiring team), then make the call in the same turn. That
-sentence is chat text, not a question: permissions are allow-by-default under `access: "all"`, `ask-changes` shows a
-fresh prompt before every mutating method, and `read-only` denies it before any provider call. The person's own
+sentence is chat text, not a question: permissions follow plugin-contract v0.8.3 and are allow-by-default under
+`access: "all"` (`options.access: "all"`), `ask-changes` shows a fresh prompt at each mutating method, and `read-only`
+denies it before any provider call. The person's own
 OpenCode rules and an `effect: "deny"` declaration always apply. Over RPC every non-read needs an answered ask or a
 verified action grant. Ask in chat first only when something must be chosen: which candidate, which job. If an ask is
 declined, say nothing changed and whom it would have reached, do not ask again or route around it, and offer your
@@ -21,17 +22,21 @@ pass `account` to the plugin's own reads and plans; commits take only `planId`. 
 the alias is the server, `ashby-<alias>_<tool>`. The scorecard methods and the three API directory snapshots also need the alias's
 workspace API key (`credential`, `apiKey` or `apiKeyEnv`), which the organisation sets in the plugin's setup. The host owns sign-in:
 requested scopes are shown at review, only verified granted scopes are shown after a fresh probe, and a wrong alias,
-workspace or revoked grant fails closed. Never ask for a password or API key in chat.
+workspace or revoked grant fails closed. Never ask for a password or API key in chat. The read skill `ashby` covers the
+six sources: `ashby.interviews`, `ashby.tasks`, `ashby.pipeline`, `ashby.candidates`, `ashby.jobs` and
+`ashby.feedback-forms`.
 
 ## Whom each change reaches
 
 Each bullet ends with the sentence to write before the call; name the real candidate, job and stage in it.
 
-Eight of these changes have a typed action, `plan_*` then its commit, which previews the exact call and takes only the
-`planId` on the second call. The eight matching raw pass-through tools take the same access effect; the typed pair
-shows more before the person decides, so use it:
+All ten changes have a typed action, `plan_*` then its commit, which previews the exact call and takes only the
+`planId` on the second call. The ten actions are `ashby.scorecard`, `ashby.note`, `ashby.stage-change`,
+`ashby.candidate-create`, `ashby.candidate-consider`, `ashby.revoke`, `ashby.ai-screening-create`,
+`ashby.ai-screening-version`, `ashby.ai-screening-update` and `ashby.mcp-feedback`. The eight matching raw pass-through
+tools take the same access effect; the typed pair shows more before the person decides, so use it:
 
-- The eight typed pairs beside their pass-through equivalents are `tools.ashby.plan_note`/`commit_note` beside
+- The eight pairs with pass-through equivalents are `tools.ashby.plan_note`/`commit_note` beside
   `ashby_add_note_to_candidate`, `plan_stage_change`/`commit_stage_change` beside `ashby_change_application_stage`,
   `plan_candidate_create`/`commit_candidate_create` beside `ashby_create_candidate`,
   `plan_candidate_consider`/`commit_candidate_consider` beside `ashby_consider_candidate_for_job`,
@@ -46,7 +51,8 @@ shows more before the person decides, so use it:
   another person is `PLAN_INVALID`, so plan again under the right account and person.
 - Every typed commit takes only `planId`, and the register runs it on the alias its plan recorded; adding `account` to
   a commit is `PLAN_INVALID`. The other typed plans are bound to that alias and run as its signed-in Ashby user, not as
-  a separately named person. `plan_revoke`/`revoke` revokes one alias's sign-in and touches no Ashby record.
+  a separately named person. The revoke pair has no pass-through tool either: `plan_revoke`/`revoke` revokes one
+  alias's sign-in and touches no Ashby record.
 - A completed plan replayed with the same `planId` returns its first result without a second write. A commit that fails
   after dispatch, such as an accepted scorecard whose answer names no form instance, is `UNAVAILABLE` with an uncertain
   outcome: its plan is consumed, a retry is `PLAN_USED`, and you must check Ashby's web app before planning a new one.

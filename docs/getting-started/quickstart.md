@@ -6,7 +6,7 @@ Admin step in [Installation](installation.md) is done.
 ## 1. Install and sign in
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/ashby-plugin#v0.0.12
+opencode plugin add github:we-the-rebel-alliance/ashby-plugin#v0.0.13
 opencode mcp auth ashby
 ```
 
@@ -50,7 +50,7 @@ Read the Ashby candidate behind the interview that just started.
 
 The agent uses `ashby_get_candidate` or `ashby_get_interview_details` from Ashby's own MCP tools. Each tool keeps the
 class the plugin declares: a read runs; `all` allows every method the manifest does not deny by default, `ask-changes`
-asks before each mutating method, and `read-only` turns changes off. The person's own OpenCode rules and
+asks at each mutating method, and `read-only` turns changes off. The person's own OpenCode rules and
 `effect: "deny"` always apply.
 
 ## 5. Add a second account
@@ -61,7 +61,7 @@ Add an alias, then sign in to its own server:
 {
   "plugins": [
     {
-      "package": "github:we-the-rebel-alliance/ashby-plugin#v0.0.12",
+      "package": "github:we-the-rebel-alliance/ashby-plugin#v0.0.13",
       "options": { "accounts": { "work": {}, "personal": {} } }
     }
   ]

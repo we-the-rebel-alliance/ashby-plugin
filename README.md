@@ -91,21 +91,22 @@ The host chooses an available account method and verifies the selected account a
 - **OpenCode owns sign-in.** OpenCode holds the MCP OAuth sign-in, the MCP transport, permission prompts and limits; the
   plugin holds only the scorecard's workspace key.
 - **No runtime dependencies.** The committed bundle carries the contract and its parser.
-- **Three access levels.** Permissions are allow-by-default under `all`; `ask-changes` asks before every mutating
-  method, `read-only` denies them, and the person's own OpenCode rules and `effect: "deny"` always apply.
+- **Three access levels.** Permissions follow plugin-contract v0.8.3 and are allow-by-default under
+  `options.access: "all"`; `ask-changes` asks at each mutating method, `read-only` denies them, and the person's own
+  OpenCode rules and `effect: "deny"` always apply.
 - **Metadata-only interviews.** Email addresses and phone numbers are masked; an event never carries feedback, a note
   or a transcript.
 - **Two agent skills.** `ashby` covers reads, and `ashby-write` covers changes, the scorecard included.
 
 ## 30-second start
 
-`v0.0.12` is a release for OpenCode 2.6.7. Other versions start and report untested status, refusing only if a required API is missing.
+`v0.0.13` is a release for OpenCode 2.6.7. Other versions start and report untested status, refusing only if a required API is missing.
 
 An Org Admin must turn on Ashby's MCP Server (Admin → `Organization Setup` → Opt-In Features) and give each user
 Elevated Access. Then install the plugin and sign in:
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/ashby-plugin#v0.0.12
+opencode plugin add github:we-the-rebel-alliance/ashby-plugin#v0.0.13
 opencode mcp auth ashby
 ```
 
@@ -114,45 +115,16 @@ In OpenCode's terminal app, open `/mcps`, choose `ashby` (or `ashby-<alias>`) an
 
 Ask the agent to list your interviews or to read a candidate, or run `status` to see every alias.
 
-## Submitting a scorecard
-
-Reading a form and submitting a scorecard use Ashby's public API, which needs a workspace API key per alias. The key
-needs `candidatesRead`, `candidatesWrite`, `jobsRead`, `feedbackFormDefinitionsRead` and `organizationRead`, and the
-**Allow acting on behalf of a user** setting. Supply it one of two ways, never in the repository:
-
-```json
-{
-  "plugins": [
-    {
-      "package": "github:we-the-rebel-alliance/ashby-plugin#v0.0.12",
-      "options": {
-        "accounts": {
-          "work": { "apiKeyEnv": "ASHBY_WORK_API_KEY", "userEmail": "ana@example.com" }
-        }
-      }
-    }
-  ]
-}
-```
-
-`apiKeyEnv` names an environment variable and never holds the value; `apiKey` pastes a value a host supplies; the
-contract `credential` descriptor (`env` or `pasted`) takes precedence over both. The plugin reads the person from the
-host-asserted principal email when present, else `userEmail` when set, else OpenCode's sign-in email for the alias's
-server, resolves their Ashby user id with `user.search`, and refuses the scorecard rather than credit the workspace. Read the form with
-`feedback_form`, preview with `plan_scorecard`, and commit with `submit_scorecard`. The scorecard commit follows the
-plugin's allow-by-default access policy: over RPC it needs an answered ask or a verified action grant, and under
-`ask-changes` a declined ask writes nothing. A commit whose response is uncertain is never retried automatically.
-
 ## Documentation
 
 | Section | Pages |
 |---|---|
 | Getting started | [Installation](docs/getting-started/installation.md), [Quick start](docs/getting-started/quickstart.md), [Configuration](docs/configuration.md) |
-| Guides | [Accounts](docs/accounts.md), [Automations](docs/automations.md), [Troubleshooting](docs/guides/troubleshooting.md) |
+| Guides | [Accounts](docs/accounts.md), [Automations](docs/automations.md), [Submitting a scorecard](docs/guides/submitting-a-scorecard.md), [Troubleshooting](docs/guides/troubleshooting.md) |
 | Reference | [Contract](docs/reference/contract.md), [Capabilities](docs/capabilities.md), [Errors](docs/reference/errors.md), [Security](docs/reference/security.md) |
 | Development | [Architecture](docs/development/architecture.md), [Testing and checks](docs/development/testing.md), [Release](docs/development/release.md) |
 
-The declaration below is generated from the manifest.
+## Capabilities
 
 <!-- generated:capabilities -->
 ### Methods
@@ -245,7 +217,7 @@ The declaration below is generated from the manifest.
 `rpc.ashby.changed`
 <!-- /generated:capabilities -->
 
-### Errors
+## Errors
 
 <!-- generated:errors -->
 | Code | Meaning |

@@ -18,11 +18,12 @@ const DOCS = [
   "docs/getting-started/quickstart.md",
   "docs/configuration.md",
   "docs/accounts.md",
+  "docs/guides/submitting-a-scorecard.md",
   "CONTRIBUTING.md",
   "AGENTS.md",
 ]
 
-const SECTIONS = ["What it does", "Contract", "Highlights", "30-second start", "Documentation", "Development", "Release", "Licence"]
+const SECTIONS = ["What it does", "Contract", "Highlights", "30-second start", "Documentation", "Capabilities", "Errors", "Development", "Release", "Licence"]
 const CONTRACT = ["For", "Not for", "Publishes", "Consumes", "Run by"]
 const CONTRACT_PAGE = "docs/reference/contract.md"
 const SITE = ["mkdocs.yml", "docs/index.md", "docs/requirements.txt", "docs/stylesheets/extra.css", "docs/javascripts/mermaid-init.js"]
@@ -69,8 +70,8 @@ function stepScripts(path: string): string[] {
 }
 
 describe("install docs", () => {
-  test("name v0.0.12 and carry no placeholder or untagged install", () => {
-    expect(version).toBe("0.0.12")
+  test("name v0.0.13 and carry no placeholder or untagged install", () => {
+    expect(version).toBe("0.0.13")
     for (const file of DOCS) {
       const body = text(file)
       expect({ file, untagged: /ashby-plugin#(?:master|main)\b/.test(body) }).toEqual({ file, untagged: false })
@@ -78,21 +79,70 @@ describe("install docs", () => {
     }
   })
 
-  test("README carries the install command at v0.0.12", () => {
+  test("README carries the install command at v0.0.13", () => {
     const readme = text("README.md")
-    expect(readme).toContain("opencode plugin add github:we-the-rebel-alliance/ashby-plugin#v0.0.12")
+    expect(readme).toContain("opencode plugin add github:we-the-rebel-alliance/ashby-plugin#v0.0.13")
   })
 
-  test("the installation page carries the config example at v0.0.12", () => {
+  test("the installation page carries the config example at v0.0.13", () => {
     const installation = text("docs/getting-started/installation.md")
-    expect(installation).toContain('"package": "github:we-the-rebel-alliance/ashby-plugin#v0.0.12"')
+    expect(installation).toContain('"package": "github:we-the-rebel-alliance/ashby-plugin#v0.0.13"')
   })
 })
 
 describe("repository style", () => {
   test("README carries the standard sections, in order", () => {
     const heads = [...text("README.md").matchAll(/^## (.+)$/gm)].map((match) => match[1]!.trim())
-    expect(heads.filter((head) => SECTIONS.includes(head))).toEqual(SECTIONS)
+    expect(heads).toEqual(SECTIONS)
+  })
+
+  test("README links the scorecard guide, and the site builds it", () => {
+    const readme = text("README.md")
+    expect(readme).not.toContain("## Submitting a scorecard")
+    expect(readme).toContain("[Submitting a scorecard](docs/guides/submitting-a-scorecard.md)")
+    expect(text("mkdocs.yml")).toContain("Submitting a scorecard: guides/submitting-a-scorecard.md")
+    expect(text("docs/guides/submitting-a-scorecard.md")).toContain("ashby.scorecard")
+  })
+
+  test("docs and skills cover every source and action without stale forced-ask wording", () => {
+    const pages = [
+      "README.md",
+      ...readdirSync(`${root}docs`, { recursive: true, encoding: "utf8" })
+        .filter((file) => file.endsWith(".md"))
+        .map((file) => `docs/${file}`),
+      ...readdirSync(`${root}skills`, { recursive: true, encoding: "utf8" })
+        .filter((file) => file.endsWith(".md"))
+        .map((file) => `skills/${file}`),
+    ]
+    const all = pages.map((file) => text(file)).join("\n")
+    const skills = pages
+      .filter((file) => file.startsWith("skills/"))
+      .map((file) => text(file))
+      .join("\n")
+    for (const source of ["ashby.interviews", "ashby.tasks", "ashby.pipeline", "ashby.candidates", "ashby.jobs", "ashby.feedback-forms"]) {
+      expect(all, source).toContain(source)
+      expect(skills, source).toContain(source)
+    }
+    for (const action of [
+      "ashby.scorecard",
+      "ashby.note",
+      "ashby.stage-change",
+      "ashby.candidate-create",
+      "ashby.candidate-consider",
+      "ashby.revoke",
+      "ashby.ai-screening-create",
+      "ashby.ai-screening-version",
+      "ashby.ai-screening-update",
+      "ashby.mcp-feedback",
+    ]) {
+      expect(all, action).toContain(action)
+      expect(skills, action).toContain(action)
+    }
+    for (const page of pages) {
+      const body = text(page)
+      expect({ page, stale: /\b(?:asks|prompts) before every\b|effect:\s*"ask"/.test(body) }).toEqual({ page, stale: false })
+    }
+    expect(all).toContain('options.access: "all"')
   })
 
   test("the README states its contract, and the docs site says it in full", () => {

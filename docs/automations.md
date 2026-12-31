@@ -42,7 +42,8 @@ Rules of thumb:
 - Do not read `more: false` as "finished": a later call may list new interviews. The next timer run reads on.
 - A bus nudge is a hint to pull sooner, never a guarantee that the provider side changed. Polling, reconciliation and
   the cursor's lookback remain correct with dropped or duplicate nudges.
-- Pass-through MCP writes are vendor-owned and emit no plugin `changed` event. `ashby.tasks` is pull only.
+- Pass-through MCP writes are vendor-owned and emit no plugin `changed` event. `ashby.tasks`, `ashby.pipeline`,
+  `ashby.candidates`, `ashby.jobs` and `ashby.feedback-forms` are pull only.
 - A page the plugin cannot read whole is `UNAVAILABLE`, so the cursor does not move and the next run reads the same
   window again; a `refused[]` interview is never listed, so the cursor may move past it.
 - `tools.ashby.status` and `tools.ashby.probe` are available to the same code action. `status` needs no account;

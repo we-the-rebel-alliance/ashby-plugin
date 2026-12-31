@@ -72,8 +72,9 @@ kept in memory for the process and never written to disk.
 `register` stores each preview and its result in `opencode/plugin-data/ashby/execution.sqlite` inside the user's data
 directory (`$XDG_DATA_HOME`, otherwise `~/.local/share`), readable only by that user's account. It holds the whole
 preview, with note text and names and whatever the question shortens, and no sign-in token or key. A plan can be
-committed for 15 minutes, including after a restart, and the commit asks as always; a preview's content is deleted when
-its commit ends, or at the next preview or start after its 15 minutes if nobody commits it; its ids and times and the
+committed for 15 minutes, including after a restart, and the commit follows the access policy for the alias its plan
+recorded; a preview's content is deleted when its commit ends, or at the next preview or start after its 15 minutes if
+nobody commits it; its ids and times and the
 answer of a successful commit stay for at least seven days, and a commit with an unknown outcome stays on record without
 the content, so nothing is sent twice. The contract's account telemetry appends account state-change events
 (`account.signed_in`, `account.signed_out`, `account.needs_sign_in`) with the alias, state, version, trace context and
@@ -127,9 +128,9 @@ never followed, and never used to choose a tool or a recipient. The plugin never
 A pass-through write is one of Ashby's own tools, run by Ashby's server, and the confirmation is OpenCode's own
 permission gate:
 
-- permissions are allow-by-default under `access: "all"`: every method the manifest does not deny runs without a
-  forced prompt;
-- `ask-changes` asks before every pass-through non-read tool and every own mutating method;
+- permissions follow plugin-contract v0.8.3 and are allow-by-default under `options.access: "all"`: every method the
+  manifest does not deny runs without a forced prompt;
+- `ask-changes` asks at each pass-through non-read tool and each own mutating method;
 - `read-only` denies a non-read tool and hides it from the model;
 - a manifest `effect: "deny"` and the person's own OpenCode rules always apply, and the plugin never widens them.
 
@@ -137,7 +138,7 @@ The one scorecard write is the plugin's own method, `submit_scorecard`, and it f
 shape: `plan_scorecard` is a read that writes nothing and answers a `planId` the register mints with 128 random bits, and
 `submit_scorecard` takes only that `planId`. Over RPC a non-read method needs an answered ask or a valid action grant, so
 `submit_scorecard` is refused without one, which the conformance fixture and host test record. Under `ask-changes` it
-prompts before running; under `read-only` it is denied; under `all` it runs under the person's OpenCode rules. A
+asks first; under `read-only` it is denied; under `all` it runs under the person's OpenCode rules. A
 declined ask makes no provider call. The commit's plan is bound to its
 account and person, so a plan made for `work` cannot be committed as `personal` or as another person. A completed plan replays its stored result
 without a second dispatch; a commit that fails after dispatch stays uncertain (`UNAVAILABLE`), consumes its plan, and a
