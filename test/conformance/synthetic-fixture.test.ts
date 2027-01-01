@@ -22,7 +22,9 @@ import {
   FORM,
   fixtureAdapters,
   fixtureTrace,
+  JOB,
   NEW_SCORECARD,
+  OTHER_JOB,
   PERSON,
   PERSONAL_API_KEY,
   PERSONAL_APPLICATION,
@@ -725,6 +727,134 @@ describe("directory pagination and scorecard submission validation", () => {
     expect(trace.applications).toEqual([])
     expect(trace.attempts).toHaveLength(3 + malformed.length)
     expect(trace.attempts.slice(3).every((attempt) => !attempt.accepted && !attempt.applied && attempt.rejected !== undefined)).toBe(true)
+  })
+
+  test("rejects unknown job targets, repeated job ids, malformed filters and invalid text types without state changes", () => {
+    const fixture = createFixture()
+    const adapters = fixtureAdapters(fixture)
+    const initial = clone(FIXTURE_REFERENCE.state) as Record<string, unknown>
+    const effects: unknown[] = []
+    const context = contextFor(initial, "work", effects as never[])
+    const reason = "Read a synthetic job target."
+    const malformed: readonly { readonly server?: string; readonly account?: string; readonly tool: string; readonly arguments: Record<string, unknown> }[] = [
+      { tool: "get_job_pipeline", arguments: { jobIds: [OTHER_JOB], reason } },
+      { tool: "get_job_pipeline", arguments: { jobIds: [JOB, JOB], reason } },
+      { tool: "get_job_pipeline", arguments: { jobIds: [JOB, null], reason } },
+      { tool: "get_job_pipeline", arguments: { jobIds: [42], reason } },
+      { tool: "get_job_pipeline", arguments: { jobIds: "job", reason } },
+      { tool: "get_job_pipeline", arguments: { jobIds: [JOB], reason: 7 } },
+      { tool: "get_job_pipeline", arguments: { jobIds: [JOB], reason: "" } },
+      { tool: "get_job_pipeline", arguments: { jobIds: [JOB], reason, extra: null } },
+      {
+        tool: "filter_records",
+        arguments: { objectType: "candidate", filter: JSON.stringify({ operator: "equals", field: "status", value: "Active" }), resultMode: "ids", reason },
+      },
+      {
+        tool: "filter_records",
+        arguments: { objectType: "job", filter: JSON.stringify({ operator: "equals", field: "status", value: "Active" }), resultMode: "records", reason },
+      },
+      { tool: "filter_records", arguments: { objectType: "job", filter: "not-json", resultMode: "ids", reason } },
+      { tool: "filter_records", arguments: { objectType: "job", filter: "[]", resultMode: "ids", reason } },
+      {
+        tool: "filter_records",
+        arguments: { objectType: "job", filter: JSON.stringify({ operator: "contains", field: "status", value: "Active" }), resultMode: "ids", reason },
+      },
+      {
+        tool: "filter_records",
+        arguments: { objectType: "job", filter: JSON.stringify({ operator: "equals", field: "title", value: "Active" }), resultMode: "ids", reason },
+      },
+      {
+        tool: "filter_records",
+        arguments: { objectType: "job", filter: JSON.stringify({ operator: "equals", field: "status", value: null }), resultMode: "ids", reason },
+      },
+      {
+        tool: "filter_records",
+        arguments: { objectType: "job", filter: JSON.stringify({ operator: "equals", field: "status", value: 7 }), resultMode: "ids", reason },
+      },
+      {
+        tool: "filter_records",
+        arguments: {
+          objectType: "job",
+          filter: JSON.stringify({ operator: "equals", field: "status", value: "Active", extra: null }),
+          resultMode: "ids",
+          reason,
+        },
+      },
+      {
+        tool: "filter_records",
+        arguments: {
+          objectType: "job",
+          filter: JSON.stringify({ operator: "equals", field: "status", value: "Active" }),
+          resultMode: "ids",
+          reason,
+          extra: null,
+        },
+      },
+      {
+        tool: "filter_records",
+        arguments: { objectType: null, filter: JSON.stringify({ operator: "equals", field: "status", value: "Active" }), resultMode: "ids", reason },
+      },
+      { tool: "filter_records", arguments: { objectType: 7, filter: "{}", resultMode: "ids", reason } },
+      { tool: "filter_records", arguments: { objectType: "job", filter: null, resultMode: "ids", reason } },
+      { tool: "filter_records", arguments: { objectType: "job", filter: "{}", resultMode: 7, reason } },
+      { tool: "filter_records", arguments: { objectType: "job", filter: "{}", resultMode: "ids", reason: 7 } },
+      {
+        tool: "filter_records",
+        arguments: { objectType: "job", filter: JSON.stringify({ operator: 7, field: "status", value: "Active" }), resultMode: "ids", reason },
+      },
+      {
+        tool: "filter_records",
+        arguments: { objectType: "job", filter: JSON.stringify({ operator: "equals", field: 7, value: "Active" }), resultMode: "ids", reason },
+      },
+      {
+        tool: "filter_records",
+        arguments: { objectType: "job", filter: JSON.stringify({ operator: "equals", field: "status", value: [] }), resultMode: "ids", reason },
+      },
+      {
+        tool: "filter_records",
+        arguments: { objectType: "job", filter: JSON.stringify({ operator: "equals", field: "status" }), resultMode: "ids", reason },
+      },
+      { tool: "get_interview_plan", arguments: { jobId: OTHER_JOB, reason } },
+      { tool: "get_interview_plan", arguments: { jobId: null, reason } },
+      { tool: "get_interview_plan", arguments: { jobId: 42, reason } },
+      { tool: "get_interview_plan", arguments: { jobId: "", reason } },
+      { tool: "get_interview_plan", arguments: { jobId: JOB, reason, extra: null } },
+    ]
+    for (const entry of malformed) {
+      expect(() =>
+        adapters.mcpCall({ server: "ashby-work", account: "work", tool: entry.tool, arguments: entry.arguments } as never, context as never),
+      ).toThrow(/REFUSED:/)
+    }
+    expect(context.state).toEqual(initial)
+    expect(effects).toEqual([])
+    const trace = fixtureTrace(fixture)
+    expect(trace.applications).toEqual([])
+    expect(trace.attempts).toHaveLength(malformed.length)
+    expect(trace.attempts.every((attempt) => !attempt.accepted && !attempt.applied && attempt.rejected !== undefined)).toBe(true)
+  })
+
+  test("rejects a pipeline answer whose target jobs differ from the requested known job set without state changes", () => {
+    const fixture = createFixture()
+    const adapters = fixtureAdapters(fixture)
+    const state = clone(FIXTURE_REFERENCE.state) as Record<string, unknown>
+    const work = state["work"] as { directory: { jobs: Record<string, unknown>[] } }
+    const existing = work.directory.jobs[0]!
+    work.directory.jobs = [...work.directory.jobs, { ...existing, id: OTHER_JOB, title: "Other role" }]
+    const effects: unknown[] = []
+    const context = contextFor(state, "work", effects as never[])
+    const before = clone(context.state)
+    const reason = "Read a synthetic job target."
+    for (const jobIds of [[OTHER_JOB], [JOB, OTHER_JOB]]) {
+      expect(() =>
+        adapters.mcpCall({ server: "ashby-work", account: "work", tool: "get_job_pipeline", arguments: { jobIds, reason } } as never, context as never),
+      ).toThrow(/does not match the requested job target/)
+    }
+    expect(context.state).toEqual(before)
+    expect(effects).toEqual([])
+    const trace = fixtureTrace(fixture)
+    expect(trace.applications).toEqual([])
+    expect(trace.attempts).toHaveLength(2)
+    expect(trace.attempts.every((attempt) => !attempt.accepted && !attempt.applied && attempt.rejected !== undefined)).toBe(true)
   })
 
   test("rejects empty, incomplete and malformed scorecard submissions without writing", async () => {

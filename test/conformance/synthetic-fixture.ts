@@ -1362,20 +1362,64 @@ const validateMcp = (call: SyntheticMcpCall, context: SyntheticProviderContext):
     if (args["reason"] !== undefined) requireString(args["reason"], "reason")
     return { alias, tool, arguments: clone(args), output: clone(TASKS_ANSWER) }
   }
+  const directoryJobIds = (account: JsonRecord): ReadonlySet<string> => {
+    const directory = requirePlain(account["directory"], "directory")
+    const jobs = requireArray(directory["jobs"], "jobs")
+    return new Set(
+      jobs.map((entry, index) => {
+        const job = requirePlain(entry, `jobs[${index}]`)
+        return requireString(job["id"], `jobs[${index}].id`)
+      }),
+    )
+  }
   if (tool === "get_job_pipeline") {
     exactKeys(args, ["jobIds"], ["reason"], "get_job_pipeline arguments")
     const jobIds = requireArray(args["jobIds"], "jobIds").map((entry, index) => requireString(entry, `jobIds[${index}]`))
     if (jobIds.length < 1 || jobIds.length > 10) throw new FixtureRejection("jobIds must name one to ten jobs")
+    if (new Set(jobIds).size !== jobIds.length) throw new FixtureRejection("jobIds must not repeat a job")
+    const knownJobs = directoryJobIds(account)
+    for (const jobId of jobIds) {
+      if (!knownJobs.has(jobId)) throw new FixtureRejection(`unknown job ${jobId}`, "not_found", 404)
+    }
     if (args["reason"] !== undefined) requireString(args["reason"], "reason")
-    return { alias, tool, arguments: clone(args), output: clone(PIPELINE_ANSWER) }
+    const pipeline = clone(PIPELINE_ANSWER) as unknown as { readonly interviewPlans: { readonly jobs: { readonly jobId: string }[] }[] }
+    const allowed = new Set(jobIds)
+    const targeted = new Set(pipeline.interviewPlans.flatMap((plan) => plan.jobs.map((job) => job.jobId)))
+    if (targeted.size !== allowed.size || [...targeted].some((jobId) => !allowed.has(jobId))) {
+      throw new FixtureRejection("the fixture pipeline does not match the requested job target", "not_found", 404)
+    }
+    return { alias, tool, arguments: clone(args), output: pipeline }
   }
   if (tool === "filter_records") {
     exactKeys(args, ["objectType", "filter", "resultMode"], ["reason"], "filter_records arguments")
-    requireString(args["objectType"], "objectType")
-    requireString(args["filter"], "filter")
-    requireString(args["resultMode"], "resultMode")
+    const objectType = requireString(args["objectType"], "objectType")
+    if (objectType !== "job") throw new FixtureRejection(`unsupported filter_records objectType ${objectType}`)
+    const resultMode = requireString(args["resultMode"], "resultMode")
+    if (resultMode !== "ids") throw new FixtureRejection(`unsupported filter_records resultMode ${resultMode}`)
+    const filterText = requireString(args["filter"], "filter")
+    let parsed: unknown
+    try {
+      parsed = JSON.parse(filterText)
+    } catch {
+      throw new FixtureRejection("filter_records filter must be valid JSON text")
+    }
+    if (!plain(parsed)) throw new FixtureRejection("filter_records filter must be a JSON object")
+    exactKeys(parsed, ["operator", "field", "value"], [], "filter_records filter")
+    const operator = requireString(parsed["operator"], "filter.operator")
+    const field = requireString(parsed["field"], "filter.field")
+    const value = requireString(parsed["value"], "filter.value")
+    if (operator !== "equals" || field !== "status" || value !== "Active") {
+      throw new FixtureRejection("filter_records supports only the active job status filter")
+    }
     if (args["reason"] !== undefined) requireString(args["reason"], "reason")
-    return { alias, tool, arguments: clone(args), output: clone(responses.mcp.filter_records) }
+    const directory = requirePlain(account["directory"], "directory")
+    const jobs = requireArray(directory["jobs"], "jobs") as JsonRecord[]
+    return {
+      alias,
+      tool,
+      arguments: clone(args),
+      output: { results: clone(jobs.map((job) => ({ id: job["id"] }))) },
+    }
   }
   if (tool === "describe_object_fields") {
     exactKeys(args, [], ["objectType", "reason"], "describe_object_fields arguments")
@@ -1443,6 +1487,7 @@ const validateMcp = (call: SyntheticMcpCall, context: SyntheticProviderContext):
   if (tool === "get_interview_plan") {
     exactKeys(args, ["jobId"], ["reason"], "get_interview_plan arguments")
     const jobId = requireString(args["jobId"], "jobId")
+    if (!directoryJobIds(account).has(jobId)) throw new FixtureRejection(`unknown job ${jobId}`, "not_found", 404)
     if (args["reason"] !== undefined) requireString(args["reason"], "reason")
     return {
       alias,

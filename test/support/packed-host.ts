@@ -85,6 +85,17 @@ export interface FixtureSection {
   [key: string]: unknown
 }
 
+export interface BackendRequestRecord {
+  readonly account: string
+  readonly operation: string
+  args: Readonly<Record<string, unknown>>
+  readonly method?: string
+  readonly headers?: Readonly<Record<string, string>>
+  readonly body?: string
+  json?: unknown
+  parseError?: string
+}
+
 export interface FixtureBackend {
   readonly scorecards: Record<string, Record<string, unknown>>
   readonly notes: Record<string, Record<string, unknown>>
@@ -96,10 +107,10 @@ export interface FixtureBackend {
   readonly aiOutlines: Record<string, FixtureSection[]>
   readonly mcpFeedback: Record<string, Record<string, unknown>>
   readonly effects: FixtureEffect[]
-  readonly calls: { readonly account: string; readonly operation: string; readonly args: Readonly<Record<string, unknown>> }[]
-  /** Every provider tool or public API request observed at the transport, including reads. */
-  readonly requests: { readonly account: string; readonly operation: string; readonly args: Readonly<Record<string, unknown>> }[]
-  /** Ordered permission, provider and effect events for no-dispatch-before-approval checks. */
+  readonly calls: BackendRequestRecord[]
+  /** Every provider tool or public API request observed at the transport, including reads and malformed fetches. */
+  readonly requests: BackendRequestRecord[]
+  /** Ordered permission, registration, storage, provider and effect events for no-dispatch-before-approval checks. */
   readonly trace: string[]
   readonly failAfterEffect: Set<string>
   readonly next: Record<string, number>
@@ -473,6 +484,15 @@ function basicAuth(secret: string): string {
   return `Basic ${Buffer.from(`${secret}:`, "utf8").toString("base64")}`
 }
 
+async function bodyText(body: NonNullable<RequestInit["body"]>): Promise<string> {
+  if (typeof body === "string") return body
+  if (body instanceof URLSearchParams) return body.toString()
+  if (body instanceof ArrayBuffer) return Buffer.from(body).toString("utf8")
+  if (ArrayBuffer.isView(body)) return Buffer.from(body.buffer, body.byteOffset, body.byteLength).toString("utf8")
+  if (typeof Blob !== "undefined" && body instanceof Blob) return body.text()
+  return String(body)
+}
+
 /** A fake Ashby public API for the work alias, installed as the process fetch for the duration of one host. */
 export function installFakeFetch(backend: FixtureBackend, workKey: string): () => void {
   const original = globalThis.fetch
@@ -482,11 +502,45 @@ export function installFakeFetch(backend: FixtureBackend, workKey: string): () =
     if (!url.startsWith("https://api.ashbyhq.com/")) return original(input, init)
     const method = url.slice("https://api.ashbyhq.com/".length)
     const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined))
-    const body = typeof init?.body === "string" ? (JSON.parse(init.body) as Record<string, unknown>) : {}
+    let rawBody = ""
+    let hasBody = false
+    if (init?.body !== undefined && init.body !== null) {
+      hasBody = true
+      rawBody = await bodyText(init.body)
+    } else if (input instanceof Request && input.body !== null) {
+      hasBody = true
+      rawBody = await input
+        .clone()
+        .text()
+        .catch(() => "")
+    }
+    const httpMethod = String(init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase()
+    const headerRecord = Object.fromEntries([...headers.entries()].map(([key, value]) => [key.toLowerCase(), value]))
     const account = headers.get("Authorization") === authorization ? "work" : "unknown"
-    backend.calls.push({ account, operation: method, args: body })
-    backend.requests.push({ account, operation: method, args: body })
+    const record: BackendRequestRecord = {
+      account,
+      operation: method,
+      args: {},
+      method: httpMethod,
+      headers: headerRecord,
+      body: rawBody,
+    }
+    backend.calls.push(record)
+    backend.requests.push(record)
     backend.trace.push(`provider:${method}:${account}`)
+    let body: Record<string, unknown>
+    try {
+      const parsed: unknown = hasBody ? JSON.parse(rawBody) : {}
+      if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+        throw new Error("the fetch body must be a JSON object")
+      }
+      body = parsed as Record<string, unknown>
+      record.args = body
+      record.json = body
+    } catch (error) {
+      record.parseError = error instanceof Error ? error.message : String(error)
+      throw error
+    }
     if (method === "feedbackFormDefinition.info") {
       return new Response(JSON.stringify({ success: true, results: FORM_ANSWER }), { status: 200 })
     }
@@ -531,6 +585,14 @@ interface PackedControl {
 const aliasFromServerName = (name: string): string | undefined =>
   name === "ashby" ? "default" : name.startsWith("ashby-") ? name.slice("ashby-".length) : undefined
 
+const traceValue = (value: unknown): string => {
+  try {
+    return JSON.stringify(value) ?? String(value)
+  } catch {
+    return String(value)
+  }
+}
+
 const hostContext = (
   context: Plugin.Context,
   backend: FixtureBackend,
@@ -540,6 +602,30 @@ const hostContext = (
   new Proxy(context, {
     get(target, property) {
       if (property === "options") return pluginOptions
+      if (property === "storage") {
+        const storage = Reflect.get(target, property) as Record<string, any> | undefined
+        if (storage === undefined) return undefined
+        return new Proxy(storage, {
+          get(base, field) {
+            if (field === "set") {
+              return async (key: string, value: unknown) => {
+                const result = await base["set"](key, value)
+                backend.trace.push(`storage:set:${key}:${traceValue(value)}`)
+                return result
+              }
+            }
+            if (field === "delete") {
+              return async (key: string) => {
+                const result = await base["delete"](key)
+                backend.trace.push(`storage:delete:${key}`)
+                return result
+              }
+            }
+            const value = Reflect.get(base, field)
+            return typeof value === "function" ? value.bind(base) : value
+          },
+        })
+      }
       if (property === "mcp") {
         return new Proxy(target.mcp, {
           get(mcp, field) {
@@ -552,6 +638,7 @@ const hostContext = (
                   set: (name: string, config: unknown) => {
                     control.registered.set(name, config)
                     added.add(name)
+                    backend.trace.push(`registration:set:${name}:${traceValue(config)}`)
                   },
                   update: (name: string, update: (config: Record<string, unknown>) => void) => {
                     const existing = control.registered.get(name)
@@ -559,18 +646,23 @@ const hostContext = (
                     const copy = structuredClone(existing) as Record<string, unknown>
                     update(copy)
                     control.registered.set(name, copy)
+                    backend.trace.push(`registration:update:${name}:${traceValue(copy)}`)
                   },
                   remove: (name: string) => {
                     control.registered.delete(name)
                     added.delete(name)
                     control.statusesByServer.delete(name)
                     control.credentials.delete(aliasFromServerName(name) ?? name)
+                    backend.trace.push(`registration:remove:${name}`)
                   },
                 }
                 await callback(editor)
                 return {
                   async dispose() {
-                    for (const name of added) control.registered.delete(name)
+                    for (const name of added) {
+                      control.registered.delete(name)
+                      backend.trace.push(`registration:remove:${name}`)
+                    }
                   },
                 }
               }

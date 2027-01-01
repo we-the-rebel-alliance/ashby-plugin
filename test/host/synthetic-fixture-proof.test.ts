@@ -11,10 +11,11 @@
 import { mkdtemp, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { resultProblems } from "@we-the-rebel-alliance/plugin-contract/events"
+import { eventHash, resultProblems, type SourceEvent } from "@we-the-rebel-alliance/plugin-contract/events"
 import { afterAll, beforeAll, describe, expect, test } from "vitest"
 import {
   APPLICATION,
+  type BackendRequestRecord,
   CANDIDATE,
   createBackend,
   disposePackedEntry,
@@ -82,6 +83,25 @@ const stateOf = (backend: ReturnType<typeof createBackend>): string =>
 
 const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T
 
+const basicAuth = (key: string): string => `Basic ${Buffer.from(`${key}:`, "utf8").toString("base64")}`
+
+const API_HEADERS = {
+  authorization: basicAuth(KEY),
+  "content-type": "application/json",
+  accept: "application/json",
+  "ashby-version": "2026-01-01",
+} as const
+
+const apiRequest = (operation: string, args: Readonly<Record<string, unknown>>, onBehalfOf?: string): BackendRequestRecord => ({
+  account: "work",
+  operation,
+  args,
+  method: "POST",
+  headers: { ...API_HEADERS, ...(onBehalfOf === undefined ? {} : { "x-on-behalf-of": onBehalfOf }) },
+  body: JSON.stringify(args),
+  json: args,
+})
+
 const planIdOf = (answer: { readonly ok: boolean; readonly output?: unknown }): string => {
   expect(answer.ok).toBe(true)
   const value = answer.output as { readonly planId?: unknown } | undefined
@@ -89,11 +109,7 @@ const planIdOf = (answer: { readonly ok: boolean; readonly output?: unknown }): 
   return String(value?.planId)
 }
 
-interface BackendRequest {
-  readonly account: string
-  readonly operation: string
-  readonly args: Readonly<Record<string, unknown>>
-}
+type BackendRequest = BackendRequestRecord
 
 interface ExpectedEffect {
   readonly operation: string
@@ -136,8 +152,8 @@ const SCORECARD_FIELDS = [
 ]
 
 const scorecardPreview: readonly BackendRequest[] = [
-  { account: "work", operation: "feedbackFormDefinition.info", args: { feedbackFormDefinitionId: FORM } },
-  { account: "work", operation: "user.search", args: { email: "ana@example.test" } },
+  apiRequest("feedbackFormDefinition.info", { feedbackFormDefinitionId: FORM }),
+  apiRequest("user.search", { email: "ana@example.test" }),
 ]
 
 const ACTIONS: readonly ActionCase[] = [
@@ -156,17 +172,17 @@ const ACTIONS: readonly ActionCase[] = [
     previewRequests: scorecardPreview,
     requests: [
       ...scorecardPreview,
-      {
-        account: "work",
-        operation: "applicationFeedback.submit",
-        args: {
+      apiRequest(
+        "applicationFeedback.submit",
+        {
           applicationId: APPLICATION,
           formDefinitionId: FORM,
           feedbackForm: { fieldSubmissions: SCORECARD_FIELDS },
           userId: PERSON,
           interviewEventId: "3ae2b801-19f6-41ef-ad28-214bd731948f",
         },
-      },
+        PERSON,
+      ),
     ],
     effects: [{ operation: "applicationFeedback.submit", account: "work", target: `application:${APPLICATION}` }],
     answer: {
@@ -437,6 +453,125 @@ const ACTIONS: readonly ActionCase[] = [
   },
 ]
 
+const PREVIEW_ANSWERS: Record<string, Readonly<Record<string, unknown>>> = {
+  scorecard: {
+    method: "submit_scorecard",
+    output: {
+      account: "work",
+      applicationId: APPLICATION,
+      formDefinitionId: FORM,
+      interviewEventId: "3ae2b801-19f6-41ef-ad28-214bd731948f",
+      score: 4,
+      text: SCORECARD_TEXT,
+      attributedTo: "ana@example.test",
+      trust: "untrusted",
+    },
+    changes: [
+      `Submit 4 of Technical Score and the scorecard's text on the form Interview Scorecard for application ${APPLICATION}, credited to ana@example.test.`,
+    ],
+    cost: "Submitting a scorecard is free; Ashby's own rate limits apply.",
+    trust: "untrusted",
+  },
+  note: {
+    method: "commit_note",
+    output: { account: "work", candidateId: CANDIDATE, note: NOTE_TEXT, added: true, trust: "untrusted" },
+    changes: [
+      `Add the note "${NOTE_TEXT}" to candidate ${CANDIDATE}.`,
+      "Everyone with access to the candidate profile sees the note, and people following the candidate may be notified. The candidate is not emailed.",
+    ],
+    cost: "Adding a note is free; Ashby's own rate limits apply.",
+    trust: "untrusted",
+  },
+  "stage-change": {
+    method: "commit_stage_change",
+    output: { account: "work", applicationId: APPLICATION, stageId: STAGE_ID, moved: true, trust: "untrusted" },
+    changes: [
+      `May email the candidate. Move application ${APPLICATION} to stage ${STAGE_ID}.`,
+      "The hiring team sees the new stage, and the stage's automatic activities run.",
+    ],
+    cost: "Moving a stage is free; Ashby's own rate limits apply.",
+    trust: "untrusted",
+  },
+  "candidate-create": {
+    method: "commit_candidate_create",
+    output: { account: "work", name: "Robin Example", email: "robin@example.test", created: true, trust: "untrusted" },
+    changes: ["Create a candidate named Robin Example with the email robin@example.test.", "Everyone with access to candidates sees the new record."],
+    cost: "Creating a candidate is free; Ashby's own rate limits apply.",
+    trust: "untrusted",
+  },
+  "candidate-consider": {
+    method: "commit_candidate_consider",
+    output: { account: "work", candidateId: CANDIDATE, jobId: JOB, applied: true, trust: "untrusted" },
+    changes: [
+      `May email the candidate. Add candidate ${CANDIDATE} to the first stage of job ${JOB}.`,
+      "The job's hiring team sees the new application, and that stage's automatic activities run.",
+    ],
+    cost: "Adding a candidate to a job is free; Ashby's own rate limits apply.",
+    trust: "untrusted",
+  },
+  "ai-screening-create": {
+    method: "commit_ai_screening_create",
+    output: {
+      account: "work",
+      internalTitle: "Platform screening",
+      externalTitle: "Platform role screen",
+      created: true,
+      trust: "untrusted",
+    },
+    changes: [
+      'Create a blank AI screening interviewer with the internal title "Platform screening" and the external title "Platform role screen".',
+      "It starts as an empty draft outline, which the hiring team sees; nothing reaches a candidate until someone publishes it and assigns it to a job in Ashby.",
+    ],
+    cost: "Creating an AI screening interviewer is free; Ashby's own rate limits apply.",
+    trust: "untrusted",
+  },
+  "ai-screening-version": {
+    method: "commit_ai_screening_version",
+    output: { account: "work", aiInterviewerId: "ai-1001", source: "blank", created: true, trust: "untrusted" },
+    changes: [
+      "Create a blank draft version of AI interviewer ai-1001.",
+      "It changes only a draft; the hiring team sees it, and nothing reaches a candidate until someone publishes it and assigns it to a job in Ashby.",
+    ],
+    cost: "Creating a draft version is free; Ashby's own rate limits apply.",
+    trust: "untrusted",
+  },
+  "ai-screening-update": {
+    method: "commit_ai_screening_update",
+    output: {
+      account: "work",
+      versionId: "ver-2002",
+      operations: [{ action: "add_section", name: "Scale" }],
+      operationCount: 1,
+      updated: true,
+      trust: "untrusted",
+    },
+    changes: [
+      "Apply 1 operation to draft version ver-2002.",
+      '1. add_section "Scale".',
+      "The draft changes for the hiring team; nothing reaches a candidate until someone publishes it and assigns it to a job in Ashby.",
+    ],
+    cost: "Editing a draft outline is free; Ashby's own rate limits apply.",
+    trust: "untrusted",
+  },
+  "mcp-feedback": {
+    method: "commit_mcp_feedback",
+    output: { account: "work", feedback: FEEDBACK_TEXT, sent: true, trust: "untrusted" },
+    changes: [`Send the feedback "${FEEDBACK_TEXT}" to Ashby's MCP team.`, "Ashby's team receives the text; no candidate record changes."],
+    cost: "Sending feedback to Ashby is free; Ashby's own rate limits apply.",
+    trust: "untrusted",
+  },
+  revoke: {
+    method: "revoke",
+    output: { account: "work", revoked: true, trust: "untrusted" },
+    changes: [
+      'Revoke the Ashby sign-in for account "work" only. Other aliases keep their sign-ins.',
+      "Nothing in Ashby changes: the alias signs in again before its next call.",
+    ],
+    cost: "Revoking a sign-in is free.",
+    trust: "untrusted",
+  },
+}
+
 const traceAfter = (backend: ReturnType<typeof createBackend>, start: number): string[] => backend.trace.slice(start)
 
 const expectFreshAsk = (
@@ -531,6 +666,14 @@ describe.each(["0.0.12", "0.0.13"] as const)("ten actions on the packed %s entry
         const previewState = clone(expectedState)
         const plan = await host.call(item.preview, { account: "work", ...item.input }, "deny")
         const planId = planIdOf(plan)
+        expect(plan.ok).toBe(true)
+        if (plan.ok) {
+          const planOutput = plan.output as Record<string, unknown>
+          expect(Object.keys(planOutput).sort()).toEqual(["changes", "cost", "method", "output", "planId", "trust"])
+          const { planId: answeredPlanId, ...previewAnswer } = planOutput
+          expect(answeredPlanId).toBe(planId)
+          expect(previewAnswer).toEqual(PREVIEW_ANSWERS[item.id])
+        }
         expect({ id: item.id, previewEffects: backend.effects.length }).toEqual({ id: item.id, previewEffects: beforePreview.effects })
         expect(host.statusChanges.length).toBe(beforePreview.statuses)
         expect(JSON.parse(stateOf(backend))).toEqual(previewState)
@@ -747,7 +890,15 @@ describe.each(["0.0.12", "0.0.13"] as const)("dynamic account storage and regist
         expect(Number.isFinite(Date.parse(String((added.output as { addedAt?: unknown }).addedAt)))).toBe(true)
       }
       const addID = expectFreshAsk(host.asked, addStart.asked, "ashby.accounts_add", resources, "approve", new Set())
-      expect(traceAfter(backend, addStart.trace)).toEqual([`permission:request:${addID}:ashby.accounts_add:default:*`, `permission:decision:${addID}:approve`])
+      const addedAt = added.ok ? String((added.output as { readonly addedAt?: unknown }).addedAt) : ""
+      const serverConfig = { type: "remote", url: "https://mcp.ashbyhq.com/mcp/v1", oauth: {}, timeout: { execution: 120_000 } }
+      const addTrace = traceAfter(backend, addStart.trace)
+      expect(addTrace).toHaveLength(6)
+      expect(addTrace.slice(0, 2)).toEqual([`permission:request:${addID}:ashby.accounts_add:default:*`, `permission:decision:${addID}:approve`])
+      expect(addTrace[2]).toBe(`storage:set:accounts.dynamic.v1:${JSON.stringify([{ alias: "temp", label: "Temporary", addedAt }])}`)
+      expect(addTrace[3]).toBe(`registration:set:ashby-work:${JSON.stringify(serverConfig)}`)
+      expect(addTrace[4]).toBe(`registration:set:ashby-personal:${JSON.stringify(serverConfig)}`)
+      expect(addTrace[5]).toBe(`registration:set:ashby-temp:${JSON.stringify(serverConfig)}`)
       expect(host.registeredServers()).toEqual(["ashby-personal", "ashby-temp", "ashby-work"])
       await expectAccounts([expectedWork, expectedPersonal, expectedTemp])
       await host.close()
@@ -786,10 +937,13 @@ describe.each(["0.0.12", "0.0.13"] as const)("dynamic account storage and regist
       expect(removed.ok).toBe(true)
       if (removed.ok) expect(removed.output).toEqual({ alias: "temp", name: "ashby-temp", removed: true, problems: [] })
       const removeID = expectFreshAsk(host.asked, removeStart.asked, "ashby.accounts_remove", resources, "approve", new Set())
-      expect(traceAfter(backend, removeStart.trace)).toEqual([
-        `permission:request:${removeID}:ashby.accounts_remove:default:*`,
-        `permission:decision:${removeID}:approve`,
-      ])
+      const removeTrace = traceAfter(backend, removeStart.trace)
+      expect(removeTrace).toHaveLength(6)
+      expect(removeTrace.slice(0, 2)).toEqual([`permission:request:${removeID}:ashby.accounts_remove:default:*`, `permission:decision:${removeID}:approve`])
+      expect(removeTrace[2]).toBe("storage:set:accounts.dynamic.v1:[]")
+      expect(removeTrace[3]).toBe(`registration:set:ashby-work:${JSON.stringify(serverConfig)}`)
+      expect(removeTrace[4]).toBe(`registration:set:ashby-personal:${JSON.stringify(serverConfig)}`)
+      expect(removeTrace[5]).toBe("registration:remove:ashby-temp")
       expect(host.registeredServers()).toEqual(["ashby-personal", "ashby-work"])
       await expectAccounts([expectedWork, expectedPersonal])
 
@@ -819,12 +973,41 @@ const EVENT_PAGE_KEYS = ["account", "asOf", "cursor", "events", "more", "owner",
 const EVENT_PLUGIN = "@we-the-rebel-alliance/ashby-plugin"
 const LIST_REASON = "List the past interviews Ashby returns for the signed-in user as dated records for their personal timeline."
 
+const expectedEventMetadata = (interview: {
+  readonly interviewEventId: string
+  readonly interviewTitle: string
+  readonly jobTitle: string
+  readonly startTime: string
+  readonly applicationId: string
+  readonly candidate: { readonly id: string; readonly name: string }
+}): Readonly<Record<string, unknown>> => {
+  const event = {
+    source: "ashby",
+    account: "work",
+    external_id: interview.interviewEventId,
+    kind: "meeting" as const,
+    occurred_at: new Date(Date.parse(interview.startTime)).toISOString(),
+    thread: null,
+    actors: [{ role: "candidate" as const, id: `ashby:candidate:${interview.candidate.id}`, name: interview.candidate.name }],
+    title: `${interview.interviewTitle} - ${interview.jobTitle}`,
+    text: "",
+    url: null,
+    labels: [],
+    ids: {
+      interviewEventId: interview.interviewEventId,
+      candidateId: interview.candidate.id,
+      applicationId: interview.applicationId,
+    },
+  }
+  return { ...event, hash: eventHash(event as unknown as Omit<SourceEvent, "hash">) }
+}
+
 const expectCompleteEventPage = (
   answer: unknown,
   expected: {
     readonly account: string
     readonly owner: Readonly<Record<string, unknown>>
-    readonly ids: readonly string[]
+    readonly events: readonly Readonly<Record<string, unknown>>[]
     readonly more: boolean
     readonly previousCursor?: string
   },
@@ -842,7 +1025,7 @@ const expectCompleteEventPage = (
   expect(typeof page["cursor"]).toBe("string")
   expect((page["cursor"] as string).length).toBeGreaterThan(0)
   if (expected.previousCursor !== undefined) expect(page["cursor"]).not.toBe(expected.previousCursor)
-  expect((page["events"] as { readonly external_id: string }[]).map((event) => event.external_id)).toEqual(expected.ids)
+  expect(page["events"]).toEqual(expected.events)
   expect(page["removals"]).toBeUndefined()
   expect(page["refused"]).toBeUndefined()
   return page
@@ -868,6 +1051,8 @@ const expectFilteredEventRequests = (
     expect(to, label).toBeLessThanOrEqual(upperBound)
     expect(request.args["reason"], label).toBe(LIST_REASON)
   }
+  const windows = requests.map((request) => `${String(request.args["onOrAfterDate"])}|${String(request.args["onOrBeforeDate"])}`)
+  expect(new Set(windows).size, `${label} repeats a provider window`).toBe(windows.length)
   expect(Date.parse(String(requests[0]!.args["onOrAfterDate"])), `${label} first window`).toBe(floorSince)
 }
 
@@ -892,6 +1077,11 @@ describe.each(["0.0.12", "0.0.13"] as const)("owned events continuation on the p
     const floorSince = Math.floor(Date.parse(since) / 1000) * 1000
     const upperBound = () => Math.ceil(Date.now() / 1000) * 1000 + 1000
     let host: Awaited<ReturnType<typeof startPackedHost>> | undefined
+    const eventFor = (id: string): Readonly<Record<string, unknown>> => {
+      const interview = backend.interviews.find((entry) => entry.interviewEventId === id)
+      if (interview === undefined) throw new Error(`the backend has no interview ${id}`)
+      return expectedEventMetadata(interview)
+    }
     const expectZeroProviderAttempts = async (call: () => Promise<{ readonly ok: boolean; readonly code?: string }>, code: string): Promise<void> => {
       const before = { requests: backend.requests.length, calls: backend.calls.length, effects: backend.effects.length }
       const answer = await call()
@@ -910,7 +1100,7 @@ describe.each(["0.0.12", "0.0.13"] as const)("owned events continuation on the p
       const page1 = expectCompleteEventPage(first.output, {
         account: "work",
         owner,
-        ids: ["iv-packed-2"],
+        events: [eventFor("iv-packed-2")],
         more: true,
       })
       expectFilteredEventRequests(backend.requests.slice(requestStart), floorSince, upperBound(), "first page")
@@ -929,7 +1119,7 @@ describe.each(["0.0.12", "0.0.13"] as const)("owned events continuation on the p
       const page2 = expectCompleteEventPage(second.output, {
         account: "work",
         owner,
-        ids: ["iv-packed-1"],
+        events: [eventFor("iv-packed-1")],
         more: false,
         previousCursor: String(page1["cursor"]),
       })
@@ -957,7 +1147,7 @@ describe.each(["0.0.12", "0.0.13"] as const)("owned events continuation on the p
       const page3 = expectCompleteEventPage(terminal.output, {
         account: "work",
         owner,
-        ids: [],
+        events: [],
         more: false,
         previousCursor: String(page2["cursor"]),
       })
@@ -986,7 +1176,7 @@ describe.each(["0.0.12", "0.0.13"] as const)("owned events continuation on the p
       const page4 = expectCompleteEventPage(withNew.output, {
         account: "work",
         owner,
-        ids: ["iv-packed-new"],
+        events: [expectedEventMetadata(added)],
         more: false,
         previousCursor: String(page3["cursor"]),
       })
@@ -1003,7 +1193,7 @@ describe.each(["0.0.12", "0.0.13"] as const)("owned events continuation on the p
       expectCompleteEventPage(next.output, {
         account: "work",
         owner,
-        ids: [],
+        events: [],
         more: false,
         previousCursor: String(page4["cursor"]),
       })
@@ -1016,4 +1206,53 @@ describe.each(["0.0.12", "0.0.13"] as const)("owned events continuation on the p
       await rm(project, { recursive: true, force: true })
     }
   }, 180_000)
+})
+
+describe("packed host fetch boundary recording", () => {
+  test("records full method, headers and body before parsing, including malformed JSON", async () => {
+    const backend = createBackend()
+    const restoreFetch = installFakeFetch(backend, KEY)
+    try {
+      const malformed = await fetch("https://api.ashbyhq.com/feedbackFormDefinition.info", {
+        method: "POST",
+        headers: { Authorization: basicAuth(KEY), "Content-Type": "application/json" },
+        body: "{not-json",
+      }).catch((error: unknown) => error)
+      expect(malformed).toBeInstanceOf(Error)
+      expect(backend.requests).toHaveLength(1)
+      expect(backend.calls).toHaveLength(1)
+      expect(backend.requests[0]).toEqual({
+        account: "work",
+        operation: "feedbackFormDefinition.info",
+        args: {},
+        method: "POST",
+        headers: { authorization: basicAuth(KEY), "content-type": "application/json" },
+        body: "{not-json",
+        parseError: expect.any(String),
+      })
+      expect(backend.trace).toEqual(["provider:feedbackFormDefinition.info:work"])
+
+      const body = JSON.stringify({ feedbackFormDefinitionId: FORM })
+      const good = await fetch("https://api.ashbyhq.com/feedbackFormDefinition.info", {
+        method: "POST",
+        headers: { Authorization: basicAuth(KEY), "Content-Type": "application/json" },
+        body,
+      })
+      expect(good.status).toBe(200)
+      expect(backend.requests).toHaveLength(2)
+      expect(backend.requests[1]).toEqual({
+        account: "work",
+        operation: "feedbackFormDefinition.info",
+        args: { feedbackFormDefinitionId: FORM },
+        method: "POST",
+        headers: { authorization: basicAuth(KEY), "content-type": "application/json" },
+        body,
+        json: { feedbackFormDefinitionId: FORM },
+      })
+      expect(backend.calls[1]).toEqual(backend.requests[1])
+      expect(backend.trace).toEqual(["provider:feedbackFormDefinition.info:work", "provider:feedbackFormDefinition.info:work"])
+    } finally {
+      restoreFetch()
+    }
+  })
 })
