@@ -346,10 +346,7 @@ const toolExecute = (backend: FixtureBackend, account: string, tool: string, inp
   backend.calls.push({ account, operation: tool, args: input })
   backend.requests.push({ account, operation: tool, args: input })
   backend.trace.push(`provider:${tool}:${account}`)
-  if (tool === "list_interviews") {
-    backend.calls.pop()
-    return listTool(backend, input) as { readonly output: unknown }
-  }
+  if (tool === "list_interviews") return listTool(backend, input) as { readonly output: unknown }
   if (tool === "add_note_to_candidate") {
     const candidateId = String(input["candidateId"])
     const noteId = `note-${nextId(backend, "note")}`
@@ -574,12 +571,17 @@ export function installFakeFetch(backend: FixtureBackend, workKey: string): () =
   }
 }
 
+interface TransformHandle {
+  dispose(): Promise<void>
+}
+
 interface PackedControl {
   readonly registered: Map<string, unknown>
   readonly credentials: Map<string, { readonly id: string; readonly label: string } | null>
   readonly statusesByServer: Map<string, { readonly status: string; readonly message?: string }>
   readonly revoked: Set<string>
   readonly statusCalls: { readonly integrationID: string; readonly status: { readonly status: string; readonly message?: string } }[]
+  readonly transforms: TransformHandle[]
 }
 
 const aliasFromServerName = (name: string): string | undefined =>
@@ -657,14 +659,16 @@ const hostContext = (
                   },
                 }
                 await callback(editor)
-                return {
+                const handle: TransformHandle = {
                   async dispose() {
                     for (const name of added) {
-                      control.registered.delete(name)
-                      backend.trace.push(`registration:remove:${name}`)
+                      if (control.registered.delete(name)) backend.trace.push(`registration:remove:${name}`)
                     }
+                    added.clear()
                   },
                 }
+                control.transforms.push(handle)
+                return handle
               }
             }
             if (field === "reload") return async () => {}
@@ -841,6 +845,8 @@ export interface PackedHost {
   registeredServers(): string[]
   /** Replace or clear one alias's synthetic host credential for owner-binding checks. */
   setCredential(alias: string, credential: { readonly id: string; readonly label: string } | null): void
+  /** Make the next permission reply reject with this message, to prove pre-dispatch failure handling. */
+  failNextPermissionReply(message: string): void
   call(method: string, input: Record<string, unknown>, decision?: "approve" | "deny"): Promise<RpcAnswer>
   close(): Promise<void>
 }
@@ -861,10 +867,28 @@ export async function startPackedHost(
     statusesByServer: new Map(),
     revoked: new Set(),
     statusCalls: [],
+    transforms: [],
+  }
+  let setupCleanup: (() => Promise<void> | void) | undefined
+  let cleaned = false
+  const disposePlugin = async () => {
+    if (cleaned) return
+    cleaned = true
+    try {
+      await setupCleanup?.()
+    } finally {
+      for (const handle of control.transforms.splice(0).reverse()) await handle.dispose()
+    }
   }
   const plugin: Plugin.Plugin = {
     id: entry.id,
-    setup: (context) => setup(hostContext(context, backend, pluginOptions, control)),
+    setup: async (context) => {
+      const cleanup = await setup(hostContext(context, backend, pluginOptions, control))
+      if (typeof cleanup === "function") setupCleanup = cleanup as () => Promise<void> | void
+      return async () => {
+        await disposePlugin()
+      }
+    },
   }
   const host = await OpenCode.create({
     plugins: [plugin],
@@ -890,6 +914,7 @@ export async function startPackedHost(
   if (!registered.data.some((item) => item.id === "ashby" && item.state.status === "active"))
     throw new Error("the packed entry did not register the ashby plugin")
   let closed = false
+  let replyFailure: string | undefined
   const asked: PackedAsk[] = []
   return {
     asked,
@@ -899,6 +924,9 @@ export async function startPackedHost(
     },
     setCredential(alias, credential) {
       control.credentials.set(alias, credential)
+    },
+    failNextPermissionReply(message) {
+      replyFailure = message
     },
     async call(method, input, decision = "approve") {
       const failure = (cause: unknown): RpcAnswer => {
@@ -937,6 +965,13 @@ export async function startPackedHost(
             const resources = Array.isArray(request.resources) ? request.resources.filter((entry): entry is string => typeof entry === "string") : []
             asked.push({ requestID: request.id, action, resources, decision })
             backend.trace.push(`permission:request:${request.id}:${action}:${resources.join(",")}`)
+            backend.trace.push(`permission:prereply:${request.id}:${decision}`)
+            if (replyFailure !== undefined) {
+              const message = replyFailure
+              replyFailure = undefined
+              backend.trace.push(`permission:reply-error:${request.id}`)
+              throw new Error(message)
+            }
             try {
               await host.permission.reply({
                 sessionID: session.id,
@@ -991,6 +1026,7 @@ export async function startPackedHost(
       if (closed) return
       closed = true
       await host.close()
+      await disposePlugin()
     },
   }
 }

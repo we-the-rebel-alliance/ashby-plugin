@@ -94,25 +94,29 @@ tools), exact expected responses, the 22 MCP tool declarations and strict fetch 
 descriptors, plugin identity, reference data and allowed newer-kit defaults, while trust is deliberately left to the
 caller's matching public verifier because each module graph owns its own private WeakMap. The fixture keeps full ordered
 attempt traces apart from applied effects, accepts actual paginated directory requests, and rejects empty, incomplete or
-malformed scorecard submissions, unknown job targets, wrong pipeline targets, malformed filters with extra fields and
-invalid text types without writing. `test/conformance/synthetic-fixture.test.ts` exercises a separately
-loaded clean public graph and a disposable instrumented copy exposing its own serialization, compares returned adapter
-identity and MCP declarations, exercises the actual callbacks, tests caller-side callback, tool, uncertainty and ownership
-substitution failures, and checks refusal before success, after an applied write, explicit nulls, extra fields, wrong
-aliases and foreign servers. It is a direct fixture test, not a generic `runConformance` pass.
+malformed scorecard submissions, cross-account or mismatched interview IDs, unknown job targets, wrong pipeline targets,
+malformed filters with extra fields, invalid text types, nonexistent note replies, wrong AI interviewer and version
+ownership, and blank versions with copy sources without writing. `test/conformance/synthetic-fixture.test.ts` exercises
+a separately loaded clean public graph and a disposable instrumented copy exposing its own serialization, compares
+returned adapter identity and MCP declarations, exercises the actual callbacks, tests caller-side callback, tool,
+uncertainty and ownership substitution failures, and checks refusal before success, after an applied write, explicit
+nulls, extra fields, wrong aliases and foreign servers. It is a direct fixture test, not a generic `runConformance` pass.
 
 `test/host/synthetic-fixture-proof.test.ts` proves the ten actions including revoke and scorecard on both packed entries
 through the real SDK RPC door, observing state before each preview and comparing exact preview answers, approved
 requests, complete answers, effect targets and full backend state, with fresh permission requests and exact
-action/resources, no provider dispatch before a decision, actual approval and replay without a second attempt, and
-complete revoked-alias and sibling account state. It also proves dynamic account additions, refusals, removals,
-persisted storage, full registration configurations and storage writes in ordered trace after the approval decision
-across reopened hosts, reopening immediately after each refusal before a fresh addition or removal approval, with sibling
-identities intact; and owned event continuation over two nonempty pages, wrong alias and wrong owner refusals with zero
-provider attempts, complete terminal and newly added pages with full event metadata, non-repeating provider time
-windows, and preserved time filters across further restarts. Its fetch trace records method, headers and raw body before
-parsing, including malformed JSON. Synthetic fixture results remain distinct from real provider or workflow
-qualification.
+action/resources, no provider dispatch before a pre-reply marker or decision, actual approval and replay without a second
+attempt, complete revoked-alias and sibling account state, and exact permission, provider and effect trace lines. It
+also proves dynamic account additions, refusals, removals, persisted storage, full registration configurations and
+storage writes in ordered trace after the approval decision, registration removal on host disposal across reopened hosts,
+reopening immediately after each refusal before a fresh addition or removal approval, with sibling identities intact; and
+owned event continuation over two nonempty pages, wrong alias and wrong owner refusals with zero provider attempts,
+complete terminal and newly added pages with full event metadata, exact accepted cursor positions, floors and ordered
+provider request endpoints, and preserved time filters across further restarts. Its fetch trace records method, headers
+and raw body before parsing, including malformed JSON. `test/host/commits.test.ts` checks complete ambiguous and missing
+target errors, full request records, permission pre-reply and decision trace lines, replay with no extra requests, calls,
+trace lines, effects or state, and registration disposal. Synthetic fixture results remain distinct from real provider
+or workflow qualification.
 
 ## Limits
 

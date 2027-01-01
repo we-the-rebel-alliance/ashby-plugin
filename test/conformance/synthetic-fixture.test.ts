@@ -13,6 +13,8 @@ import { fileURLToPath, pathToFileURL } from "node:url"
 import { isTrustedSyntheticFixture, type SyntheticProviderFixtureSpec, syntheticProviderFixture } from "@we-the-rebel-alliance/plugin-contract/kit"
 import { describe, expect, test } from "vitest"
 import {
+  AI_INTERVIEWER,
+  AI_VERSION,
   APPLICATION,
   CANDIDATE,
   createFixture,
@@ -24,7 +26,10 @@ import {
   fixtureTrace,
   JOB,
   NEW_SCORECARD,
+  OTHER_APPLICATION,
+  OTHER_CANDIDATE,
   OTHER_JOB,
+  OTHER_PERSON,
   PERSON,
   PERSONAL_API_KEY,
   PERSONAL_APPLICATION,
@@ -671,11 +676,9 @@ describe("positive inputs, exact responses and state transitions", () => {
     expect(wrong).toMatchObject({ status: 401, body: { success: false } })
     const wrongTarget = await adapters.fetch(submitRequest(validSubmitBody(APPLICATION), PERSONAL_API_KEY, "personal", PERSON) as never, context as never)
     expect(wrongTarget).toMatchObject({ status: 404, body: { success: false } })
-    const personalBody = { ...validSubmitBody(PERSONAL_APPLICATION), userId: "123e4567-e89b-12d3-a456-426614174001" }
-    const submitted = await adapters.fetch(
-      submitRequest(personalBody, PERSONAL_API_KEY, "personal", "123e4567-e89b-12d3-a456-426614174001") as never,
-      context as never,
-    )
+    const personalInterviewId = (FIXTURE_REFERENCE.state.personal.interviews as readonly { readonly interviewEventId: string }[])[0]!.interviewEventId
+    const personalBody = { ...validSubmitBody(PERSONAL_APPLICATION), interviewEventId: personalInterviewId, userId: OTHER_PERSON }
+    const submitted = await adapters.fetch(submitRequest(personalBody, PERSONAL_API_KEY, "personal", OTHER_PERSON) as never, context as never)
     expect(submitted).toEqual({ status: 200, body: FIXTURE_REFERENCE.responses.fetch.personal["applicationFeedback.submit"] })
     expect(context.state["work"]).toEqual(FIXTURE_REFERENCE.state.work)
     expect(context.state["personal"]).not.toEqual(FIXTURE_REFERENCE.state.personal)
@@ -855,6 +858,153 @@ describe("directory pagination and scorecard submission validation", () => {
     expect(trace.applications).toEqual([])
     expect(trace.attempts).toHaveLength(2)
     expect(trace.attempts.every((attempt) => !attempt.accepted && !attempt.applied && attempt.rejected !== undefined)).toBe(true)
+  })
+
+  test("rejects cross-account interview IDs and application mismatches for scorecard submissions and submitted feedback", async () => {
+    const fixture = createFixture()
+    const adapters = fixtureAdapters(fixture)
+    const workState = clone(FIXTURE_REFERENCE.state) as Record<string, unknown>
+    const personalInterviewId = (workState["personal"] as { readonly interviews: readonly { readonly interviewEventId: string }[] }).interviews[0]!
+      .interviewEventId
+    const workEffects: unknown[] = []
+    const workContext = contextFor(workState, "work", workEffects as never[])
+    const workInitial = clone(workContext.state)
+    for (const body of [
+      { ...validSubmitBody(), interviewEventId: personalInterviewId },
+      { ...validSubmitBody(OTHER_APPLICATION), interviewEventId: EVENT },
+    ]) {
+      const response = await adapters.fetch(submitRequest(body) as never, workContext as never)
+      expect(response).toMatchObject({ status: 404, body: { success: false } })
+      expect(workContext.state).toEqual(workInitial)
+      expect(workEffects).toEqual([])
+    }
+
+    const personalState = clone(FIXTURE_REFERENCE.state) as Record<string, unknown>
+    const personalEffects: unknown[] = []
+    const personalContext = contextFor(personalState, "personal", personalEffects as never[])
+    const personalInitial = clone(personalContext.state)
+    const crossedWork = await adapters.fetch(
+      submitRequest(
+        { ...validSubmitBody(PERSONAL_APPLICATION), interviewEventId: EVENT, userId: OTHER_PERSON },
+        PERSONAL_API_KEY,
+        "personal",
+        OTHER_PERSON,
+      ) as never,
+      personalContext as never,
+    )
+    expect(crossedWork).toMatchObject({ status: 404, body: { success: false } })
+    expect(personalContext.state).toEqual(personalInitial)
+    expect(personalEffects).toEqual([])
+
+    const feedbackContext = contextFor(FIXTURE_REFERENCE.state, "work", workEffects as never[])
+    const feedbackInitial = clone(feedbackContext.state)
+    for (const arguments_ of [
+      { applicationId: APPLICATION, interviewEventId: personalInterviewId },
+      { applicationId: OTHER_APPLICATION, interviewEventId: EVENT },
+    ]) {
+      expect(() =>
+        adapters.mcpCall(
+          {
+            server: "ashby-work",
+            account: "work",
+            tool: "get_submitted_feedback",
+            arguments: { ...arguments_, reason: "Read synthetic submitted feedback." },
+          } as never,
+          feedbackContext as never,
+        ),
+      ).toThrow(/REFUSED:/)
+    }
+    expect(feedbackContext.state).toEqual(feedbackInitial)
+    expect(workEffects).toEqual([])
+    const personalFeedbackContext = contextFor(FIXTURE_REFERENCE.state, "personal")
+    const personalFeedback = await adapters.mcpCall(
+      {
+        server: "ashby-personal",
+        account: "personal",
+        tool: "get_submitted_feedback",
+        arguments: { applicationId: PERSONAL_APPLICATION, interviewEventId: personalInterviewId, reason: "Read synthetic submitted feedback." },
+      } as never,
+      personalFeedbackContext as never,
+    )
+    expect(personalFeedback).toEqual({
+      data: { submittedFeedback: [{ applicationId: PERSONAL_APPLICATION, interviewEventId: personalInterviewId }] },
+    })
+    expect(personalFeedbackContext.state).toEqual(FIXTURE_REFERENCE.state)
+    const trace = fixtureTrace(fixture)
+    expect(trace.applications).toEqual([])
+    expect(trace.attempts).toHaveLength(6)
+    expect(trace.attempts.slice(0, 5).every((attempt) => !attempt.accepted && !attempt.applied && attempt.rejected !== undefined)).toBe(true)
+    expect(trace.attempts[5]).toMatchObject({ accepted: true, applied: false })
+  })
+
+  test("rejects missing note replies, wrong AI interviewer and version ownership, and blank copy requests without state changes", async () => {
+    const fixture = createFixture()
+    const adapters = fixtureAdapters(fixture)
+    const state = clone(FIXTURE_REFERENCE.state) as Record<string, unknown>
+    const work = state["work"] as {
+      readonly aiInterviewers: Record<string, unknown>
+      readonly aiVersions: Record<string, unknown>
+      readonly notes: Record<string, unknown>
+    }
+    work.aiInterviewers["ai-other"] = { aiInterviewerId: "ai-other", internalTitle: "Other", externalTitle: "Other role", reason: "fixture test" }
+    work.aiVersions["ver-orphan"] = { versionId: "ver-orphan", aiInterviewerId: "ai-missing", source: "blank", outline: [] }
+    work.notes["note-existing"] = { noteId: "note-existing", candidateId: OTHER_CANDIDATE, noteText: "Existing", reason: "fixture test" }
+    const effects: unknown[] = []
+    const context = contextFor(state, "work", effects as never[])
+    const before = clone(context.state)
+    const reason = "Exercise a synthetic validation boundary."
+    const calls = [
+      { tool: "add_note_to_candidate", arguments: { candidateId: CANDIDATE, noteText: "Reply.", replyToNoteId: "note-missing", reason } },
+      { tool: "add_note_to_candidate", arguments: { candidateId: CANDIDATE, noteText: "Reply.", replyToNoteId: "note-existing", reason } },
+      { tool: "create_ai_interviewer_version", arguments: { aiInterviewerId: "ai-other", source: "copy", copyFromVersionId: AI_VERSION, reason } },
+      { tool: "create_ai_interviewer_version", arguments: { aiInterviewerId: AI_INTERVIEWER, source: "blank", copyFromVersionId: "ver-missing", reason } },
+      { tool: "create_ai_interviewer_version", arguments: { aiInterviewerId: AI_INTERVIEWER, source: "copy", copyFromVersionId: "ver-missing", reason } },
+      { tool: "create_ai_interviewer_version", arguments: { aiInterviewerId: "ai-other", source: "copy", reason } },
+      {
+        tool: "update_ai_interviewer_outline",
+        arguments: { versionId: "ver-orphan", operations: [{ action: "add_section", name: "Scale" }], reason },
+      },
+    ]
+    for (const call of calls) {
+      expect(() => adapters.mcpCall({ server: "ashby-work", account: "work", ...call } as never, context as never)).toThrow(/REFUSED:/)
+    }
+    expect(context.state).toEqual(before)
+    expect(effects).toEqual([])
+    const trace = fixtureTrace(fixture)
+    expect(trace.applications).toEqual([])
+    expect(trace.attempts).toHaveLength(calls.length)
+    expect(trace.attempts.every((attempt) => !attempt.accepted && !attempt.applied && attempt.rejected !== undefined)).toBe(true)
+
+    const detailsState = clone(FIXTURE_REFERENCE.state) as Record<string, unknown>
+    const detailsWork = detailsState["work"] as {
+      readonly aiInterviewers: Record<string, unknown>
+      readonly aiVersions: Record<string, unknown>
+    }
+    detailsWork.aiInterviewers["ai-other"] = { aiInterviewerId: "ai-other", internalTitle: "Other", reason: "fixture test" }
+    detailsWork.aiVersions[AI_VERSION] = { ...(detailsWork.aiVersions[AI_VERSION] as Record<string, unknown>), aiInterviewerId: "ai-other" }
+    const detailsContext = contextFor(detailsState, "work")
+    const detailsInitial = clone(detailsContext.state)
+    const original = await adapters.mcpCall(
+      {
+        server: "ashby-work",
+        account: "work",
+        tool: "get_ai_interviewer_details",
+        arguments: { aiInterviewerId: AI_INTERVIEWER, reason: "Read a synthetic AI interviewer." },
+      } as never,
+      detailsContext as never,
+    )
+    expect(original).toEqual({ data: { aiInterviewerId: AI_INTERVIEWER, versions: [] } })
+    const other = await adapters.mcpCall(
+      {
+        server: "ashby-work",
+        account: "work",
+        tool: "get_ai_interviewer_details",
+        arguments: { aiInterviewerId: "ai-other", reason: "Read a synthetic AI interviewer." },
+      } as never,
+      detailsContext as never,
+    )
+    expect(other).toEqual({ data: { aiInterviewerId: "ai-other", versions: [{ versionId: AI_VERSION, status: "draft" }] } })
+    expect(detailsContext.state).toEqual(detailsInitial)
   })
 
   test("rejects empty, incomplete and malformed scorecard submissions without writing", async () => {

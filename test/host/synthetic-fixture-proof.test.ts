@@ -11,6 +11,7 @@
 import { mkdtemp, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { decodeBoundCursor } from "@we-the-rebel-alliance/plugin-contract/cursor"
 import { eventHash, resultProblems, type SourceEvent } from "@we-the-rebel-alliance/plugin-contract/events"
 import { afterAll, beforeAll, describe, expect, test } from "vitest"
 import {
@@ -600,14 +601,18 @@ const expectNoDispatchBeforeDecision = (
   expectDispatch = false,
 ): void => {
   const requestLine = `permission:request:${requestID}:${action}:${resources.join(",")}`
+  const prereplyLine = `permission:prereply:${requestID}:${decision}`
   const decisionLine = `permission:decision:${requestID}:${decision}`
   const decisionIndex = trace.indexOf(decisionLine)
   expect(decisionIndex).toBeGreaterThanOrEqual(0)
-  expect(trace.slice(0, decisionIndex).filter((line) => line !== requestLine)).toEqual([])
-  expect(trace[0]).toBe(requestLine)
-  const dispatched = trace.slice(decisionIndex + 1).some((line) => line.startsWith("provider:") || line.startsWith("effect:") || line.startsWith("status:"))
-  if (expectDispatch) expect(dispatched).toBe(true)
-  else expect(dispatched).toBe(false)
+  expect(trace.slice(0, decisionIndex)).toEqual([requestLine, prereplyLine])
+  expect(trace[decisionIndex]).toBe(decisionLine)
+  const after = trace.slice(decisionIndex + 1)
+  if (expectDispatch) {
+    expect(after.some((line) => line.startsWith("provider:") || line.startsWith("effect:") || line.startsWith("status:"))).toBe(true)
+  } else {
+    expect(after).toEqual([])
+  }
 }
 
 const assertRevokedAccounts = async (host: Awaited<ReturnType<typeof startPackedHost>>): Promise<void> => {
@@ -781,16 +786,11 @@ describe.each(["0.0.12", "0.0.13"] as const)("ten actions on the packed %s entry
         const replayID = expectFreshAsk(host.asked, replayStart.asked, `ashby.${item.commit}`, item.resources, "approve", requestIDs)
         expect(replayID).not.toBe(approveID)
         const replayTrace = traceAfter(backend, replayStart.trace)
-        const replayDecisionIndex = replayTrace.indexOf(`permission:decision:${replayID}:approve`)
-        expect(replayDecisionIndex).toBeGreaterThanOrEqual(0)
-        expect(
-          replayTrace
-            .slice(0, replayDecisionIndex)
-            .filter((line) => line !== `permission:request:${replayID}:ashby.${item.commit}:${item.resources.join(",")}`),
-        ).toEqual([])
-        expect(
-          replayTrace.slice(replayDecisionIndex + 1).some((line) => line.startsWith("provider:") || line.startsWith("effect:") || line.startsWith("status:")),
-        ).toBe(false)
+        expect(replayTrace).toEqual([
+          `permission:request:${replayID}:ashby.${item.commit}:${item.resources.join(",")}`,
+          `permission:prereply:${replayID}:approve`,
+          `permission:decision:${replayID}:approve`,
+        ])
         expect(backend.effects.length).toBe(afterApproval.effects)
         expect(backend.requests.length).toBe(afterApproval.requests)
         expect(backend.calls.length).toBe(afterApproval.calls)
@@ -809,6 +809,49 @@ describe.each(["0.0.12", "0.0.13"] as const)("ten actions on the packed %s entry
       await rm(project, { recursive: true, force: true })
     }
   }, 180_000)
+
+  test("surfaces a permission reply failure before any decision or provider dispatch", async () => {
+    const project = await mkdtemp(join(home, `reply-failure-${release}-`))
+    const data = await useDataHome()
+    const backend = createBackend()
+    const restoreFetch = installFakeFetch(backend, KEY)
+    const pluginOptions = { access: "ask-changes", accounts: { work: { apiKey: KEY, userEmail: "ana@example.test" }, personal: {} } }
+    const host = await startPackedHost(project, backend, pluginOptions, release)
+    try {
+      const plan = await host.call("plan_note", { account: "work", candidateId: CANDIDATE, note: "Reply failure probe." }, "deny")
+      const planId = planIdOf(plan)
+      host.failNextPermissionReply("synthetic host rejected the reply")
+      const start = {
+        asked: host.asked.length,
+        trace: backend.trace.length,
+        effects: backend.effects.length,
+        requests: backend.requests.length,
+        calls: backend.calls.length,
+        state: stateOf(backend),
+      }
+      const failed = await host.call("commit_note", { planId }, "approve")
+      expect(failed).toEqual({ ok: false, code: "UNAVAILABLE", message: "permission reply failed: synthetic host rejected the reply" })
+      const fresh = host.asked.slice(start.asked)
+      expect(fresh).toHaveLength(1)
+      expect(fresh[0]).toMatchObject({ action: "ashby.commit_note", resources: ["work:add_note_to_candidate"], decision: "approve" })
+      const requestID = fresh[0]!.requestID
+      expect(traceAfter(backend, start.trace)).toEqual([
+        `permission:request:${requestID}:ashby.commit_note:work:add_note_to_candidate`,
+        `permission:prereply:${requestID}:approve`,
+        `permission:reply-error:${requestID}`,
+      ])
+      expect(backend.effects.length).toBe(start.effects)
+      expect(backend.requests.length).toBe(start.requests)
+      expect(backend.calls.length).toBe(start.calls)
+      expect(stateOf(backend)).toBe(start.state)
+    } finally {
+      await host.close()
+      restoreFetch()
+      data.restore()
+      await rm(data.path, { recursive: true, force: true })
+      await rm(project, { recursive: true, force: true })
+    }
+  }, 120_000)
 })
 
 describe.each(["0.0.12", "0.0.13"] as const)("dynamic account storage and registrations on the packed %s entry", (release: PackedRelease) => {
@@ -870,6 +913,7 @@ describe.each(["0.0.12", "0.0.13"] as const)("dynamic account storage and regist
       const denyAddID = expectFreshAsk(host.asked, denyAddStart.asked, "ashby.accounts_add", resources, "deny", new Set())
       expect(traceAfter(backend, denyAddStart.trace)).toEqual([
         `permission:request:${denyAddID}:ashby.accounts_add:default:*`,
+        `permission:prereply:${denyAddID}:deny`,
         `permission:decision:${denyAddID}:deny`,
       ])
       expect(host.registeredServers()).toEqual(["ashby-personal", "ashby-work"])
@@ -893,12 +937,16 @@ describe.each(["0.0.12", "0.0.13"] as const)("dynamic account storage and regist
       const addedAt = added.ok ? String((added.output as { readonly addedAt?: unknown }).addedAt) : ""
       const serverConfig = { type: "remote", url: "https://mcp.ashbyhq.com/mcp/v1", oauth: {}, timeout: { execution: 120_000 } }
       const addTrace = traceAfter(backend, addStart.trace)
-      expect(addTrace).toHaveLength(6)
-      expect(addTrace.slice(0, 2)).toEqual([`permission:request:${addID}:ashby.accounts_add:default:*`, `permission:decision:${addID}:approve`])
-      expect(addTrace[2]).toBe(`storage:set:accounts.dynamic.v1:${JSON.stringify([{ alias: "temp", label: "Temporary", addedAt }])}`)
-      expect(addTrace[3]).toBe(`registration:set:ashby-work:${JSON.stringify(serverConfig)}`)
-      expect(addTrace[4]).toBe(`registration:set:ashby-personal:${JSON.stringify(serverConfig)}`)
-      expect(addTrace[5]).toBe(`registration:set:ashby-temp:${JSON.stringify(serverConfig)}`)
+      expect(addTrace).toHaveLength(7)
+      expect(addTrace.slice(0, 3)).toEqual([
+        `permission:request:${addID}:ashby.accounts_add:default:*`,
+        `permission:prereply:${addID}:approve`,
+        `permission:decision:${addID}:approve`,
+      ])
+      expect(addTrace[3]).toBe(`storage:set:accounts.dynamic.v1:${JSON.stringify([{ alias: "temp", label: "Temporary", addedAt }])}`)
+      expect(addTrace[4]).toBe(`registration:set:ashby-work:${JSON.stringify(serverConfig)}`)
+      expect(addTrace[5]).toBe(`registration:set:ashby-personal:${JSON.stringify(serverConfig)}`)
+      expect(addTrace[6]).toBe(`registration:set:ashby-temp:${JSON.stringify(serverConfig)}`)
       expect(host.registeredServers()).toEqual(["ashby-personal", "ashby-temp", "ashby-work"])
       await expectAccounts([expectedWork, expectedPersonal, expectedTemp])
       await host.close()
@@ -918,6 +966,7 @@ describe.each(["0.0.12", "0.0.13"] as const)("dynamic account storage and regist
       const denyRemoveID = expectFreshAsk(host.asked, denyRemoveStart.asked, "ashby.accounts_remove", resources, "deny", new Set())
       expect(traceAfter(backend, denyRemoveStart.trace)).toEqual([
         `permission:request:${denyRemoveID}:ashby.accounts_remove:default:*`,
+        `permission:prereply:${denyRemoveID}:deny`,
         `permission:decision:${denyRemoveID}:deny`,
       ])
       expect(host.registeredServers()).toEqual(["ashby-personal", "ashby-temp", "ashby-work"])
@@ -938,12 +987,16 @@ describe.each(["0.0.12", "0.0.13"] as const)("dynamic account storage and regist
       if (removed.ok) expect(removed.output).toEqual({ alias: "temp", name: "ashby-temp", removed: true, problems: [] })
       const removeID = expectFreshAsk(host.asked, removeStart.asked, "ashby.accounts_remove", resources, "approve", new Set())
       const removeTrace = traceAfter(backend, removeStart.trace)
-      expect(removeTrace).toHaveLength(6)
-      expect(removeTrace.slice(0, 2)).toEqual([`permission:request:${removeID}:ashby.accounts_remove:default:*`, `permission:decision:${removeID}:approve`])
-      expect(removeTrace[2]).toBe("storage:set:accounts.dynamic.v1:[]")
-      expect(removeTrace[3]).toBe(`registration:set:ashby-work:${JSON.stringify(serverConfig)}`)
-      expect(removeTrace[4]).toBe(`registration:set:ashby-personal:${JSON.stringify(serverConfig)}`)
-      expect(removeTrace[5]).toBe("registration:remove:ashby-temp")
+      expect(removeTrace).toHaveLength(7)
+      expect(removeTrace.slice(0, 3)).toEqual([
+        `permission:request:${removeID}:ashby.accounts_remove:default:*`,
+        `permission:prereply:${removeID}:approve`,
+        `permission:decision:${removeID}:approve`,
+      ])
+      expect(removeTrace[3]).toBe("storage:set:accounts.dynamic.v1:[]")
+      expect(removeTrace[4]).toBe(`registration:set:ashby-work:${JSON.stringify(serverConfig)}`)
+      expect(removeTrace[5]).toBe(`registration:set:ashby-personal:${JSON.stringify(serverConfig)}`)
+      expect(removeTrace[6]).toBe("registration:remove:ashby-temp")
       expect(host.registeredServers()).toEqual(["ashby-personal", "ashby-work"])
       await expectAccounts([expectedWork, expectedPersonal])
 
@@ -959,6 +1012,12 @@ describe.each(["0.0.12", "0.0.13"] as const)("dynamic account storage and regist
       host = await open()
       expect(host.registeredServers()).toEqual(["ashby-personal", "ashby-work"])
       await expectAccounts([expectedWork, expectedPersonal])
+      const closing = host
+      const disposeStart = backend.trace.length
+      await closing.close()
+      host = undefined
+      expect(closing.registeredServers()).toEqual([])
+      expect(traceAfter(backend, disposeStart)).toEqual(["registration:remove:ashby-work", "registration:remove:ashby-personal"])
     } finally {
       await host?.close()
       restoreFetch()
@@ -1031,29 +1090,44 @@ const expectCompleteEventPage = (
   return page
 }
 
-const expectFilteredEventRequests = (
-  requests: readonly { readonly account: string; readonly operation: string; readonly args: Readonly<Record<string, unknown>> }[],
-  floorSince: number,
-  upperBound: number,
+const EVENT_SETTLE_MS = 30 * 60_000
+const isoFloor = (time: number): string => new Date(Math.floor(time / 1000) * 1000).toISOString()
+const isoCeil = (time: number): string => new Date(Math.ceil(time / 1000) * 1000).toISOString()
+
+interface EventCursorState {
+  readonly t: number
+  readonly f: number
+  readonly i: string
+}
+
+const decodeEventCursor = (cursor: unknown, label: string, account = "work"): EventCursorState => {
+  const decoded = decodeBoundCursor({ plugin: "ashby", source: "ashby", account }, String(cursor))
+  expect(decoded.ok, `${label} decodes`).toBe(true)
+  if (!decoded.ok) throw new Error(`${label} did not decode: ${decoded.reason}`)
+  const { t, f, i } = decoded.state
+  expect(typeof t, `${label} position`).toBe("number")
+  expect(typeof f, `${label} floor`).toBe("number")
+  expect(typeof i, `${label} tiebreak`).toBe("string")
+  return { t: t as number, f: f as number, i: i as string }
+}
+
+const eventRequest = (from: number, to: number) => ({
+  account: "work",
+  operation: "list_interviews",
+  args: { onOrAfterDate: isoFloor(from), onOrBeforeDate: isoCeil(to), reason: LIST_REASON },
+})
+
+const expectOrderedEventRequests = (
+  requests: readonly unknown[],
+  expected: { readonly floorSince: number; readonly before?: EventCursorState; readonly page: Record<string, unknown> },
   label: string,
 ): void => {
-  expect(requests.length, label).toBeGreaterThan(0)
-  for (const request of requests) {
-    expect(request.account, label).toBe("work")
-    expect(request.operation, label).toBe("list_interviews")
-    expect(Object.keys(request.args).sort(), label).toEqual(["onOrAfterDate", "onOrBeforeDate", "reason"])
-    const from = Date.parse(String(request.args["onOrAfterDate"]))
-    const to = Date.parse(String(request.args["onOrBeforeDate"]))
-    expect(Number.isFinite(from), label).toBe(true)
-    expect(Number.isFinite(to), label).toBe(true)
-    expect(from, label).toBeGreaterThanOrEqual(floorSince)
-    expect(to, label).toBeGreaterThanOrEqual(from)
-    expect(to, label).toBeLessThanOrEqual(upperBound)
-    expect(request.args["reason"], label).toBe(LIST_REASON)
-  }
-  const windows = requests.map((request) => `${String(request.args["onOrAfterDate"])}|${String(request.args["onOrBeforeDate"])}`)
-  expect(new Set(windows).size, `${label} repeats a provider window`).toBe(windows.length)
-  expect(Date.parse(String(requests[0]!.args["onOrAfterDate"])), `${label} first window`).toBe(floorSince)
+  const end = Date.parse(String(expected.page["asOf"])) - EVENT_SETTLE_MS
+  const ordered =
+    expected.before !== undefined && expected.before.f < expected.before.t
+      ? [eventRequest(expected.before.f, expected.before.t), eventRequest(expected.before.t, end)]
+      : [eventRequest(expected.before?.t ?? expected.floorSince, end)]
+  expect(requests, label).toEqual(ordered)
 }
 
 describe.each(["0.0.12", "0.0.13"] as const)("owned events continuation on the packed %s entry", (release: PackedRelease) => {
@@ -1074,18 +1148,20 @@ describe.each(["0.0.12", "0.0.13"] as const)("owned events continuation on the p
     ;(backend.interviews as unknown as (typeof backend.interviews)[number][]).push(old)
     const pluginOptions = { access: "all", accounts: { work: {}, personal: {} } }
     const owner = { id: "ashby:credential:cred-work", label: "Ashby (work)", verified: false }
-    const floorSince = Math.floor(Date.parse(since) / 1000) * 1000
-    const upperBound = () => Math.ceil(Date.now() / 1000) * 1000 + 1000
+    const sinceMs = Date.parse(since)
+    const floorSince = Math.floor(sinceMs / 1000) * 1000
     let host: Awaited<ReturnType<typeof startPackedHost>> | undefined
-    const eventFor = (id: string): Readonly<Record<string, unknown>> => {
+    const interviewFor = (id: string) => {
       const interview = backend.interviews.find((entry) => entry.interviewEventId === id)
       if (interview === undefined) throw new Error(`the backend has no interview ${id}`)
-      return expectedEventMetadata(interview)
+      return interview
     }
+    const eventFor = (id: string): Readonly<Record<string, unknown>> => expectedEventMetadata(interviewFor(id))
     const expectZeroProviderAttempts = async (call: () => Promise<{ readonly ok: boolean; readonly code?: string }>, code: string): Promise<void> => {
-      const before = { requests: backend.requests.length, calls: backend.calls.length, effects: backend.effects.length }
+      const before = { trace: backend.trace.length, requests: backend.requests.length, calls: backend.calls.length, effects: backend.effects.length }
       const answer = await call()
       expect({ ok: answer.ok, code: answer.code }).toEqual({ ok: false, code })
+      expect(backend.trace.length).toBe(before.trace)
       expect(backend.requests.length).toBe(before.requests)
       expect(backend.calls.length).toBe(before.calls)
       expect(backend.effects.length).toBe(before.effects)
@@ -1103,7 +1179,9 @@ describe.each(["0.0.12", "0.0.13"] as const)("owned events continuation on the p
         events: [eventFor("iv-packed-2")],
         more: true,
       })
-      expectFilteredEventRequests(backend.requests.slice(requestStart), floorSince, upperBound(), "first page")
+      const cursor1 = decodeEventCursor(page1["cursor"], "first page cursor")
+      expect(cursor1).toEqual({ t: Date.parse(interviewFor("iv-packed-2").startTime), f: sinceMs, i: "iv-packed-2" })
+      expectOrderedEventRequests(backend.requests.slice(requestStart), { floorSince, page: page1 }, "first page")
       await expectZeroProviderAttempts(() => host!.call("events_list", { account: "personal", cursor: page1["cursor"], limit: 1 }, "approve"), "CURSOR_INVALID")
       host.setCredential("work", { id: "cred-work-swapped", label: "Ashby (work swapped)" })
       await expectZeroProviderAttempts(() => host!.call("events_list", { account: "work", cursor: page1["cursor"], limit: 1 }, "approve"), "ACCOUNT_MISMATCH")
@@ -1123,7 +1201,9 @@ describe.each(["0.0.12", "0.0.13"] as const)("owned events continuation on the p
         more: false,
         previousCursor: String(page1["cursor"]),
       })
-      expectFilteredEventRequests(backend.requests.slice(resumedStart), floorSince, upperBound(), "second page")
+      const cursor2 = decodeEventCursor(page2["cursor"], "second page cursor")
+      expect(cursor2).toEqual({ t: Date.parse(interviewFor("iv-packed-1").startTime), f: sinceMs, i: "iv-packed-1" })
+      expectOrderedEventRequests(backend.requests.slice(resumedStart), { floorSince, before: cursor1, page: page2 }, "second page")
       const ids = [
         ...(page1["events"] as { readonly external_id: string }[]).map((event) => event.external_id),
         ...(page2["events"] as { readonly external_id: string }[]).map((event) => event.external_id),
@@ -1151,7 +1231,9 @@ describe.each(["0.0.12", "0.0.13"] as const)("owned events continuation on the p
         more: false,
         previousCursor: String(page2["cursor"]),
       })
-      expectFilteredEventRequests(backend.requests.slice(terminalStart), floorSince, upperBound(), "terminal page")
+      const cursor3 = decodeEventCursor(page3["cursor"], "terminal page cursor")
+      expect(cursor3).toEqual({ t: Date.parse(String(page3["asOf"])) - EVENT_SETTLE_MS, f: sinceMs, i: "" })
+      expectOrderedEventRequests(backend.requests.slice(terminalStart), { floorSince, before: cursor2, page: page3 }, "terminal page")
       await expectZeroProviderAttempts(() => host!.call("events_list", { account: "personal", cursor: page3["cursor"] }, "approve"), "CURSOR_INVALID")
       host.setCredential("work", { id: "cred-work-swapped", label: "Ashby (work swapped)" })
       await expectZeroProviderAttempts(() => host!.call("events_list", { account: "work", cursor: page3["cursor"] }, "approve"), "ACCOUNT_MISMATCH")
@@ -1180,7 +1262,9 @@ describe.each(["0.0.12", "0.0.13"] as const)("owned events continuation on the p
         more: false,
         previousCursor: String(page3["cursor"]),
       })
-      expectFilteredEventRequests(backend.requests.slice(newStart), floorSince, upperBound(), "new-row page")
+      const cursor4 = decodeEventCursor(page4["cursor"], "new-row page cursor")
+      expect(cursor4).toEqual({ t: Date.parse(String(page4["asOf"])) - EVENT_SETTLE_MS, f: sinceMs, i: "" })
+      expectOrderedEventRequests(backend.requests.slice(newStart), { floorSince, before: cursor3, page: page4 }, "new-row page")
 
       await expectZeroProviderAttempts(() => host!.call("events_list", { account: "personal", cursor: page4["cursor"] }, "approve"), "CURSOR_INVALID")
       host.setCredential("work", { id: "cred-work-swapped", label: "Ashby (work swapped)" })
@@ -1190,14 +1274,14 @@ describe.each(["0.0.12", "0.0.13"] as const)("owned events continuation on the p
       const next = await host.call("events_list", { account: "work", cursor: page4["cursor"] }, "approve")
       expect(next.ok).toBe(true)
       if (!next.ok) throw new Error("post-row events_list failed")
-      expectCompleteEventPage(next.output, {
+      const page5 = expectCompleteEventPage(next.output, {
         account: "work",
         owner,
         events: [],
         more: false,
         previousCursor: String(page4["cursor"]),
       })
-      expectFilteredEventRequests(backend.requests.slice(nextStart), floorSince, upperBound(), "post-row empty page")
+      expectOrderedEventRequests(backend.requests.slice(nextStart), { floorSince, before: cursor4, page: page5 }, "post-row empty page")
       expect(backend.effects).toEqual([])
     } finally {
       await host?.close()

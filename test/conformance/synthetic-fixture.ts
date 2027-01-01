@@ -214,6 +214,14 @@ const WORK_INTERVIEWS = [
     applicationId: APPLICATION,
     candidate: { id: CANDIDATE, name: "Casey Example" },
   },
+  {
+    interviewEventId: EVENT,
+    interviewTitle: "Scorecard interview",
+    jobTitle: "Platform Engineer",
+    startTime: "2026-09-01T09:00:00.000Z",
+    applicationId: APPLICATION,
+    candidate: { id: CANDIDATE, name: "Casey Example" },
+  },
 ] as const
 
 const PERSONAL_INTERVIEWS = [
@@ -914,6 +922,16 @@ const accountFromServer = (server: string): string | undefined => {
   return undefined
 }
 
+const requireAccountInterview = (account: JsonRecord, interviewEventId: string, applicationId: string): JsonRecord => {
+  const interviews = requireArray(account["interviews"], "interviews")
+  const interview = interviews.find((entry) => plain(entry) && entry["interviewEventId"] === interviewEventId)
+  if (!plain(interview)) throw new FixtureRejection(`unknown interview ${interviewEventId}`, "not_found", 404)
+  if (interview["applicationId"] !== applicationId) {
+    throw new FixtureRejection(`interview ${interviewEventId} does not belong to application ${applicationId}`, "not_found", 404)
+  }
+  return interview
+}
+
 interface PreparedFetch {
   readonly alias: string
   readonly method: string
@@ -1037,10 +1055,11 @@ const validateFetch = (request: SyntheticFetchRequest, context: SyntheticProvide
     const applicationId = requireString(body["applicationId"], "applicationId")
     const stages = requirePlain(account["stages"], "stages")
     if (!plain(stages[applicationId])) throw new FixtureRejection(`unknown application ${applicationId}`, "not_found", 404)
+    const interviewEventId = optionalString(body["interviewEventId"], "interviewEventId")
+    if (interviewEventId !== undefined) requireAccountInterview(account, interviewEventId, applicationId)
     const formDefinitionId = requireString(body["formDefinitionId"], "formDefinitionId")
     const form = formFor(account, formDefinitionId)
     const formFields = formFieldsOf(form)
-    const interviewEventId = optionalString(body["interviewEventId"], "interviewEventId")
     const userId = requireString(body["userId"], "userId")
     const onBehalfOf = headerMap["x-on-behalf-of"]
     if (onBehalfOf === undefined || onBehalfOf !== userId) {
@@ -1460,15 +1479,11 @@ const validateMcp = (call: SyntheticMcpCall, context: SyntheticProviderContext):
     const interviewers = requirePlain(account["aiInterviewers"], "aiInterviewers")
     requireExisting(interviewers, aiInterviewerId, "AI interviewer")
     if (args["reason"] !== undefined) requireString(args["reason"], "reason")
-    if (alias === "personal") {
-      return {
-        alias,
-        tool,
-        arguments: clone(args),
-        output: { data: { aiInterviewerId, versions: [{ versionId: PERSONAL_AI_VERSION, status: "draft" }] } },
-      }
-    }
-    return { alias, tool, arguments: clone(args), output: { data: { aiInterviewerId, versions: [{ versionId: AI_VERSION, status: "draft" }] } } }
+    const versions = requirePlain(account["aiVersions"], "aiVersions")
+    const owned = Object.entries(versions)
+      .filter(([, version]) => plain(version) && version["aiInterviewerId"] === aiInterviewerId)
+      .map(([versionId]) => ({ versionId, status: "draft" }))
+    return { alias, tool, arguments: clone(args), output: { data: { aiInterviewerId, versions: owned } } }
   }
   if (tool === "get_ai_screening_interview_analytics") {
     exactKeys(args, ["aiInterviewerId"], ["reason"], "get_ai_screening_interview_analytics arguments")
@@ -1516,6 +1531,7 @@ const validateMcp = (call: SyntheticMcpCall, context: SyntheticProviderContext):
     const interviewEventId = requireString(args["interviewEventId"], "interviewEventId")
     const stages = requirePlain(account["stages"], "stages")
     if (!plain(stages[applicationId])) throw new FixtureRejection(`unknown application ${applicationId}`, "not_found", 404)
+    requireAccountInterview(account, interviewEventId, applicationId)
     if (args["reason"] !== undefined) requireString(args["reason"], "reason")
     return {
       alias,
@@ -1546,6 +1562,12 @@ const validateMcp = (call: SyntheticMcpCall, context: SyntheticProviderContext):
     const replyToNoteId = optionalString(args["replyToNoteId"], "replyToNoteId")
     requireExisting(requirePlain(account["candidates"], "candidates"), candidateId, "candidate")
     const notes = requirePlain(account["notes"], "notes")
+    if (replyToNoteId !== undefined) {
+      const parent = requireExisting(notes, replyToNoteId, "note")
+      if (parent["candidateId"] !== candidateId) {
+        throw new FixtureRejection(`note ${replyToNoteId} does not belong to candidate ${candidateId}`, "not_found", 404)
+      }
+    }
     const noteId = nextRecordId(notes, "note-", 1, 4)
     const record: JsonRecord = {
       noteId,
@@ -1695,6 +1717,9 @@ const validateMcp = (call: SyntheticMcpCall, context: SyntheticProviderContext):
     const source = requireString(args["source"], "source")
     if (source !== "blank" && source !== "copy") throw new FixtureRejection("source must be blank or copy")
     const copyFromVersionId = optionalString(args["copyFromVersionId"], "copyFromVersionId")
+    if (source === "blank" && copyFromVersionId !== undefined) {
+      throw new FixtureRejection("copyFromVersionId is only valid with source copy")
+    }
     const label = optionalString(args["label"], "label")
     const allowAdditionalDraft = args["allowAdditionalDraft"] === undefined ? undefined : requireBoolean(args["allowAdditionalDraft"], "allowAdditionalDraft")
     requireExisting(requirePlain(account["aiInterviewers"], "aiInterviewers"), aiInterviewerId, "AI interviewer")
@@ -1709,7 +1734,11 @@ const validateMcp = (call: SyntheticMcpCall, context: SyntheticProviderContext):
         })
       if (from === undefined) throw new FixtureRejection(`unknown AI version ${String(copyFromVersionId)}`, "not_found", 404)
       const copied = requireExisting(versions, from, "AI version")
-      outline = clone(Array.isArray(copied["outline"]) ? (copied["outline"] as JsonRecord[]) : [])
+      if (copied["aiInterviewerId"] !== aiInterviewerId) {
+        throw new FixtureRejection(`AI version ${from} does not belong to AI interviewer ${aiInterviewerId}`, "not_found", 404)
+      }
+      if (!Array.isArray(copied["outline"])) throw new FixtureRejection(`AI version ${from} has no readable outline`)
+      outline = clone(copied["outline"] as JsonRecord[])
     }
     const versionId = nextRecordId(versions, "ver-", 3001, 0)
     const record: JsonRecord = {
@@ -1744,6 +1773,9 @@ const validateMcp = (call: SyntheticMcpCall, context: SyntheticProviderContext):
     const operations = validateOutlineOperations(args["operations"])
     const versions = requirePlain(account["aiVersions"], "aiVersions")
     const version = requireExisting(versions, versionId, "AI version")
+    const owner = requireString(version["aiInterviewerId"], "AI version aiInterviewerId")
+    requireExisting(requirePlain(account["aiInterviewers"], "aiInterviewers"), owner, "AI interviewer")
+    if (!Array.isArray(version["outline"])) throw new FixtureRejection(`AI version ${versionId} has no readable outline`)
     const outline = applyOutline(version, operations)
     return {
       alias,
