@@ -6,12 +6,17 @@
  * compared with its declared before/after state transition and exact response, and refused calls prove full ordered
  * boundary traces, attempt counting separate from application, caller-value preservation and sibling isolation.
  */
-import { type SyntheticProviderFixtureSpec, syntheticProviderFixture } from "@we-the-rebel-alliance/plugin-contract/kit"
+import { appendFileSync, cpSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { dirname, join } from "node:path"
+import { fileURLToPath, pathToFileURL } from "node:url"
+import { isTrustedSyntheticFixture, type SyntheticProviderFixtureSpec, syntheticProviderFixture } from "@we-the-rebel-alliance/plugin-contract/kit"
 import { describe, expect, test } from "vitest"
 import {
   APPLICATION,
   CANDIDATE,
   createFixture,
+  createFixtureWithControls,
   EVENT,
   FIXTURE_REFERENCE,
   FORM,
@@ -45,6 +50,84 @@ const contextFor = (
     effects.push(clone(effect))
   },
 })
+
+const frozenPublicData = (value: unknown, seen = new WeakSet<object>()): boolean => {
+  if (value === null) return true
+  const kind = typeof value
+  if (kind === "string" || kind === "number" || kind === "boolean") return true
+  if (kind !== "object") return false
+  const object = value as object
+  if (seen.has(object)) return true
+  seen.add(object)
+  if (!Object.isFrozen(object)) return false
+  if (Array.isArray(value)) {
+    if (Object.keys(value).length !== value.length) return false
+    return Reflect.ownKeys(value).every((key) => {
+      if (key === "length") return true
+      if (typeof key !== "string" || !/^(0|[1-9]\d*)$/.test(key)) return false
+      const descriptor = Object.getOwnPropertyDescriptor(value, key)
+      return (
+        descriptor !== undefined &&
+        Object.hasOwn(descriptor, "value") &&
+        descriptor.enumerable === true &&
+        descriptor.writable === false &&
+        descriptor.configurable === false &&
+        frozenPublicData(descriptor.value, seen)
+      )
+    })
+  }
+  const prototype = Object.getPrototypeOf(object)
+  if (prototype !== Object.prototype && prototype !== null) return false
+  return Reflect.ownKeys(object).every((key) => {
+    if (typeof key !== "string") return false
+    const descriptor = Object.getOwnPropertyDescriptor(object, key)
+    return (
+      descriptor !== undefined &&
+      Object.hasOwn(descriptor, "value") &&
+      descriptor.enumerable === true &&
+      descriptor.writable === false &&
+      descriptor.configurable === false &&
+      frozenPublicData(descriptor.value, seen)
+    )
+  })
+}
+
+interface LoadedGraph {
+  readonly mod: {
+    readonly syntheticProviderFixture: (spec: unknown) => ReturnType<typeof syntheticProviderFixture>
+    readonly isTrustedSyntheticFixture: (value: unknown) => boolean
+  }
+  readonly observe?: (fixture: unknown) => {
+    readonly serialized: Record<string, unknown>
+    readonly adapters: {
+      readonly fetch?: (request: unknown, context: unknown) => unknown
+      readonly answerAsk?: (ask: { readonly action: string; readonly resources: readonly string[]; readonly probe: string }) => unknown
+      readonly mcpCall?: (call: unknown, context: unknown) => unknown
+    }
+  }
+}
+
+const loadDistributionGraph = async (root: string, name: string, instrument: boolean): Promise<LoadedGraph> => {
+  const dist = dirname(fileURLToPath(import.meta.resolve("@we-the-rebel-alliance/plugin-contract/conformance")))
+  const directory = join(root, name)
+  cpSync(dist, directory, { recursive: true })
+  const chunks = join(directory, "chunks")
+  const files = readdirSync(chunks)
+    .filter((entry) => entry.endsWith(".js"))
+    .map((entry) => join(chunks, entry))
+  const entries = files.filter((file) => readFileSync(file, "utf8").includes("function serializeSyntheticFixture("))
+  expect(entries).toHaveLength(1)
+  if (instrument) appendFileSync(entries[0]!, "\nexport {serializeSyntheticFixture as observeRealFixture}\n")
+  const mod = (await import(pathToFileURL(join(directory, "conformance.js")).href)) as LoadedGraph["mod"]
+  const observe = instrument
+    ? (
+        (await import(pathToFileURL(entries[0]!).href)) as {
+          readonly observeRealFixture: LoadedGraph["observe"]
+        }
+      ).observeRealFixture
+    : undefined
+  return { mod, observe }
+}
 
 interface FetchRequestFixture {
   readonly url: string
@@ -119,61 +202,102 @@ const validSubmitBody = (applicationId = APPLICATION) => ({
 })
 
 describe("the synthetic fixture identity and immutable reference", () => {
-  test("captures the reference before invoking a separately loaded public factory and compares its trusted result", async () => {
+  test("captures the reference before one factory call and compares a separately loaded genuine public graph and its observed adapters", async () => {
     const referenceBefore = clone(FIXTURE_REFERENCE)
     expect(Object.isFrozen(FIXTURE_REFERENCE)).toBe(true)
     expect(Object.isFrozen(FIXTURE_REFERENCE.state)).toBe(true)
     expect(Object.isFrozen(FIXTURE_REFERENCE.expectedEffects)).toBe(true)
-    const resolved = import.meta.resolve("@we-the-rebel-alliance/plugin-contract/conformance")
-    const separatelyLoaded = (await import(`${resolved}?separate=ashby-fixture`)) as {
-      readonly syntheticProviderFixture: (spec: unknown) => ReturnType<typeof syntheticProviderFixture>
+    const root = mkdtempSync(join(tmpdir(), "ashby-fixture-graph-"))
+    try {
+      const clean = await loadDistributionGraph(root, "clean", false)
+      const probe = await loadDistributionGraph(root, "probe", true)
+      expect(clean.mod.syntheticProviderFixture).not.toBe(syntheticProviderFixture)
+      expect(probe.mod.syntheticProviderFixture).not.toBe(syntheticProviderFixture)
+
+      const local = createFixture()
+      expect(isTrustedSyntheticFixture(local)).toBe(true)
+      expect(frozenPublicData(local)).toBe(true)
+
+      for (const loaded of [clean, probe]) {
+        let calls = 0
+        let argumentCount = -1
+        let capturedSpec: Record<string, unknown> | undefined
+        const fixture = createFixture((...args: unknown[]) => {
+          calls += 1
+          argumentCount = args.length
+          capturedSpec = args[0] as Record<string, unknown>
+          return loaded.mod.syntheticProviderFixture(capturedSpec)
+        })
+        expect(calls).toBe(1)
+        expect(argumentCount).toBe(1)
+        expect(loaded.mod.isTrustedSyntheticFixture(fixture)).toBe(true)
+        expect(isTrustedSyntheticFixture(fixture)).toBe(false)
+        expect(fixture.plugin).toBe(PLUGIN)
+        expect(fixture.plugin).toBe(referenceBefore.plugin)
+        expect(fixture.accounts).toEqual(referenceBefore.accounts)
+        expect(fixture.state).toEqual(referenceBefore.state)
+        expect(fixture.inputs).toEqual(referenceBefore.inputs)
+        expect(fixture.expectedEffects).toEqual(referenceBefore.expectedEffects)
+        expect(frozenPublicData(fixture)).toBe(true)
+        expect(capturedSpec).toBeDefined()
+        expect(capturedSpec!.plugin).toBe(referenceBefore.plugin)
+        expect(capturedSpec!.accounts).toEqual(referenceBefore.accounts)
+        expect(capturedSpec!.state).toEqual(referenceBefore.state)
+        expect(capturedSpec!.inputs).toEqual(referenceBefore.inputs)
+        expect(capturedSpec!.expectedEffects).toEqual(referenceBefore.expectedEffects)
+        expect(Object.isExtensible(capturedSpec!)).toBe(false)
+        const originals = fixtureAdapters(fixture)
+        const capturedMcp = capturedSpec!.mcp as { readonly tools: readonly unknown[]; readonly call: unknown }
+        expect(capturedSpec!.fetch).toBe(originals.fetch)
+        expect(capturedMcp.call).toBe(originals.mcpCall)
+        expect(capturedSpec!.answerAsk).toBe(originals.answerAsk)
+        expect(capturedMcp.tools).toHaveLength(22)
+
+        if (loaded.observe !== undefined) {
+          const observed = loaded.observe(fixture)
+          expect(observed).toBeDefined()
+          const serialized = observed!.serialized
+          expect(serialized.plugin).toBe(referenceBefore.plugin)
+          expect(serialized.accounts).toEqual(referenceBefore.accounts)
+          expect(serialized.state).toEqual(referenceBefore.state)
+          expect(serialized.inputs).toEqual(referenceBefore.inputs)
+          expect(serialized.expectedEffects).toEqual(referenceBefore.expectedEffects)
+          expect(serialized.mcpTools).toEqual(referenceBefore.mcpTools)
+          expect(serialized.hasFetch).toBe(true)
+          expect(serialized.hasAnswerAsk).toBe(true)
+          expect(serialized.hasMcp).toBe(true)
+          expect(serialized.hasMcpCall).toBe(true)
+          expect(observed!.adapters.fetch).toBe(originals.fetch)
+          expect(observed!.adapters.answerAsk).toBe(originals.answerAsk)
+          expect(observed!.adapters.mcpCall).toBe(originals.mcpCall)
+          expect(observed!.adapters.answerAsk!({ action: "ashby.commit_note", resources: ["work:*"], probe: "refusal" })).toBe("deny")
+          expect(observed!.adapters.answerAsk!({ action: "ashby.commit_note", resources: ["work:*"], probe: "approval" })).toBe("approve")
+          const state = clone(FIXTURE_REFERENCE.state) as Record<string, unknown>
+          const effects: unknown[] = []
+          const context = contextFor(state, "work", effects as never[])
+          const note = FIXTURE_REFERENCE.mcpTools.find((tool) => tool.name === "add_note_to_candidate")!
+          const output = await observed!.adapters.mcpCall!(
+            { server: "ashby-work", account: "work", tool: "add_note_to_candidate", arguments: clone(note.arguments) },
+            context,
+          )
+          expect(output).toEqual(FIXTURE_REFERENCE.responses.mcp.add_note_to_candidate)
+          assertExpectedTransition(
+            FIXTURE_REFERENCE.state as Record<string, unknown>,
+            context.state as Record<string, unknown>,
+            FIXTURE_REFERENCE.expectedEffects["mcp:add_note_to_candidate"].state,
+          )
+          expect(effects).toHaveLength(1)
+          const fetchContext = contextFor(clone(FIXTURE_REFERENCE.state), "work", [] as never[])
+          const response = await observed!.adapters.fetch!(fetchRequest("feedbackFormDefinition.info", { feedbackFormDefinitionId: FORM }), fetchContext)
+          expect(response).toEqual({ status: 200, body: FIXTURE_REFERENCE.responses.fetch.work["feedbackFormDefinition.info"] })
+        }
+      }
+      expect(FIXTURE_REFERENCE).toEqual(referenceBefore)
+      expect(local).not.toBe(createFixture())
+    } finally {
+      rmSync(root, { recursive: true, force: true })
     }
-    let calls = 0
-    let captured: Record<string, unknown> | undefined
-    const fixture = createFixture((spec) => {
-      calls += 1
-      const extended = spec as unknown as {
-        readonly fetch?: unknown
-        readonly mcp: { readonly tools: unknown; readonly call?: unknown }
-        readonly answerAsk: (ask: { readonly probe: string }) => string
-      }
-      captured = {
-        plugin: spec.plugin,
-        accounts: clone(spec.accounts),
-        state: clone(spec.state),
-        inputs: clone(spec.inputs),
-        expectedEffects: clone(spec.expectedEffects),
-        hasFetch: typeof extended.fetch === "function",
-        mcpTools: clone(extended.mcp.tools),
-        hasMcpCall: typeof extended.mcp.call === "function",
-        answerRefusal: extended.answerAsk({ probe: "refusal" }),
-        answerApproval: extended.answerAsk({ probe: "approval" }),
-      }
-      return separatelyLoaded.syntheticProviderFixture(spec)
-    })
-    expect(calls).toBe(1)
-    expect(fixture.plugin).toBe(PLUGIN)
-    expect(fixture.plugin).toBe(referenceBefore.plugin)
-    expect(fixture.accounts).toEqual(referenceBefore.accounts)
-    expect(fixture.state).toEqual(referenceBefore.state)
-    expect(fixture.inputs).toEqual(referenceBefore.inputs)
-    expect(fixture.expectedEffects).toEqual(referenceBefore.expectedEffects)
-    expect(captured).toEqual({
-      plugin: referenceBefore.plugin,
-      accounts: referenceBefore.accounts,
-      state: referenceBefore.state,
-      inputs: referenceBefore.inputs,
-      expectedEffects: referenceBefore.expectedEffects,
-      hasFetch: true,
-      mcpTools: referenceBefore.mcpTools,
-      hasMcpCall: true,
-      answerRefusal: "deny",
-      answerApproval: "approve",
-    })
-    expect(FIXTURE_REFERENCE).toEqual(referenceBefore)
-    expect(fixture).not.toBe(createFixture())
-    expect(createFixture().plugin).toBe(PLUGIN)
-  })
+  }, 30_000)
 
   test("keeps newer-kit options and controlled MCP status opt-in without changing the pinned base identity", () => {
     const options = { oauth: { redirectUri: "https://client.example.test/connected" } }
@@ -181,14 +305,20 @@ describe("the synthetic fixture identity and immutable reference", () => {
       "ashby-work": { status: "failed" as const, error: "synthetic failure" },
       "ashby-personal": { status: "connected" as const },
     }
+    let calls = 0
+    let argumentCount = 0
     let capturedOptions: unknown
     let capturedStatus: unknown
-    const fixture = createFixture({ options, mcpStatus }, (spec) => {
-      const extended = spec as unknown as { readonly options?: unknown; readonly mcpStatus?: unknown }
-      capturedOptions = extended.options
-      capturedStatus = extended.mcpStatus
-      return syntheticProviderFixture(spec as SyntheticProviderFixtureSpec)
+    const fixture = createFixtureWithControls({ options, mcpStatus }, (...args: unknown[]) => {
+      calls += 1
+      argumentCount = args.length
+      const spec = args[0] as Record<string, unknown>
+      capturedOptions = spec.options
+      capturedStatus = spec.mcpStatus
+      return syntheticProviderFixture(spec as unknown as SyntheticProviderFixtureSpec)
     })
+    expect(calls).toBe(1)
+    expect(argumentCount).toBe(1)
     expect(fixture.plugin).toBe(PLUGIN)
     expect(capturedOptions).toEqual(options)
     expect(capturedStatus).toEqual(mcpStatus)
@@ -197,20 +327,166 @@ describe("the synthetic fixture identity and immutable reference", () => {
     expect(fixture.expectedEffects).toEqual(FIXTURE_REFERENCE.expectedEffects)
   })
 
-  test("rejects an untrusted factory result or a result whose plugin identity differs from the reference", () => {
-    expect(() => createFixture((() => ({ kind: "synthetic-provider-fixture", plugin: PLUGIN })) as never)).toThrow(/SYNTHETIC_FIXTURE_UNTRUSTED/)
-    expect(() =>
-      createFixture((spec) =>
+  test("rejects substituted or malformed public fixture results and leaves the original spec intact", () => {
+    const reference = clone(FIXTURE_REFERENCE)
+    const checkOriginal = (spec: Record<string, unknown> | undefined): void => {
+      expect(spec).toBeDefined()
+      expect(spec!.plugin).toBe(reference.plugin)
+      expect(spec!.accounts).toEqual(reference.accounts)
+      expect(spec!.state).toEqual(reference.state)
+      expect(spec!.inputs).toEqual(reference.inputs)
+      expect(spec!.expectedEffects).toEqual(reference.expectedEffects)
+      expect(Object.isExtensible(spec!)).toBe(false)
+    }
+    const mutations: Record<string, (spec: Record<string, unknown>) => unknown> = {
+      identity: (spec) => syntheticProviderFixture({ ...spec, plugin: "wrong-fixture-name" } as never),
+      state: (spec) => syntheticProviderFixture({ ...spec, state: { ...(spec.state as object), unexpected: true } } as never),
+      inputs: (spec) => syntheticProviderFixture({ ...spec, inputs: { ...(spec.inputs as object), extra_method: {} } } as never),
+      uncertain: (spec) => syntheticProviderFixture({ ...spec, uncertain: { method: "unexpected_method" } } as never),
+      accounts: (spec) => syntheticProviderFixture({ ...spec, accounts: [{ alias: "unrelated" }] } as never),
+      effects: (spec) =>
         syntheticProviderFixture({
-          plugin: "other",
-          accounts: spec.accounts,
-          state: spec.state,
-          inputs: spec.inputs,
-          expectedEffects: spec.expectedEffects,
+          ...spec,
+          expectedEffects: {
+            ...(spec.expectedEffects as object),
+            extra_method: { operation: "unrelated", account: "work", target: "wrong", state: { path: ["wrong"], after: 1 } },
+          },
+        } as never),
+    }
+    for (const mutate of Object.values(mutations)) {
+      let calls = 0
+      let originalSpec: Record<string, unknown> | undefined
+      expect(() =>
+        createFixture((spec) => {
+          calls += 1
+          originalSpec = spec as unknown as Record<string, unknown>
+          return mutate(originalSpec) as never
         }),
-      ),
-    ).toThrow(/does not match reference/)
+      ).toThrow()
+      expect(calls).toBe(1)
+      checkOriginal(originalSpec)
+    }
+    const hidden: Record<string, (copy: Record<string, unknown>) => Record<string, unknown>> = {
+      "null-accounts": (copy) => {
+        copy.accounts = null
+        return copy
+      },
+      "hidden-uncertain": (copy) => {
+        Object.defineProperty(copy, "uncertain", { value: Object.freeze({ method: "extra" }) })
+        return copy
+      },
+      "extra-field": (copy) => {
+        copy.extra = null
+        return copy
+      },
+      "hidden-symbol": (copy) => {
+        Object.defineProperty(copy, Symbol("extra"), { value: true })
+        return copy
+      },
+    }
+    for (const mutate of Object.values(hidden)) {
+      let calls = 0
+      let originalSpec: Record<string, unknown> | undefined
+      expect(() =>
+        createFixture((spec) => {
+          calls += 1
+          originalSpec = spec as unknown as Record<string, unknown>
+          const copy = { ...syntheticProviderFixture(spec) } as Record<string, unknown>
+          return Object.freeze(mutate(copy)) as never
+        }),
+      ).toThrow()
+      expect(calls).toBe(1)
+      checkOriginal(originalSpec)
+    }
+    expect(() => createFixture((() => ({ kind: "synthetic-provider-fixture", plugin: PLUGIN })) as never)).toThrow(/not frozen/)
   })
+
+  test("caller-side observation fails on substituted callbacks, tools, uncertainty or ownership while the original spec stays intact", async () => {
+    const root = mkdtempSync(join(tmpdir(), "ashby-fixture-observe-"))
+    try {
+      const probe = await loadDistributionGraph(root, "probe", true)
+      const rebuild = (spec: Record<string, unknown>, overrides: Record<string, unknown>): Record<string, unknown> => ({
+        plugin: spec.plugin,
+        accounts: spec.accounts,
+        state: spec.state,
+        inputs: spec.inputs,
+        expectedEffects: spec.expectedEffects,
+        fetch: spec.fetch,
+        mcp: spec.mcp,
+        answerAsk: spec.answerAsk,
+        ...overrides,
+      })
+      const badFetch = () => ({ status: 200, body: {} })
+      const badAsk = () => "deny"
+      const badMcp = () => null
+      const callbackCases: readonly [string, Record<string, unknown>][] = [
+        ["fetch", { fetch: badFetch }],
+        ["answerAsk", { answerAsk: badAsk }],
+      ]
+      for (const [name, override] of callbackCases) {
+        let originalSpec: Record<string, unknown> | undefined
+        const fixture = createFixture((spec) => {
+          originalSpec = spec as unknown as Record<string, unknown>
+          return probe.mod.syntheticProviderFixture(rebuild(originalSpec, override))
+        })
+        expect(probe.mod.isTrustedSyntheticFixture(fixture)).toBe(true)
+        const observed = probe.observe!(fixture)
+        const originals = fixtureAdapters(fixture)
+        expect(originals.fetch).toBe(originalSpec!.fetch)
+        if (name === "fetch") {
+          expect(observed.adapters.fetch).toBe(badFetch)
+          expect(observed.adapters.fetch).not.toBe(originals.fetch)
+          expect(() => expect(observed.adapters.fetch).toBe(originals.fetch)).toThrow()
+        } else {
+          expect(observed.adapters.answerAsk).toBe(badAsk)
+          expect(observed.adapters.answerAsk).not.toBe(originals.answerAsk)
+          expect(observed.adapters.answerAsk!({ action: "ashby.commit_note", resources: ["work:*"], probe: "approval" })).toBe("deny")
+          expect(() => expect(observed.adapters.answerAsk).toBe(originals.answerAsk)).toThrow()
+        }
+        expect(originalSpec!.fetch).toBe(originals.fetch)
+        expect(originalSpec!.answerAsk).toBe(originals.answerAsk)
+      }
+      const toolsSpec = (spec: Record<string, unknown>): Record<string, unknown> => {
+        const mcp = spec.mcp as { readonly call: unknown }
+        return rebuild(spec, { mcp: { tools: [], call: mcp.call } })
+      }
+      let originalToolsSpec: Record<string, unknown> | undefined
+      const toolsFixture = createFixture((spec) => {
+        originalToolsSpec = spec as unknown as Record<string, unknown>
+        return probe.mod.syntheticProviderFixture(toolsSpec(originalToolsSpec))
+      })
+      const observedTools = probe.observe!(toolsFixture)
+      expect(observedTools.serialized.mcpTools).toEqual([])
+      expect(() => expect(observedTools.serialized.mcpTools).toEqual(FIXTURE_REFERENCE.mcpTools)).toThrow()
+      expect((originalToolsSpec!.mcp as { readonly tools: readonly unknown[] }).tools).toHaveLength(22)
+      expect(fixtureAdapters(toolsFixture).mcpCall).toBe((originalToolsSpec!.mcp as { readonly call: unknown }).call)
+
+      let originalSpec: Record<string, unknown> | undefined
+      const noCallback = createFixture((spec) => {
+        originalSpec = spec as unknown as Record<string, unknown>
+        return probe.mod.syntheticProviderFixture(rebuild(originalSpec, { fetch: badFetch, answerAsk: badAsk, mcp: { tools: [], call: badMcp } }))
+      })
+      const observedNo = probe.observe!(noCallback)
+      expect(observedNo.adapters.fetch).toBe(badFetch)
+      expect(observedNo.adapters.answerAsk).toBe(badAsk)
+      expect(observedNo.adapters.mcpCall).toBe(badMcp)
+      const originalsNo = fixtureAdapters(noCallback)
+      expect(observedNo.adapters.fetch).not.toBe(originalsNo.fetch)
+      expect(observedNo.adapters.answerAsk).not.toBe(originalsNo.answerAsk)
+      expect(observedNo.adapters.mcpCall).not.toBe(originalsNo.mcpCall)
+
+      expect(() =>
+        createFixture((spec) => probe.mod.syntheticProviderFixture(rebuild(spec as unknown as Record<string, unknown>, { uncertain: { method: "extra" } }))),
+      ).toThrow(/unexpected own field uncertain/)
+
+      const local = createFixture((spec) => syntheticProviderFixture(spec))
+      expect(isTrustedSyntheticFixture(local)).toBe(true)
+      expect(probe.mod.isTrustedSyntheticFixture(local)).toBe(false)
+      expect(() => expect(probe.mod.isTrustedSyntheticFixture(local)).toBe(true)).toThrow()
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  }, 30_000)
 
   test("declares the 22 MCP tools and exact mutating flags beside the provider mutations", () => {
     expect(FIXTURE_REFERENCE.mcpTools).toHaveLength(22)
@@ -401,6 +677,99 @@ describe("positive inputs, exact responses and state transitions", () => {
     expect(submitted).toEqual({ status: 200, body: FIXTURE_REFERENCE.responses.fetch.personal["applicationFeedback.submit"] })
     expect(context.state["work"]).toEqual(FIXTURE_REFERENCE.state.work)
     expect(context.state["personal"]).not.toEqual(FIXTURE_REFERENCE.state.personal)
+  })
+})
+
+describe("directory pagination and scorecard submission validation", () => {
+  test("accepts actual paginated directory requests and rejects malformed pagination without state changes", async () => {
+    const fixture = createFixture()
+    const adapters = fixtureAdapters(fixture)
+    const initial = clone(FIXTURE_REFERENCE.state) as Record<string, unknown>
+    const effects: unknown[] = []
+    const context = contextFor(initial, "work", effects as never[])
+    const requests = [
+      ["candidate.list", { cursor: "start", limit: 100 }, "candidate.list"],
+      ["job.list", { cursor: "start", limit: 100 }, "job.list"],
+      ["feedbackFormDefinition.list", { includeArchived: true, cursor: "start", limit: 100 }, "feedbackFormDefinition.list"],
+    ] as const
+    for (const [method, body, key] of requests) {
+      const response = await adapters.fetch(fetchRequest(method, body) as never, context as never)
+      expect(response).toEqual({ status: 200, body: FIXTURE_REFERENCE.responses.fetch.work[key] })
+    }
+    expect(context.state).toEqual(initial)
+    expect(effects).toEqual([])
+    let trace = fixtureTrace(fixture)
+    expect(trace.applications).toEqual([])
+    expect(trace.attempts).toHaveLength(3)
+    expect(trace.attempts.every((attempt) => attempt.accepted && !attempt.applied)).toBe(true)
+
+    const malformed: readonly [string, Record<string, unknown>][] = [
+      ["candidate.list", {}],
+      ["candidate.list", { cursor: "start" }],
+      ["candidate.list", { cursor: "start", limit: 0 }],
+      ["candidate.list", { cursor: "start", limit: 101 }],
+      ["candidate.list", { cursor: "", limit: 100 }],
+      ["candidate.list", { cursor: "start", limit: 100, extra: null }],
+      ["job.list", { cursor: "start", limit: "100" }],
+      ["feedbackFormDefinition.list", { cursor: "start", limit: 100 }],
+      ["feedbackFormDefinition.list", { includeArchived: true, cursor: "start", limit: 100, extra: null }],
+      ["feedbackFormDefinition.list", { includeArchived: null, cursor: "start", limit: 100 }],
+    ]
+    for (const [method, body] of malformed) {
+      const response = await adapters.fetch(fetchRequest(method, body) as never, context as never)
+      expect(response).toMatchObject({ status: 400, body: { success: false } })
+    }
+    expect(context.state).toEqual(initial)
+    expect(effects).toEqual([])
+    trace = fixtureTrace(fixture)
+    expect(trace.applications).toEqual([])
+    expect(trace.attempts).toHaveLength(3 + malformed.length)
+    expect(trace.attempts.slice(3).every((attempt) => !attempt.accepted && !attempt.applied && attempt.rejected !== undefined)).toBe(true)
+  })
+
+  test("rejects empty, incomplete and malformed scorecard submissions without writing", async () => {
+    const fixture = createFixture()
+    const adapters = fixtureAdapters(fixture)
+    const initial = clone(FIXTURE_REFERENCE.state) as Record<string, unknown>
+    const effects: unknown[] = []
+    const context = contextFor(initial, "work", effects as never[])
+    const base = validSubmitBody()
+    const fieldSubmissions = base.feedbackForm.fieldSubmissions
+    const malformed: readonly Record<string, unknown>[] = [
+      { ...base, feedbackForm: { fieldSubmissions: [] } },
+      { ...base, feedbackForm: { fieldSubmissions: [fieldSubmissions[1]] } },
+      { ...base, feedbackForm: { fieldSubmissions: [fieldSubmissions[0], fieldSubmissions[0]] } },
+      { ...base, feedbackForm: { fieldSubmissions: [fieldSubmissions[0], { path: "unknown_field", value: { type: "text/plain", value: "x" } }] } },
+      { ...base, feedbackForm: { fieldSubmissions: [{ path: "technical_score", value: { score: 0 } }, fieldSubmissions[1]] } },
+      { ...base, feedbackForm: { fieldSubmissions: [{ path: "technical_score", value: { score: null } }, fieldSubmissions[1]] } },
+      { ...base, feedbackForm: { fieldSubmissions: [fieldSubmissions[0], { path: "feedback", value: { type: "text/plain", value: null } }] } },
+      { ...base, feedbackForm: { fieldSubmissions: [fieldSubmissions[0], { ...fieldSubmissions[1], extra: null }] } },
+      { ...base, feedbackForm: { fieldSubmissions: "not-an-array" } },
+    ]
+    for (const body of malformed) {
+      const response = await adapters.fetch(submitRequest(body) as never, context as never)
+      expect(response).toMatchObject({ status: 400, body: { success: false } })
+      expect(context.state).toEqual(initial)
+      expect(effects).toEqual([])
+    }
+    let trace = fixtureTrace(fixture)
+    expect(trace.applications).toEqual([])
+    expect(trace.attempts).toHaveLength(malformed.length)
+    expect(trace.attempts.every((attempt) => !attempt.accepted && !attempt.applied && attempt.rejected !== undefined)).toBe(true)
+
+    const success = await adapters.fetch(submitRequest(base) as never, context as never)
+    expect(success).toEqual({ status: 200, body: FIXTURE_REFERENCE.responses.fetch.work["applicationFeedback.submit"] })
+    assertExpectedTransition(initial, context.state, FIXTURE_REFERENCE.expectedEffects.submit_scorecard.state)
+    expect(effects).toHaveLength(1)
+    trace = fixtureTrace(fixture)
+    expect(trace.attempts).toHaveLength(malformed.length + 1)
+    expect(trace.applications).toHaveLength(1)
+    expect(trace.applications[0]).toMatchObject({
+      attemptSeq: malformed.length + 1,
+      operation: "applicationFeedback.submit",
+      account: "work",
+      target: APPLICATION,
+    })
   })
 })
 

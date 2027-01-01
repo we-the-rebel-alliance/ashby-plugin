@@ -809,11 +809,28 @@ export async function startPackedHost(
       control.credentials.set(alias, credential)
     },
     async call(method, input, decision = "approve") {
+      const failure = (cause: unknown): RpcAnswer => {
+        const error = cause as {
+          readonly type?: unknown
+          readonly code?: unknown
+          readonly message?: unknown
+          readonly data?: { readonly code?: unknown }
+        }
+        const code =
+          typeof error?.data?.code === "string"
+            ? error.data.code
+            : typeof error?.code === "string"
+              ? error.code
+              : typeof error?.type === "string"
+                ? error.type
+                : "UNAVAILABLE"
+        return { ok: false, code, message: typeof error?.message === "string" ? error.message : String(cause) }
+      }
       let done = false
       const seen = new Set<string>()
       const loop = (async () => {
         while (!done) {
-          const listed = await host.permission.list({ sessionID: session.id }).catch(() => [])
+          const listed = await host.permission.list({ sessionID: session.id })
           const rows = Array.isArray(listed)
             ? listed
             : listed && Array.isArray((listed as { data?: unknown[] }).data)
@@ -828,46 +845,54 @@ export async function startPackedHost(
             const resources = Array.isArray(request.resources) ? request.resources.filter((entry): entry is string => typeof entry === "string") : []
             asked.push({ requestID: request.id, action, resources, decision })
             backend.trace.push(`permission:request:${request.id}:${action}:${resources.join(",")}`)
-            await host.permission
-              .reply({
+            try {
+              await host.permission.reply({
                 sessionID: session.id,
                 requestID: request.id,
                 decision: decision === "approve" ? "once" : "reject",
                 ...(decision === "deny" ? { message: "The synthetic fixture denied this ask." } : {}),
               })
-              .catch(() => undefined)
+            } catch (error) {
+              backend.trace.push(`permission:reply-error:${request.id}`)
+              throw error
+            }
             backend.trace.push(`permission:decision:${request.id}:${decision}`)
           }
           if (!done) await new Promise((resolve) => setTimeout(resolve, 2))
         }
       })()
-      try {
-        const answer = (await host.rpc.call({
+      const loopOutcome = loop.then(
+        () => ({ kind: "loop-done" as const }),
+        (error: unknown) => ({ kind: "loop-error" as const, error }),
+      )
+      const rpc = host.rpc
+        .call({
           rpcID: "ashby",
           method,
           input: { sessionID: session.id, input },
           location: { directory },
-        })) as { readonly output?: unknown }
-        return { ok: true, output: answer?.output }
-      } catch (cause) {
-        const error = cause as {
-          readonly type?: unknown
-          readonly code?: unknown
-          readonly message?: unknown
-          readonly data?: { readonly code?: unknown }
+        })
+        .then(
+          (answer: unknown) => ({ kind: "rpc-ok" as const, answer: answer as { readonly output?: unknown } }),
+          (cause: unknown) => ({ kind: "rpc-error" as const, cause }),
+        )
+      try {
+        const outcome = await Promise.race([rpc, loopOutcome])
+        done = true
+        const loopFinal = await loopOutcome
+        const replyError =
+          outcome.kind === "loop-error" ? outcome.error : loopFinal.kind === "loop-error" && outcome.kind === "rpc-ok" ? loopFinal.error : undefined
+        if (replyError !== undefined) {
+          const message = replyError instanceof Error ? replyError.message : String(replyError)
+          return { ok: false, code: "UNAVAILABLE", message: `permission reply failed: ${message}` }
         }
-        const code =
-          typeof error.data?.code === "string"
-            ? error.data.code
-            : typeof error.code === "string"
-              ? error.code
-              : typeof error.type === "string"
-                ? error.type
-                : "UNAVAILABLE"
-        return { ok: false, code, message: typeof error.message === "string" ? error.message : String(cause) }
+        if (outcome.kind === "rpc-error") return failure(outcome.cause)
+        if (outcome.kind !== "rpc-ok") return { ok: false, code: "UNAVAILABLE", message: "the permission loop stopped before the RPC answered" }
+        return { ok: true, output: outcome.answer?.output }
+      } catch (cause) {
+        return failure(cause)
       } finally {
         done = true
-        await loop.catch(() => undefined)
       }
     },
     async close() {

@@ -85,23 +85,30 @@ import checks.
 
 ## Programmatic synthetic fixture for issue #236
 
-`test/conformance/synthetic-fixture.ts` exports `createFixture(factory = syntheticProviderFixture)` and an opt-in
-controls overload for newer-kit `options` and `mcpStatus`. It builds one trusted fixture for the `ashby` plugin with two
-synthetic aliases (`work` and `personal`), exact positive inputs, 17 provider `expectedEffects` (the nine remote commits
-and all eight mutating MCP tools), exact expected responses, the 22 MCP tool declarations and strict fetch and MCP
-adapters. The immutable `FIXTURE_REFERENCE` is captured before the supplied factory runs, the factory result is compared
-with it including the plugin identity, and the fixture keeps full ordered attempt traces apart from applied effects.
-`test/conformance/synthetic-fixture.test.ts` exercises a separately loaded public factory, refusal before success and
-after an applied write, explicit nulls, extra fields, wrong aliases and foreign servers; it is a direct fixture test, not
-a generic `runConformance` pass.
+`test/conformance/synthetic-fixture.ts` exports `createFixture(factory = syntheticProviderFixture)`, which invokes the
+supplied public factory once with the spec as its sole argument, plus `createFixtureWithControls(controls, factory)` for
+opt-in newer-kit `options` and `mcpStatus`. It builds one fixture for the `ashby` plugin with two synthetic aliases (`work`
+and `personal`), exact positive inputs, 17 provider `expectedEffects` (the nine remote commits and all eight mutating MCP
+tools), exact expected responses, the 22 MCP tool declarations and strict fetch and MCP adapters. The immutable
+`FIXTURE_REFERENCE` is captured before the factory runs; the returned public fixture is checked for exact own frozen data
+descriptors, plugin identity, reference data and allowed newer-kit defaults, while trust is deliberately left to the
+caller's matching public verifier because each module graph owns its own private WeakMap. The fixture keeps full ordered
+attempt traces apart from applied effects, accepts actual paginated directory requests, and rejects empty, incomplete or
+malformed scorecard submissions without writing. `test/conformance/synthetic-fixture.test.ts` exercises a separately
+loaded clean public graph and a disposable instrumented copy exposing its own serialization, compares returned adapter
+identity and MCP declarations, exercises the actual callbacks, tests caller-side callback, tool, uncertainty and ownership
+substitution failures, and checks refusal before success, after an applied write, explicit nulls, extra fields, wrong
+aliases and foreign servers. It is a direct fixture test, not a generic `runConformance` pass.
 
 `test/host/synthetic-fixture-proof.test.ts` proves the ten actions including revoke and scorecard on both packed entries
-through the real SDK RPC door with fresh permission requests and exact action/resources, no provider dispatch before a
-decision, actual approval and replay without a second attempt. It also proves dynamic account additions, refusals,
-removals, persisted storage and the full registration set across reopened hosts with sibling identities intact, and
-owned event continuation over two nonempty pages, a wrong alias and wrong owner refusal, an exact terminal empty page
-and a newly added row after further restarts while preserving the actual time filter. Synthetic fixture results remain
-distinct from real provider or workflow qualification.
+through the real SDK RPC door, observing state before each preview and comparing exact preview and approved requests,
+complete answers, effect targets and full backend state, with fresh permission requests and exact action/resources, no
+provider dispatch before a decision, actual approval and replay without a second attempt, and complete revoked-alias and
+sibling account state. It also proves dynamic account additions, refusals, removals, persisted storage and the full
+registration set across reopened hosts, reopening immediately after each refusal before a fresh addition or removal
+approval, with sibling identities intact; and owned event continuation over two nonempty pages, wrong alias and wrong
+owner refusals with zero provider attempts, complete terminal and newly added pages, and preserved time filters across
+further restarts. Synthetic fixture results remain distinct from real provider or workflow qualification.
 
 ## Limits
 
@@ -112,8 +119,9 @@ distinct from real provider or workflow qualification.
   and event reads; its synthetic MCP listing exposes registered servers without the newer controlled `status` and does
   not expose mock MCP tools through `ctx.tool.list`; and its generic conformance expects provider effects for local
   writes (`revoke`, `accounts_add` and `accounts_remove`). The fixture deliberately records no fabricated provider effect
-  for those local writes. The newer-kit `options` and `mcpStatus` fixture controls are passed only when supplied and
-  cannot be exercised on the pinned host, so the independent suites in `test/conformance/synthetic-fixture.test.ts`,
+  for those local writes. The newer-kit `options` and `mcpStatus` fixture controls are supplied only through
+  `createFixtureWithControls` and cannot be exercised on the pinned host, so the independent suites in
+  `test/conformance/synthetic-fixture.test.ts`,
   `test/host/synthetic-fixture-proof.test.ts`, `test/host/commits.test.ts` (checksum-verified v0.0.12 archive and v0.0.13
   pack with independent stateful target records), `test/host/rpc.test.ts` (real host ask approval and refusal),
   `test/unit/release-evidence.test.ts` and `test/unit/beta-scenario.test.ts` prove the real plugin doors, fixture

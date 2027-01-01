@@ -11,12 +11,11 @@
  * requested method, and keep an ordered boundary trace separate from applied effects. Unknown, malformed, foreign and
  * extra-field calls are refused with no state change.
  *
- * Newer-kit `options` and `mcpStatus` controls are opt-in through the overload that accepts controls; the pinned v0.8.3
- * factory ignores fields it does not know, so local tests use the faithful packed registration harness for MCP status.
+ * Newer-kit `options` and `mcpStatus` controls are opt-in through `createFixtureWithControls`; the pinned v0.8.3 factory
+ * ignores fields it does not know, so local tests use the faithful packed registration harness for MCP status.
  * No fixture value widens permissions, asserts authority, skips activation or claims a real provider result.
  */
 import {
-  isTrustedSyntheticFixture,
   type SyntheticAccountSpec,
   type SyntheticFetchRequest,
   type SyntheticFetchResponse,
@@ -292,6 +291,7 @@ export interface FixtureTrace {
 export interface FixtureAdapters {
   readonly fetch: (request: SyntheticFetchRequest, context: SyntheticProviderContext) => SyntheticFetchResponse | Promise<SyntheticFetchResponse>
   readonly mcpCall: (call: SyntheticMcpCall, context: SyntheticProviderContext) => unknown | Promise<unknown>
+  readonly answerAsk: (ask: { readonly probe: string }) => "approve" | "deny"
 }
 
 const profileOf = (key: string, email: string): Record<string, unknown> => {
@@ -934,6 +934,28 @@ const formFor = (account: JsonRecord, id: string): JsonRecord => {
   return clone(form)
 }
 
+const formFieldsOf = (form: JsonRecord): Map<string, { readonly type: string; readonly required: boolean }> => {
+  const fields = new Map<string, { readonly type: string; readonly required: boolean }>()
+  const definition = requirePlain(form["formDefinition"], "formDefinition")
+  const sections = requireArray(definition["sections"], "sections")
+  for (const rawSection of sections) {
+    const section = requirePlain(rawSection, "section")
+    const entries = requireArray(section["fields"], "fields")
+    for (const rawEntry of entries) {
+      const entry = requirePlain(rawEntry, "field entry")
+      const field = plain(entry["field"]) ? entry["field"] : entry
+      const path = typeof field["path"] === "string" ? field["path"] : undefined
+      const type = typeof field["type"] === "string" ? field["type"] : undefined
+      if (path === undefined || path.trim() === "" || type === undefined || type.trim() === "") {
+        throw new FixtureRejection("the fixture form has an unreadable field")
+      }
+      fields.set(path, { type, required: entry["isRequired"] === true })
+    }
+  }
+  if (fields.size === 0) throw new FixtureRejection("the fixture form has no fields")
+  return fields
+}
+
 const personFor = (account: JsonRecord, email: string): string | undefined => {
   const users = plain(account["users"]) ? (account["users"] as JsonRecord) : {}
   const user = users[email]
@@ -969,6 +991,10 @@ const validateFetch = (request: SyntheticFetchRequest, context: SyntheticProvide
   if (!plain(body)) throw new FixtureRejection("the fetch body must be a JSON object")
   const account = accountRecord(context.state, auth.alias)
   const ok = (results: unknown): SyntheticFetchResponse => ({ status: 200, body: { success: true, results: clone(results) } })
+  const okPage = (results: unknown): SyntheticFetchResponse => ({
+    status: 200,
+    body: { success: true, results: clone(results), moreDataAvailable: false },
+  })
 
   if (method === "feedbackFormDefinition.info") {
     exactKeys(body, ["feedbackFormDefinitionId"], [], "feedbackFormDefinition.info body")
@@ -981,21 +1007,30 @@ const validateFetch = (request: SyntheticFetchRequest, context: SyntheticProvide
     const id = personFor(account, email)
     return { alias: auth.alias, method, body, response: ok(id === undefined ? [] : [{ id }]) }
   }
+  const validatePage = (includeArchived: boolean): void => {
+    const required = includeArchived ? ["includeArchived", "cursor", "limit"] : ["cursor", "limit"]
+    exactKeys(body, required, [], `${method} body`)
+    if (includeArchived) requireBoolean(body["includeArchived"], "includeArchived")
+    requireString(body["cursor"], "cursor")
+    const limit = body["limit"]
+    if (typeof limit !== "number" || !Number.isInteger(limit) || limit < 1 || limit > 100) {
+      throw new FixtureRejection("limit must be an integer from 1 to 100")
+    }
+  }
   if (method === "candidate.list") {
-    exactKeys(body, [], [], "candidate.list body")
+    validatePage(false)
     const directory = requirePlain(account["directory"], "directory")
-    return { alias: auth.alias, method, body, response: ok(directory["candidates"]) }
+    return { alias: auth.alias, method, body, response: okPage(directory["candidates"]) }
   }
   if (method === "job.list") {
-    exactKeys(body, [], [], "job.list body")
+    validatePage(false)
     const directory = requirePlain(account["directory"], "directory")
-    return { alias: auth.alias, method, body, response: ok(directory["jobs"]) }
+    return { alias: auth.alias, method, body, response: okPage(directory["jobs"]) }
   }
   if (method === "feedbackFormDefinition.list") {
-    exactKeys(body, [], ["includeArchived"], "feedbackFormDefinition.list body")
-    if (body["includeArchived"] !== undefined) requireBoolean(body["includeArchived"], "includeArchived")
+    validatePage(true)
     const directory = requirePlain(account["directory"], "directory")
-    return { alias: auth.alias, method, body, response: ok(directory["forms"]) }
+    return { alias: auth.alias, method, body, response: okPage(directory["forms"]) }
   }
   if (method === "applicationFeedback.submit") {
     exactKeys(body, ["applicationId", "formDefinitionId", "feedbackForm", "userId"], ["interviewEventId"], "applicationFeedback.submit body")
@@ -1003,7 +1038,8 @@ const validateFetch = (request: SyntheticFetchRequest, context: SyntheticProvide
     const stages = requirePlain(account["stages"], "stages")
     if (!plain(stages[applicationId])) throw new FixtureRejection(`unknown application ${applicationId}`, "not_found", 404)
     const formDefinitionId = requireString(body["formDefinitionId"], "formDefinitionId")
-    formFor(account, formDefinitionId)
+    const form = formFor(account, formDefinitionId)
+    const formFields = formFieldsOf(form)
     const interviewEventId = optionalString(body["interviewEventId"], "interviewEventId")
     const userId = requireString(body["userId"], "userId")
     const onBehalfOf = headerMap["x-on-behalf-of"]
@@ -1016,13 +1052,45 @@ const validateFetch = (request: SyntheticFetchRequest, context: SyntheticProvide
     }
     const feedbackForm = requirePlain(body["feedbackForm"], "feedbackForm")
     exactKeys(feedbackForm, ["fieldSubmissions"], [], "feedbackForm")
-    const submitted = requireArray(feedbackForm["fieldSubmissions"], "fieldSubmissions").map((entry, index) => {
+    const rawSubmissions = requireArray(feedbackForm["fieldSubmissions"], "fieldSubmissions")
+    if (rawSubmissions.length === 0) throw new FixtureRejection("feedbackForm.fieldSubmissions must contain at least one field")
+    const seenFields = new Set<string>()
+    const submitted = rawSubmissions.map((entry, index) => {
       const field = requirePlain(entry, `fieldSubmissions[${index}]`)
       exactKeys(field, ["path", "value"], [], `fieldSubmissions[${index}]`)
-      requireString(field["path"], `fieldSubmissions[${index}].path`)
-      requirePlain(field["value"], `fieldSubmissions[${index}].value`)
-      return clone(field)
+      const path = requireString(field["path"], `fieldSubmissions[${index}].path`)
+      const descriptor = formFields.get(path)
+      if (descriptor === undefined) throw new FixtureRejection(`fieldSubmissions[${index}] names unknown field ${path}`, "invalid_request", 400)
+      if (seenFields.has(path)) throw new FixtureRejection(`fieldSubmissions repeats field ${path}`)
+      seenFields.add(path)
+      const value = requirePlain(field["value"], `fieldSubmissions[${index}].value`)
+      if (descriptor.type === "Score") {
+        exactKeys(value, ["score"], ["comments"], `fieldSubmissions[${index}].value`)
+        const score = value["score"]
+        if (typeof score !== "number" || !Number.isInteger(score) || score < 1 || score > 4) {
+          throw new FixtureRejection(`fieldSubmissions[${index}].value.score must be an integer from 1 to 4`)
+        }
+        if (value["comments"] !== undefined) {
+          const comments = requirePlain(value["comments"], `fieldSubmissions[${index}].value.comments`)
+          exactKeys(comments, ["type", "value"], [], `fieldSubmissions[${index}].value.comments`)
+          requireString(comments["type"], `fieldSubmissions[${index}].value.comments.type`)
+          requireString(comments["value"], `fieldSubmissions[${index}].value.comments.value`)
+        }
+      } else if (descriptor.type === "RichText") {
+        exactKeys(value, ["type", "value"], [], `fieldSubmissions[${index}].value`)
+        requireString(value["type"], `fieldSubmissions[${index}].value.type`)
+        requireString(value["value"], `fieldSubmissions[${index}].value.value`)
+      } else {
+        throw new FixtureRejection(`fieldSubmissions[${index}] has unsupported form field type ${descriptor.type}`)
+      }
+      return clone({ path, value })
     })
+    for (const [path, descriptor] of formFields) {
+      if (descriptor.required && !seenFields.has(path)) throw new FixtureRejection(`feedbackForm.fieldSubmissions is missing required field ${path}`)
+    }
+    if (!submitted.some((entry) => formFields.get(entry["path"] as string)?.type === "Score")) {
+      throw new FixtureRejection("feedbackForm.fieldSubmissions must include a Score field")
+    }
     const scorecards = requirePlain(account["scorecards"], "scorecards")
     let suffix = 1
     while (Object.hasOwn(scorecards, `scorecard-${String(suffix).padStart(4, "0")}`)) suffix += 1
@@ -1753,18 +1821,91 @@ function createAdapters(trace: { attempts: FixtureAttempt[]; applications: Fixtu
     return clone(result)
   }
 
-  return { fetch, mcpCall }
+  const answerAsk = (ask: { readonly probe: string }): "approve" | "deny" => (ask.probe === "refusal" ? "deny" : "approve")
+
+  return { fetch, mcpCall, answerAsk }
 }
 
-const assertReferenceMatch = (fixture: SyntheticProviderFixture, reference: typeof FIXTURE_REFERENCE, controls: CreateFixtureControls): void => {
-  if (!isTrustedSyntheticFixture(fixture)) throw new Error("SYNTHETIC_FIXTURE_UNTRUSTED: the factory did not return a trusted syntheticProviderFixture")
-  if (fixture.plugin !== reference.plugin) throw new Error(`fixture plugin ${fixture.plugin} does not match reference ${reference.plugin}`)
+const requireFrozenPublic = (value: unknown, where: string, seen = new WeakSet<object>()): void => {
+  if (value === null) return
+  const kind = typeof value
+  if (kind === "string" || kind === "number" || kind === "boolean") return
+  if (kind !== "object") throw new Error(`${where} must contain only frozen public JSON data`)
+  const object = value as object
+  if (seen.has(object)) return
+  seen.add(object)
+  if (!Object.isFrozen(object)) throw new Error(`${where} must be recursively frozen`)
+  if (Array.isArray(value)) {
+    for (let index = 0; index < value.length; index += 1) {
+      if (!Object.hasOwn(value, index)) throw new Error(`${where}[${index}] must be an own dense element`)
+    }
+    for (const key of Reflect.ownKeys(value)) {
+      if (key === "length") continue
+      if (typeof key !== "string" || !/^(0|[1-9]\d*)$/.test(key)) {
+        throw new Error(`${where} has an unexpected own key ${String(key)}`)
+      }
+      const descriptor = Object.getOwnPropertyDescriptor(value, key)
+      if (
+        descriptor === undefined ||
+        !Object.hasOwn(descriptor, "value") ||
+        descriptor.enumerable !== true ||
+        descriptor.writable !== false ||
+        descriptor.configurable !== false
+      ) {
+        throw new Error(`${where}[${key}] must be an enumerable frozen data element`)
+      }
+      requireFrozenPublic(descriptor.value, `${where}[${key}]`, seen)
+    }
+    return
+  }
+  if (!plain(value)) throw new Error(`${where} must be a plain frozen object`)
+  for (const key of Reflect.ownKeys(value)) {
+    if (typeof key !== "string") throw new Error(`${where} has an unexpected own symbol key`)
+    const descriptor = Object.getOwnPropertyDescriptor(value, key)
+    if (
+      descriptor === undefined ||
+      !Object.hasOwn(descriptor, "value") ||
+      descriptor.enumerable !== true ||
+      descriptor.writable !== false ||
+      descriptor.configurable !== false
+    ) {
+      throw new Error(`${where}.${key} must be an enumerable frozen data property`)
+    }
+    requireFrozenPublic(descriptor.value, `${where}.${key}`, seen)
+  }
+}
+
+const ownFrozenValue = (object: object, key: string, where: string): unknown => {
+  const descriptor = Object.getOwnPropertyDescriptor(object, key)
+  if (descriptor === undefined) throw new Error(`${where} is missing own field ${key}`)
+  if (!Object.hasOwn(descriptor, "value")) throw new Error(`${where}.${key} must be a data property`)
+  if (descriptor.enumerable !== true || descriptor.writable !== false || descriptor.configurable !== false) {
+    throw new Error(`${where}.${key} must be an enumerable frozen data property`)
+  }
+  requireFrozenPublic(descriptor.value, `${where}.${key}`)
+  return descriptor.value
+}
+
+const validateReturnedFixture = (fixture: SyntheticProviderFixture, reference: typeof FIXTURE_REFERENCE, controls: CreateFixtureControls): void => {
+  if (typeof fixture !== "object" || fixture === null || Array.isArray(fixture) || !plain(fixture)) {
+    throw new Error("the supplied factory must return a plain frozen synthetic fixture object")
+  }
+  if (!Object.isFrozen(fixture)) throw new Error("the supplied factory returned a fixture that is not frozen")
+  const allowed = new Set(["kind", "plugin", "accounts", "state", "inputs", "expectedEffects", "options", "mcpStatus"])
+  for (const key of Reflect.ownKeys(fixture)) {
+    if (typeof key !== "string") throw new Error("the supplied fixture has an unexpected own symbol key")
+    if (!allowed.has(key)) throw new Error(`the supplied fixture has an unexpected own field ${key}`)
+  }
+  const kind = ownFrozenValue(fixture, "kind", "fixture")
+  if (kind !== "synthetic-provider-fixture") throw new Error("the supplied fixture has the wrong trusted fixture kind")
+  const plugin = ownFrozenValue(fixture, "plugin", "fixture")
+  if (plugin !== reference.plugin) throw new Error(`fixture plugin ${String(plugin)} does not match reference ${reference.plugin}`)
   const actual = {
-    plugin: fixture.plugin,
-    accounts: fixture.accounts,
-    state: fixture.state,
-    inputs: fixture.inputs,
-    expectedEffects: fixture.expectedEffects,
+    plugin,
+    accounts: ownFrozenValue(fixture, "accounts", "fixture"),
+    state: ownFrozenValue(fixture, "state", "fixture"),
+    inputs: ownFrozenValue(fixture, "inputs", "fixture"),
+    expectedEffects: ownFrozenValue(fixture, "expectedEffects", "fixture"),
   }
   const expected = {
     plugin: reference.plugin,
@@ -1774,32 +1915,22 @@ const assertReferenceMatch = (fixture: SyntheticProviderFixture, reference: type
     expectedEffects: reference.expectedEffects,
   }
   if (!equalJson(actual, expected)) throw new Error("the supplied factory returned fixture data that differs from the immutable reference")
-  const extended = fixture as SyntheticProviderFixture & { readonly options?: unknown; readonly mcpStatus?: unknown }
-  if (controls.options !== undefined && extended.options !== undefined && !equalJson(extended.options, controls.options)) {
+  const expectedOptions = controls.options ?? {}
+  const expectedMcpStatus = controls.mcpStatus ?? {}
+  if (Object.hasOwn(fixture, "options") && !equalJson(ownFrozenValue(fixture, "options", "fixture"), expectedOptions)) {
     throw new Error("the supplied factory did not preserve the fixture options")
   }
-  if (controls.mcpStatus !== undefined && extended.mcpStatus !== undefined && !equalJson(extended.mcpStatus, controls.mcpStatus)) {
+  if (Object.hasOwn(fixture, "mcpStatus") && !equalJson(ownFrozenValue(fixture, "mcpStatus", "fixture"), expectedMcpStatus)) {
     throw new Error("the supplied factory did not preserve the controlled MCP status")
   }
 }
 
-/**
- * Create the trusted programmatic fixture. The reference is captured before invoking the factory, and the factory's
- * result is compared with it, including the `ashby` plugin identity. The default is the pinned public factory.
- */
-export function createFixture(factory?: FixtureFactory): SyntheticProviderFixture
-export function createFixture(controls: CreateFixtureControls, factory?: FixtureFactory): SyntheticProviderFixture
-export function createFixture(
-  input: FixtureFactory | CreateFixtureControls = syntheticProviderFixture,
-  maybeFactory?: FixtureFactory,
-): SyntheticProviderFixture {
-  const factory = typeof input === "function" ? input : (maybeFactory ?? syntheticProviderFixture)
-  const controls: CreateFixtureControls = typeof input === "function" ? {} : input
-  // Capture the immutable reference before invoking the supplied factory.
+const buildFixture = (controls: CreateFixtureControls, factory: FixtureFactory): SyntheticProviderFixture => {
+  // Capture the immutable reference before invoking the supplied factory once with the sole spec argument.
   const reference = deepFreeze(clone(FIXTURE_REFERENCE))
   const trace = { attempts: [] as FixtureAttempt[], applications: [] as FixtureApplication[] }
   const adapters = createAdapters(trace)
-  const spec: Record<string, unknown> = {
+  const specValues: Record<string, unknown> = {
     plugin: reference.plugin,
     accounts: clone(reference.accounts),
     state: clone(reference.state),
@@ -1807,12 +1938,29 @@ export function createFixture(
     expectedEffects: clone(reference.expectedEffects),
     fetch: adapters.fetch,
     mcp: { tools: clone(reference.mcpTools), call: adapters.mcpCall },
-    answerAsk: (ask: { readonly probe: string }) => (ask.probe === "refusal" ? "deny" : "approve"),
+    answerAsk: adapters.answerAsk,
   }
-  if (controls.options !== undefined) spec["options"] = deepFreeze(clone(controls.options))
-  if (controls.mcpStatus !== undefined) spec["mcpStatus"] = deepFreeze(clone(controls.mcpStatus))
+  if (controls.options !== undefined) specValues["options"] = deepFreeze(clone(controls.options))
+  if (controls.mcpStatus !== undefined) specValues["mcpStatus"] = deepFreeze(clone(controls.mcpStatus))
+  const spec: Record<string, unknown> = Object.freeze({ ...specValues })
   const fixture = factory(spec as unknown as SyntheticProviderFixtureSpec)
-  assertReferenceMatch(fixture, reference, controls)
+  validateReturnedFixture(fixture, reference, controls)
   fixtures.set(fixture, { trace, adapters })
   return fixture
+}
+
+/**
+ * Create the trusted programmatic fixture through one supplied public factory call.
+ *
+ * The immutable reference is captured before invoking the factory with the spec as its sole argument, once. The
+ * returned public fixture is checked for exact own frozen descriptors and reference data but its trust is deliberately
+ * left to the caller's matching public verifier, because each module graph owns its own private WeakMap.
+ */
+export function createFixture(factory: FixtureFactory = syntheticProviderFixture): SyntheticProviderFixture {
+  return buildFixture({}, factory)
+}
+
+/** Opt-in newer-kit controls; the supplied public factory still receives one spec argument and is called once. */
+export function createFixtureWithControls(controls: CreateFixtureControls, factory: FixtureFactory = syntheticProviderFixture): SyntheticProviderFixture {
+  return buildFixture(controls, factory)
 }

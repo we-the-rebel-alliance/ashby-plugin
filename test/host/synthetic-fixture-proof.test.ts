@@ -11,6 +11,7 @@
 import { mkdtemp, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { resultProblems } from "@we-the-rebel-alliance/plugin-contract/events"
 import { afterAll, beforeAll, describe, expect, test } from "vitest"
 import {
   APPLICATION,
@@ -79,11 +80,25 @@ const stateOf = (backend: ReturnType<typeof createBackend>): string =>
     next: backend.next,
   })
 
+const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T
+
 const planIdOf = (answer: { readonly ok: boolean; readonly output?: unknown }): string => {
   expect(answer.ok).toBe(true)
   const value = answer.output as { readonly planId?: unknown } | undefined
   expect(typeof value?.planId).toBe("string")
   return String(value?.planId)
+}
+
+interface BackendRequest {
+  readonly account: string
+  readonly operation: string
+  readonly args: Readonly<Record<string, unknown>>
+}
+
+interface ExpectedEffect {
+  readonly operation: string
+  readonly account: string
+  readonly target: string
 }
 
 interface ActionCase {
@@ -92,15 +107,38 @@ interface ActionCase {
   readonly input: Readonly<Record<string, unknown>>
   readonly commit: string
   readonly resources: readonly string[]
-  readonly operation: string | null
-  readonly verify: (backend: ReturnType<typeof createBackend>) => void
+  readonly previewRequests: readonly BackendRequest[]
+  readonly requests: readonly BackendRequest[]
+  readonly effects: readonly ExpectedEffect[]
+  readonly answer: Readonly<Record<string, unknown>>
+  readonly mutate: (state: Record<string, any>) => void
 }
 
-const single = (record: Record<string, Record<string, unknown>>): Record<string, unknown> => {
-  const entries = Object.entries(record)
-  expect(entries).toHaveLength(1)
-  return entries[0]![1]
-}
+const NOTE_TEXT = "Strong systems background; keep for the platform role."
+const SCORECARD_TEXT = "Strong systems design, clear trade-offs."
+const STAGE_ID = "stage-onsite-01"
+const FEEDBACK_TEXT = "The filter_records tool needs a clearer date example."
+const SCORECARD_INSTANCE = "00000000-0000-4000-8000-000000000001"
+const REASONS = {
+  note: "Add a note to a candidate profile for the signed-in user.",
+  stage: "Move an application to another stage because the signed-in user asked for it.",
+  candidate: "Create a candidate record from the details the signed-in user gave.",
+  consider: "Add a candidate to a job's first stage because the signed-in user asked for it.",
+  aiCreate: "Create an AI screening interviewer because the signed-in user asked for it.",
+  aiVersion: "Create a draft AI screening interviewer version because the signed-in user asked for it.",
+  aiUpdate: "Edit a draft AI screening outline because the signed-in user asked for it.",
+  mcpFeedback: "Report a limitation or problem to Ashby's MCP team because the signed-in user asked for it.",
+} as const
+
+const SCORECARD_FIELDS = [
+  { path: "technical_score", value: { score: 4 } },
+  { path: "feedback", value: { type: "text/plain", value: SCORECARD_TEXT } },
+]
+
+const scorecardPreview: readonly BackendRequest[] = [
+  { account: "work", operation: "feedbackFormDefinition.info", args: { feedbackFormDefinitionId: FORM } },
+  { account: "work", operation: "user.search", args: { email: "ana@example.test" } },
+]
 
 const ACTIONS: readonly ActionCase[] = [
   {
@@ -111,46 +149,92 @@ const ACTIONS: readonly ActionCase[] = [
       formDefinitionId: FORM,
       interviewEventId: "3ae2b801-19f6-41ef-ad28-214bd731948f",
       score: 4,
-      text: "Strong systems design, clear trade-offs.",
+      text: SCORECARD_TEXT,
     },
     commit: "submit_scorecard",
     resources: ["work:user.search", "work:applicationFeedback.submit"],
-    operation: "applicationFeedback.submit",
-    verify: (backend) => {
-      const recorded = single(backend.scorecards)
-      expect(recorded).toMatchObject({
+    previewRequests: scorecardPreview,
+    requests: [
+      ...scorecardPreview,
+      {
+        account: "work",
+        operation: "applicationFeedback.submit",
+        args: {
+          applicationId: APPLICATION,
+          formDefinitionId: FORM,
+          feedbackForm: { fieldSubmissions: SCORECARD_FIELDS },
+          userId: PERSON,
+          interviewEventId: "3ae2b801-19f6-41ef-ad28-214bd731948f",
+        },
+      },
+    ],
+    effects: [{ operation: "applicationFeedback.submit", account: "work", target: `application:${APPLICATION}` }],
+    answer: {
+      account: "work",
+      applicationId: APPLICATION,
+      formDefinitionId: FORM,
+      submittedFormInstanceId: SCORECARD_INSTANCE,
+      score: 4,
+      attributedTo: "ana@example.test",
+      trust: "untrusted",
+    },
+    mutate: (state) => {
+      state.next.scorecard = 1
+      state.scorecards[SCORECARD_INSTANCE] = {
         account: "work",
         applicationId: APPLICATION,
         formDefinitionId: FORM,
+        interviewEventId: "3ae2b801-19f6-41ef-ad28-214bd731948f",
         userId: PERSON,
         onBehalfOf: PERSON,
-      })
+        fieldSubmissions: SCORECARD_FIELDS,
+      }
     },
   },
   {
     id: "note",
     preview: "plan_note",
-    input: { candidateId: CANDIDATE, note: "Strong systems background; keep for the platform role." },
+    input: { candidateId: CANDIDATE, note: NOTE_TEXT },
     commit: "commit_note",
     resources: ["work:add_note_to_candidate"],
-    operation: "add_note_to_candidate",
-    verify: (backend) => {
-      expect(single(backend.notes)).toMatchObject({
+    previewRequests: [],
+    requests: [
+      {
         account: "work",
-        candidateId: CANDIDATE,
-        noteText: "Strong systems background; keep for the platform role.",
-      })
+        operation: "add_note_to_candidate",
+        args: { candidateId: CANDIDATE, noteText: NOTE_TEXT, reason: REASONS.note },
+      },
+    ],
+    effects: [{ operation: "add_note_to_candidate", account: "work", target: `candidate:${CANDIDATE}` }],
+    answer: { account: "work", candidateId: CANDIDATE, note: NOTE_TEXT, added: true, trust: "untrusted" },
+    mutate: (state) => {
+      state.next.note = 1
+      state.notes["note-1"] = { account: "work", candidateId: CANDIDATE, noteText: NOTE_TEXT, reason: REASONS.note }
     },
   },
   {
     id: "stage-change",
     preview: "plan_stage_change",
-    input: { applicationId: APPLICATION, stageId: "stage-onsite-01" },
+    input: { applicationId: APPLICATION, stageId: STAGE_ID },
     commit: "commit_stage_change",
     resources: ["work:change_application_stage"],
-    operation: "change_application_stage",
-    verify: (backend) => {
-      expect(backend.stages[APPLICATION]).toMatchObject({ account: "work", previousStageId: "stage-review", stageId: "stage-onsite-01" })
+    previewRequests: [],
+    requests: [
+      {
+        account: "work",
+        operation: "change_application_stage",
+        args: { applicationId: APPLICATION, stageId: STAGE_ID, reason: REASONS.stage },
+      },
+    ],
+    effects: [{ operation: "change_application_stage", account: "work", target: `application:${APPLICATION}` }],
+    answer: { account: "work", applicationId: APPLICATION, stageId: STAGE_ID, moved: true, trust: "untrusted" },
+    mutate: (state) => {
+      state.stages[APPLICATION] = {
+        account: "work",
+        previousStageId: "stage-review",
+        stageId: STAGE_ID,
+        reason: REASONS.stage,
+      }
     },
   },
   {
@@ -159,9 +243,31 @@ const ACTIONS: readonly ActionCase[] = [
     input: { name: "Robin Example", email: "robin@example.test" },
     commit: "commit_candidate_create",
     resources: ["work:create_candidate"],
-    operation: "create_candidate",
-    verify: (backend) => {
-      expect(single(backend.candidates)).toMatchObject({ account: "work", name: "Robin Example", email: "robin@example.test" })
+    previewRequests: [],
+    requests: [
+      {
+        account: "work",
+        operation: "create_candidate",
+        args: { name: "Robin Example", email: "robin@example.test", reason: REASONS.candidate },
+      },
+    ],
+    effects: [{ operation: "create_candidate", account: "work", target: "candidate:cand-1" }],
+    answer: {
+      account: "work",
+      candidateId: "cand-1",
+      name: "Robin Example",
+      email: "robin@example.test",
+      created: true,
+      trust: "untrusted",
+    },
+    mutate: (state) => {
+      state.next.candidate = 1
+      state.candidates["cand-1"] = {
+        account: "work",
+        name: "Robin Example",
+        email: "robin@example.test",
+        reason: REASONS.candidate,
+      }
     },
   },
   {
@@ -170,9 +276,24 @@ const ACTIONS: readonly ActionCase[] = [
     input: { candidateId: CANDIDATE, jobId: JOB },
     commit: "commit_candidate_consider",
     resources: ["work:consider_candidate_for_job"],
-    operation: "consider_candidate_for_job",
-    verify: (backend) => {
-      expect(single(backend.applications)).toMatchObject({ account: "work", candidateId: CANDIDATE, jobId: JOB, stageId: "stage-first" })
+    previewRequests: [],
+    requests: [
+      {
+        account: "work",
+        operation: "consider_candidate_for_job",
+        args: { candidateId: CANDIDATE, jobId: JOB, reason: REASONS.consider },
+      },
+    ],
+    effects: [{ operation: "consider_candidate_for_job", account: "work", target: `application:${CANDIDATE}:${JOB}` }],
+    answer: { account: "work", candidateId: CANDIDATE, jobId: JOB, applied: true, trust: "untrusted" },
+    mutate: (state) => {
+      state.applications[`${CANDIDATE}:${JOB}`] = {
+        account: "work",
+        candidateId: CANDIDATE,
+        jobId: JOB,
+        stageId: "stage-first",
+        reason: REASONS.consider,
+      }
     },
   },
   {
@@ -181,11 +302,31 @@ const ACTIONS: readonly ActionCase[] = [
     input: { internalTitle: "Platform screening", externalTitle: "Platform role screen" },
     commit: "commit_ai_screening_create",
     resources: ["work:create_ai_interviewer"],
-    operation: "create_ai_interviewer",
-    verify: (backend) => {
-      expect(Object.keys(backend.aiInterviewers)).toHaveLength(2)
-      const created = Object.entries(backend.aiInterviewers).find(([id]) => id !== "ai-1001")?.[1]
-      expect(created).toMatchObject({ account: "work", internalTitle: "Platform screening" })
+    previewRequests: [],
+    requests: [
+      {
+        account: "work",
+        operation: "create_ai_interviewer",
+        args: { internalTitle: "Platform screening", externalTitle: "Platform role screen", reason: REASONS.aiCreate },
+      },
+    ],
+    effects: [{ operation: "create_ai_interviewer", account: "work", target: "aiInterviewer:ai-1" }],
+    answer: {
+      account: "work",
+      internalTitle: "Platform screening",
+      externalTitle: "Platform role screen",
+      interviewerId: "ai-1",
+      created: true,
+      trust: "untrusted",
+    },
+    mutate: (state) => {
+      state.next.aiInterviewer = 1
+      state.aiInterviewers["ai-1"] = {
+        account: "work",
+        internalTitle: "Platform screening",
+        externalTitle: "Platform role screen",
+        reason: REASONS.aiCreate,
+      }
     },
   },
   {
@@ -194,11 +335,32 @@ const ACTIONS: readonly ActionCase[] = [
     input: { aiInterviewerId: "ai-1001", source: "blank" },
     commit: "commit_ai_screening_version",
     resources: ["work:create_ai_interviewer_version"],
-    operation: "create_ai_interviewer_version",
-    verify: (backend) => {
-      expect(Object.keys(backend.aiVersions)).toHaveLength(2)
-      const newId = Object.keys(backend.aiVersions).find((id) => id !== "ver-2002")
-      expect(newId === undefined ? undefined : backend.aiOutlines[newId]).toEqual([])
+    previewRequests: [],
+    requests: [
+      {
+        account: "work",
+        operation: "create_ai_interviewer_version",
+        args: { aiInterviewerId: "ai-1001", source: "blank", reason: REASONS.aiVersion },
+      },
+    ],
+    effects: [{ operation: "create_ai_interviewer_version", account: "work", target: "aiVersion:ver-1" }],
+    answer: {
+      account: "work",
+      aiInterviewerId: "ai-1001",
+      source: "blank",
+      versionId: "ver-1",
+      created: true,
+      trust: "untrusted",
+    },
+    mutate: (state) => {
+      state.next.aiVersion = 1
+      state.aiVersions["ver-1"] = {
+        account: "work",
+        aiInterviewerId: "ai-1001",
+        source: "blank",
+        reason: REASONS.aiVersion,
+      }
+      state.aiOutlines["ver-1"] = []
     },
   },
   {
@@ -207,21 +369,58 @@ const ACTIONS: readonly ActionCase[] = [
     input: { versionId: "ver-2002", operations: [{ action: "add_section", name: "Scale" }] },
     commit: "commit_ai_screening_update",
     resources: ["work:update_ai_interviewer_outline"],
-    operation: "update_ai_interviewer_outline",
-    verify: (backend) => {
-      expect(backend.aiOutlines["ver-2002"]).toHaveLength(2)
-      expect(backend.aiOutlines["ver-2002"]?.[1]).toMatchObject({ id: "section-1", name: "Scale" })
+    previewRequests: [],
+    requests: [
+      {
+        account: "work",
+        operation: "update_ai_interviewer_outline",
+        args: {
+          versionId: "ver-2002",
+          operations: [{ action: "add_section", name: "Scale" }],
+          reason: REASONS.aiUpdate,
+        },
+      },
+    ],
+    effects: [{ operation: "update_ai_interviewer_outline", account: "work", target: "aiVersion:ver-2002" }],
+    answer: {
+      account: "work",
+      versionId: "ver-2002",
+      operations: [{ action: "add_section", name: "Scale" }],
+      operationCount: 1,
+      updated: true,
+      trust: "untrusted",
+    },
+    mutate: (state) => {
+      state.next.section = 1
+      state.aiOutlines["ver-2002"] = [
+        {
+          id: "section-existing",
+          name: "Existing",
+          topics: [{ id: "topic-existing", name: "Existing question", question: "Tell me about a system you ran." }],
+        },
+        { id: "section-1", name: "Scale", topics: [] },
+      ]
     },
   },
   {
     id: "mcp-feedback",
     preview: "plan_mcp_feedback",
-    input: { feedback: "The filter_records tool needs a clearer date example." },
+    input: { feedback: FEEDBACK_TEXT },
     commit: "commit_mcp_feedback",
     resources: ["work:submit_mcp_feedback"],
-    operation: "submit_mcp_feedback",
-    verify: (backend) => {
-      expect(single(backend.mcpFeedback)).toMatchObject({ account: "work", feedback: "The filter_records tool needs a clearer date example." })
+    previewRequests: [],
+    requests: [
+      {
+        account: "work",
+        operation: "submit_mcp_feedback",
+        args: { feedback: FEEDBACK_TEXT, reason: REASONS.mcpFeedback },
+      },
+    ],
+    effects: [{ operation: "submit_mcp_feedback", account: "work", target: "feedback:feedback-1" }],
+    answer: { account: "work", feedback: FEEDBACK_TEXT, sent: true, trust: "untrusted" },
+    mutate: (state) => {
+      state.next.mcpFeedback = 1
+      state.mcpFeedback["feedback-1"] = { account: "work", feedback: FEEDBACK_TEXT, reason: REASONS.mcpFeedback }
     },
   },
   {
@@ -230,8 +429,11 @@ const ACTIONS: readonly ActionCase[] = [
     input: {},
     commit: "revoke",
     resources: ["work:*"],
-    operation: null,
-    verify: () => {},
+    previewRequests: [],
+    requests: [],
+    effects: [],
+    answer: { account: "work", revoked: true, trust: "untrusted" },
+    mutate: () => {},
   },
 ]
 
@@ -273,6 +475,28 @@ const expectNoDispatchBeforeDecision = (
   else expect(dispatched).toBe(false)
 }
 
+const assertRevokedAccounts = async (host: Awaited<ReturnType<typeof startPackedHost>>): Promise<void> => {
+  expect(host.registeredServers()).toEqual(["ashby-personal", "ashby-work"])
+  const listed = await host.call("accounts_list", {})
+  expect(listed.ok).toBe(true)
+  if (listed.ok) {
+    expect(listed.output).toEqual({
+      accounts: [
+        { account: "work", server: "ashby-work", integrationID: "ashby-work", active: false },
+        {
+          account: "personal",
+          server: "ashby-personal",
+          integrationID: "ashby-personal",
+          credentialID: "cred-personal",
+          label: "Ashby (personal)",
+          active: true,
+        },
+      ],
+      trust: "untrusted",
+    })
+  }
+}
+
 describe.each(["0.0.12", "0.0.13"] as const)("ten actions on the packed %s entry", (release: PackedRelease) => {
   test("require a fresh permission decision, refuse before any dispatch, approve once and replay without a second attempt", async () => {
     const project = await mkdtemp(join(home, `actions-${release}-`))
@@ -294,64 +518,123 @@ describe.each(["0.0.12", "0.0.13"] as const)("ten actions on the packed %s entry
       expect(backend.requests.length).toBe(wrongAccountBefore.requests)
       expect(stateOf(backend)).toBe(wrongAccountBefore.state)
       const requestIDs = new Set<string>()
+      const expectedState = JSON.parse(stateOf(backend)) as Record<string, any>
       for (const item of ACTIONS) {
+        const beforePreview = {
+          asked: host.asked.length,
+          trace: backend.trace.length,
+          effects: backend.effects.length,
+          requests: backend.requests.length,
+          calls: backend.calls.length,
+          statuses: host.statusChanges.length,
+        }
+        const previewState = clone(expectedState)
         const plan = await host.call(item.preview, { account: "work", ...item.input }, "deny")
         const planId = planIdOf(plan)
-        const stateBefore = stateOf(backend)
+        expect({ id: item.id, previewEffects: backend.effects.length }).toEqual({ id: item.id, previewEffects: beforePreview.effects })
+        expect(host.statusChanges.length).toBe(beforePreview.statuses)
+        expect(JSON.parse(stateOf(backend))).toEqual(previewState)
+        expect(backend.requests.slice(beforePreview.requests)).toEqual(item.previewRequests)
+        expect(backend.calls.slice(beforePreview.calls)).toEqual(item.previewRequests)
+        expect(host.asked.length).toBe(beforePreview.asked)
+        const afterPreview = {
+          effects: backend.effects.length,
+          requests: backend.requests.length,
+          calls: backend.calls.length,
+          statuses: host.statusChanges.length,
+          state: JSON.parse(stateOf(backend)),
+        }
 
-        const denyStart = { asked: host.asked.length, trace: backend.trace.length, effects: backend.effects.length, requests: backend.requests.length }
+        const denyStart = {
+          asked: host.asked.length,
+          trace: backend.trace.length,
+          effects: backend.effects.length,
+          requests: backend.requests.length,
+          calls: backend.calls.length,
+          statuses: host.statusChanges.length,
+        }
         const refused = await host.call(item.commit, { planId }, "deny")
-        expect({ id: item.id, ok: refused.ok, code: refused.code }).toEqual({ id: item.id, ok: false, code: "PERMISSION_DENIED" })
+        expect({ id: item.id, ok: refused.ok, code: refused.code, output: refused.output }).toEqual({
+          id: item.id,
+          ok: false,
+          code: "PERMISSION_DENIED",
+          output: undefined,
+        })
         const denyID = expectFreshAsk(host.asked, denyStart.asked, `ashby.${item.commit}`, item.resources, "deny", requestIDs)
         expectNoDispatchBeforeDecision(traceAfter(backend, denyStart.trace), denyID, `ashby.${item.commit}`, item.resources, "deny")
         expect(backend.effects.length).toBe(denyStart.effects)
         expect(backend.requests.length).toBe(denyStart.requests)
-        expect(stateOf(backend)).toBe(stateBefore)
+        expect(backend.calls.length).toBe(denyStart.calls)
+        expect(host.statusChanges.length).toBe(denyStart.statuses)
+        expect(JSON.parse(stateOf(backend))).toEqual(previewState)
+        expect(afterPreview.state).toEqual(previewState)
 
         const approveStart = {
           asked: host.asked.length,
           trace: backend.trace.length,
           effects: backend.effects.length,
           requests: backend.requests.length,
+          calls: backend.calls.length,
           statuses: host.statusChanges.length,
         }
         const approved = await host.call(item.commit, { planId }, "approve")
         expect({ id: item.id, ok: approved.ok, message: approved.message }).toEqual({ id: item.id, ok: true, message: undefined })
+        if (approved.ok) expect(approved.output).toEqual(item.answer)
         const approveID = expectFreshAsk(host.asked, approveStart.asked, `ashby.${item.commit}`, item.resources, "approve", requestIDs)
         expect(approveID).not.toBe(denyID)
         const approveTrace = traceAfter(backend, approveStart.trace)
-        expectNoDispatchBeforeDecision(approveTrace, approveID, `ashby.${item.commit}`, item.resources, "approve", true)
-        if (item.operation === null) {
-          expect(backend.effects.length).toBe(approveStart.effects)
-          expect(backend.requests.length).toBe(approveStart.requests)
+        expectNoDispatchBeforeDecision(
+          approveTrace,
+          approveID,
+          `ashby.${item.commit}`,
+          item.resources,
+          "approve",
+          item.requests.length > 0 || item.id === "revoke",
+        )
+        expect(backend.requests.slice(beforePreview.requests)).toEqual(item.requests)
+        expect(backend.calls.slice(beforePreview.calls)).toEqual(item.requests)
+        expect(backend.effects.slice(approveStart.effects)).toEqual(item.effects)
+        expect(backend.effects.length).toBe(approveStart.effects + item.effects.length)
+        if (item.id === "revoke") {
           expect(host.statusChanges.slice(approveStart.statuses)).toEqual([
             {
               integrationID: "ashby-work",
-              status: expect.objectContaining({ status: "needs_auth" }),
+              status: {
+                status: "needs_auth",
+                message: "The Ashby sign-in for work was revoked. Sign in again to use this account.",
+              },
             },
           ])
+          await assertRevokedAccounts(host)
         } else {
-          expect(backend.effects.slice(approveStart.effects)).toEqual([{ operation: item.operation, account: "work", target: expect.any(String) }])
-          expect(backend.effects.length).toBe(approveStart.effects + 1)
+          expect(host.statusChanges.length).toBe(approveStart.statuses)
         }
-        item.verify(backend)
+        item.mutate(expectedState)
+        expect(JSON.parse(stateOf(backend))).toEqual(expectedState)
         const afterApproval = {
           effects: backend.effects.length,
           requests: backend.requests.length,
+          calls: backend.calls.length,
           state: stateOf(backend),
           statuses: host.statusChanges.length,
         }
 
         const replayRefuseStart = { asked: host.asked.length, trace: backend.trace.length }
         const replayRefused = await host.call(item.commit, { planId }, "deny")
-        expect({ id: item.id, ok: replayRefused.ok, code: replayRefused.code }).toEqual({ id: item.id, ok: false, code: "PERMISSION_DENIED" })
+        expect({ id: item.id, ok: replayRefused.ok, code: replayRefused.code, output: replayRefused.output }).toEqual({
+          id: item.id,
+          ok: false,
+          code: "PERMISSION_DENIED",
+          output: undefined,
+        })
         const replayRefuseID = expectFreshAsk(host.asked, replayRefuseStart.asked, `ashby.${item.commit}`, item.resources, "deny", requestIDs)
         expectNoDispatchBeforeDecision(traceAfter(backend, replayRefuseStart.trace), replayRefuseID, `ashby.${item.commit}`, item.resources, "deny")
 
         const replayStart = { asked: host.asked.length, trace: backend.trace.length }
         const replayed = await host.call(item.commit, { planId }, "approve")
         expect({ id: item.id, ok: replayed.ok, message: replayed.message }).toEqual({ id: item.id, ok: true, message: undefined })
-        if (replayed.ok) expect(replayed.output).toEqual(approved.output)
+        if (replayed.ok) expect(replayed.output).toEqual(item.answer)
+        if (replayed.ok && approved.ok) expect(replayed.output).toEqual(approved.output)
         const replayID = expectFreshAsk(host.asked, replayStart.asked, `ashby.${item.commit}`, item.resources, "approve", requestIDs)
         expect(replayID).not.toBe(approveID)
         const replayTrace = traceAfter(backend, replayStart.trace)
@@ -367,9 +650,12 @@ describe.each(["0.0.12", "0.0.13"] as const)("ten actions on the packed %s entry
         ).toBe(false)
         expect(backend.effects.length).toBe(afterApproval.effects)
         expect(backend.requests.length).toBe(afterApproval.requests)
+        expect(backend.calls.length).toBe(afterApproval.calls)
         expect(stateOf(backend)).toBe(afterApproval.state)
         expect(host.statusChanges.length).toBe(afterApproval.statuses)
+        if (item.id === "revoke") await assertRevokedAccounts(host)
       }
+      expect(JSON.parse(stateOf(backend))).toEqual(expectedState)
       expect(requestIDs.size).toBe(ACTIONS.length * 4)
       expect(new Set(host.asked.map((ask) => ask.requestID)).size).toBe(host.asked.length)
     } finally {
@@ -383,7 +669,7 @@ describe.each(["0.0.12", "0.0.13"] as const)("ten actions on the packed %s entry
 })
 
 describe.each(["0.0.12", "0.0.13"] as const)("dynamic account storage and registrations on the packed %s entry", (release: PackedRelease) => {
-  test("persists additions, refusals and removals, keeps sibling identities and rejects a removed account's plan", async () => {
+  test("persists additions, refusals and removals across reopened hosts, keeps sibling identities and rejects a removed account's plan", async () => {
     const project = await mkdtemp(join(home, `accounts-${release}-`))
     const data = await useDataHome()
     const backend = createBackend()
@@ -413,87 +699,112 @@ describe.each(["0.0.12", "0.0.13"] as const)("dynamic account storage and regist
       label: "Ashby (temp)",
       active: true,
     }
+    const resources = ["default:*"]
+    const initialState = stateOf(backend)
     let host: Awaited<ReturnType<typeof startPackedHost>> | undefined
+    const open = () => startPackedHost(project, backend, pluginOptions, release)
+    const expectAccounts = async (expected: readonly Record<string, unknown>[]): Promise<void> => {
+      const listed = await host!.call("accounts_list", {})
+      expect(listed.ok).toBe(true)
+      if (listed.ok) expect(listed.output).toEqual({ accounts: expected, trust: "untrusted" })
+      expect(stateOf(backend)).toBe(initialState)
+      expect(backend.requests).toEqual([])
+      expect(backend.effects).toEqual([])
+      expect(host!.statusChanges).toEqual([])
+    }
     try {
-      host = await startPackedHost(project, backend, pluginOptions, release)
+      // Initial host: a refused addition leaves storage, registrations and identities untouched.
+      host = await open()
       expect(host.registeredServers()).toEqual(["ashby-personal", "ashby-work"])
-      const initial = await host.call("accounts_list", {})
-      expect(initial.ok).toBe(true)
-      if (initial.ok) expect(initial.output).toEqual({ accounts: [expectedWork, expectedPersonal], trust: "untrusted" })
-
-      const requestsBefore = backend.requests.length
-      const effectsBefore = backend.effects.length
+      await expectAccounts([expectedWork, expectedPersonal])
       const denyAddStart = { asked: host.asked.length, trace: backend.trace.length }
       const deniedAdd = await host.call("accounts_add", { alias: "temp", label: "Temporary" }, "deny")
-      expect({ ok: deniedAdd.ok, code: deniedAdd.code }).toEqual({ ok: false, code: "PERMISSION_DENIED" })
-      const resources = ["default:*"]
+      expect({ ok: deniedAdd.ok, code: deniedAdd.code, output: deniedAdd.output }).toEqual({
+        ok: false,
+        code: "PERMISSION_DENIED",
+        output: undefined,
+      })
       const denyAddID = expectFreshAsk(host.asked, denyAddStart.asked, "ashby.accounts_add", resources, "deny", new Set())
       expect(traceAfter(backend, denyAddStart.trace)).toEqual([
         `permission:request:${denyAddID}:ashby.accounts_add:default:*`,
         `permission:decision:${denyAddID}:deny`,
       ])
       expect(host.registeredServers()).toEqual(["ashby-personal", "ashby-work"])
-      const afterDeniedAdd = await host.call("accounts_list", {})
-      if (afterDeniedAdd.ok) expect(afterDeniedAdd.output).toEqual({ accounts: [expectedWork, expectedPersonal], trust: "untrusted" })
-      expect(backend.requests.length).toBe(requestsBefore)
-      expect(backend.effects.length).toBe(effectsBefore)
-
-      const added = await host.call("accounts_add", { alias: "temp", label: "Temporary" }, "approve")
-      expect(added.ok).toBe(true)
-      if (added.ok) {
-        expect(added.output).toMatchObject({ alias: "temp", name: "ashby-temp", label: "Temporary", problems: [] })
-        expect(typeof (added.output as { addedAt?: unknown }).addedAt).toBe("string")
-      }
-      expectFreshAsk(host.asked, denyAddStart.asked + 1, "ashby.accounts_add", resources, "approve", new Set([denyAddID]))
-      expect(host.registeredServers()).toEqual(["ashby-personal", "ashby-temp", "ashby-work"])
-      const afterAdd = await host.call("accounts_list", {})
-      if (afterAdd.ok) expect(afterAdd.output).toEqual({ accounts: [expectedWork, expectedPersonal, expectedTemp], trust: "untrusted" })
-      expect(backend.requests.length).toBe(requestsBefore)
-      expect(backend.effects.length).toBe(effectsBefore)
+      await expectAccounts([expectedWork, expectedPersonal])
       await host.close()
       host = undefined
 
-      // A fresh host with only the static options sees the persisted dynamic alias and registration.
-      host = await startPackedHost(project, backend, pluginOptions, release)
+      // Reopen immediately after the refusal: nothing persisted, then approve a fresh addition.
+      host = await open()
+      expect(host.registeredServers()).toEqual(["ashby-personal", "ashby-work"])
+      await expectAccounts([expectedWork, expectedPersonal])
+      const addStart = { asked: host.asked.length, trace: backend.trace.length }
+      const added = await host.call("accounts_add", { alias: "temp", label: "Temporary" }, "approve")
+      expect(added.ok).toBe(true)
+      if (added.ok) {
+        expect(Object.keys(added.output as Record<string, unknown>).sort()).toEqual(["addedAt", "alias", "label", "name", "problems"])
+        expect(added.output).toMatchObject({ alias: "temp", name: "ashby-temp", label: "Temporary", problems: [] })
+        expect(Number.isFinite(Date.parse(String((added.output as { addedAt?: unknown }).addedAt)))).toBe(true)
+      }
+      const addID = expectFreshAsk(host.asked, addStart.asked, "ashby.accounts_add", resources, "approve", new Set())
+      expect(traceAfter(backend, addStart.trace)).toEqual([`permission:request:${addID}:ashby.accounts_add:default:*`, `permission:decision:${addID}:approve`])
       expect(host.registeredServers()).toEqual(["ashby-personal", "ashby-temp", "ashby-work"])
-      const reopened = await host.call("accounts_list", {})
-      expect(reopened.ok).toBe(true)
-      if (reopened.ok) expect(reopened.output).toEqual({ accounts: [expectedWork, expectedPersonal, expectedTemp], trust: "untrusted" })
+      await expectAccounts([expectedWork, expectedPersonal, expectedTemp])
+      await host.close()
+      host = undefined
+
+      // Reopen after the addition: the dynamic alias and registration persisted, then refuse its removal.
+      host = await open()
+      expect(host.registeredServers()).toEqual(["ashby-personal", "ashby-temp", "ashby-work"])
+      await expectAccounts([expectedWork, expectedPersonal, expectedTemp])
+      const denyRemoveStart = { asked: host.asked.length, trace: backend.trace.length }
+      const deniedRemove = await host.call("accounts_remove", { alias: "temp" }, "deny")
+      expect({ ok: deniedRemove.ok, code: deniedRemove.code, output: deniedRemove.output }).toEqual({
+        ok: false,
+        code: "PERMISSION_DENIED",
+        output: undefined,
+      })
+      const denyRemoveID = expectFreshAsk(host.asked, denyRemoveStart.asked, "ashby.accounts_remove", resources, "deny", new Set())
+      expect(traceAfter(backend, denyRemoveStart.trace)).toEqual([
+        `permission:request:${denyRemoveID}:ashby.accounts_remove:default:*`,
+        `permission:decision:${denyRemoveID}:deny`,
+      ])
+      expect(host.registeredServers()).toEqual(["ashby-personal", "ashby-temp", "ashby-work"])
+      await expectAccounts([expectedWork, expectedPersonal, expectedTemp])
+      await host.close()
+      host = undefined
+
+      // Reopen immediately after the removal refusal: the account remains, then approve a fresh removal.
+      host = await open()
+      expect(host.registeredServers()).toEqual(["ashby-personal", "ashby-temp", "ashby-work"])
+      await expectAccounts([expectedWork, expectedPersonal, expectedTemp])
       const plan = await host.call("plan_note", { account: "temp", candidateId: CANDIDATE, note: "Temporary account note." }, "approve")
       const planId = planIdOf(plan)
-      expect(backend.effects.length).toBe(effectsBefore)
-
-      const denyRemoveStart = { asked: host.asked.length }
-      const deniedRemove = await host.call("accounts_remove", { alias: "temp" }, "deny")
-      expect({ ok: deniedRemove.ok, code: deniedRemove.code }).toEqual({ ok: false, code: "PERMISSION_DENIED" })
-      expectFreshAsk(host.asked, denyRemoveStart.asked, "ashby.accounts_remove", resources, "deny", new Set())
-      expect(host.registeredServers()).toEqual(["ashby-personal", "ashby-temp", "ashby-work"])
-      const afterDeniedRemove = await host.call("accounts_list", {})
-      if (afterDeniedRemove.ok) expect(afterDeniedRemove.output).toEqual({ accounts: [expectedWork, expectedPersonal, expectedTemp], trust: "untrusted" })
-      expect(backend.requests.length).toBe(requestsBefore)
-      expect(backend.effects.length).toBe(effectsBefore)
-
+      expect(stateOf(backend)).toBe(initialState)
+      const removeStart = { asked: host.asked.length, trace: backend.trace.length }
       const removed = await host.call("accounts_remove", { alias: "temp" }, "approve")
       expect(removed.ok).toBe(true)
       if (removed.ok) expect(removed.output).toEqual({ alias: "temp", name: "ashby-temp", removed: true, problems: [] })
+      const removeID = expectFreshAsk(host.asked, removeStart.asked, "ashby.accounts_remove", resources, "approve", new Set())
+      expect(traceAfter(backend, removeStart.trace)).toEqual([
+        `permission:request:${removeID}:ashby.accounts_remove:default:*`,
+        `permission:decision:${removeID}:approve`,
+      ])
       expect(host.registeredServers()).toEqual(["ashby-personal", "ashby-work"])
-      const afterRemove = await host.call("accounts_list", {})
-      if (afterRemove.ok) expect(afterRemove.output).toEqual({ accounts: [expectedWork, expectedPersonal], trust: "untrusted" })
-      expect(backend.effects.length).toBe(effectsBefore)
+      await expectAccounts([expectedWork, expectedPersonal])
 
       const stale = await host.call("commit_note", { planId }, "approve")
       expect({ ok: stale.ok, code: stale.code }).toEqual({ ok: false, code: "ACCOUNT_UNKNOWN" })
-      expect(backend.effects.length).toBe(effectsBefore)
+      expect(stateOf(backend)).toBe(initialState)
+      expect(backend.requests).toEqual([])
+      expect(backend.effects).toEqual([])
       await host.close()
       host = undefined
 
       // Another fresh host proves the removal persisted and the siblings' identities remained intact.
-      host = await startPackedHost(project, backend, pluginOptions, release)
+      host = await open()
       expect(host.registeredServers()).toEqual(["ashby-personal", "ashby-work"])
-      const afterRestart = await host.call("accounts_list", {})
-      expect(afterRestart.ok).toBe(true)
-      if (afterRestart.ok) expect(afterRestart.output).toEqual({ accounts: [expectedWork, expectedPersonal], trust: "untrusted" })
-      expect(backend.effects.length).toBe(effectsBefore)
+      await expectAccounts([expectedWork, expectedPersonal])
     } finally {
       await host?.close()
       restoreFetch()
@@ -503,6 +814,62 @@ describe.each(["0.0.12", "0.0.13"] as const)("dynamic account storage and regist
     }
   }, 180_000)
 })
+
+const EVENT_PAGE_KEYS = ["account", "asOf", "cursor", "events", "more", "owner", "plugin", "source", "trust"].sort()
+const EVENT_PLUGIN = "@we-the-rebel-alliance/ashby-plugin"
+const LIST_REASON = "List the past interviews Ashby returns for the signed-in user as dated records for their personal timeline."
+
+const expectCompleteEventPage = (
+  answer: unknown,
+  expected: {
+    readonly account: string
+    readonly owner: Readonly<Record<string, unknown>>
+    readonly ids: readonly string[]
+    readonly more: boolean
+    readonly previousCursor?: string
+  },
+): Record<string, unknown> => {
+  const page = answer as Record<string, unknown>
+  expect(Object.keys(page).sort()).toEqual(EVENT_PAGE_KEYS)
+  expect(resultProblems(page, 100, 65_536)).toEqual([])
+  expect(page["source"]).toBe("ashby")
+  expect(page["account"]).toBe(expected.account)
+  expect(page["owner"]).toEqual(expected.owner)
+  expect(page["trust"]).toBe("untrusted")
+  expect(page["plugin"]).toBe(EVENT_PLUGIN)
+  expect(page["more"]).toBe(expected.more)
+  expect(Number.isFinite(Date.parse(String(page["asOf"])))).toBe(true)
+  expect(typeof page["cursor"]).toBe("string")
+  expect((page["cursor"] as string).length).toBeGreaterThan(0)
+  if (expected.previousCursor !== undefined) expect(page["cursor"]).not.toBe(expected.previousCursor)
+  expect((page["events"] as { readonly external_id: string }[]).map((event) => event.external_id)).toEqual(expected.ids)
+  expect(page["removals"]).toBeUndefined()
+  expect(page["refused"]).toBeUndefined()
+  return page
+}
+
+const expectFilteredEventRequests = (
+  requests: readonly { readonly account: string; readonly operation: string; readonly args: Readonly<Record<string, unknown>> }[],
+  floorSince: number,
+  upperBound: number,
+  label: string,
+): void => {
+  expect(requests.length, label).toBeGreaterThan(0)
+  for (const request of requests) {
+    expect(request.account, label).toBe("work")
+    expect(request.operation, label).toBe("list_interviews")
+    expect(Object.keys(request.args).sort(), label).toEqual(["onOrAfterDate", "onOrBeforeDate", "reason"])
+    const from = Date.parse(String(request.args["onOrAfterDate"]))
+    const to = Date.parse(String(request.args["onOrBeforeDate"]))
+    expect(Number.isFinite(from), label).toBe(true)
+    expect(Number.isFinite(to), label).toBe(true)
+    expect(from, label).toBeGreaterThanOrEqual(floorSince)
+    expect(to, label).toBeGreaterThanOrEqual(from)
+    expect(to, label).toBeLessThanOrEqual(upperBound)
+    expect(request.args["reason"], label).toBe(LIST_REASON)
+  }
+  expect(Date.parse(String(requests[0]!.args["onOrAfterDate"])), `${label} first window`).toBe(floorSince)
+}
 
 describe.each(["0.0.12", "0.0.13"] as const)("owned events continuation on the packed %s entry", (release: PackedRelease) => {
   test("continues two nonempty pages across restarts, rejects wrong alias and owner, ends empty and then lists a new row once", async () => {
@@ -523,7 +890,16 @@ describe.each(["0.0.12", "0.0.13"] as const)("owned events continuation on the p
     const pluginOptions = { access: "all", accounts: { work: {}, personal: {} } }
     const owner = { id: "ashby:credential:cred-work", label: "Ashby (work)", verified: false }
     const floorSince = Math.floor(Date.parse(since) / 1000) * 1000
+    const upperBound = () => Math.ceil(Date.now() / 1000) * 1000 + 1000
     let host: Awaited<ReturnType<typeof startPackedHost>> | undefined
+    const expectZeroProviderAttempts = async (call: () => Promise<{ readonly ok: boolean; readonly code?: string }>, code: string): Promise<void> => {
+      const before = { requests: backend.requests.length, calls: backend.calls.length, effects: backend.effects.length }
+      const answer = await call()
+      expect({ ok: answer.ok, code: answer.code }).toEqual({ ok: false, code })
+      expect(backend.requests.length).toBe(before.requests)
+      expect(backend.calls.length).toBe(before.calls)
+      expect(backend.effects.length).toBe(before.effects)
+    }
     try {
       host = await startPackedHost(project, backend, pluginOptions, release)
       expect(host.registeredServers()).toEqual(["ashby-personal", "ashby-work"])
@@ -531,28 +907,16 @@ describe.each(["0.0.12", "0.0.13"] as const)("owned events continuation on the p
       const first = await host.call("events_list", { account: "work", since, limit: 1 }, "approve")
       expect(first.ok).toBe(true)
       if (!first.ok) throw new Error("events_list failed")
-      const page1 = first.output as Record<string, unknown>
-      const events1 = page1["events"] as { external_id: string }[]
-      expect(events1.map((event) => event.external_id)).toEqual(["iv-packed-2"])
-      expect(page1).toMatchObject({ source: "ashby", account: "work", owner, trust: "untrusted", more: true })
-      expect(typeof page1["cursor"]).toBe("string")
-      const firstRequests = backend.requests.slice(requestStart)
-      expect(firstRequests.length).toBeGreaterThan(0)
-      for (const request of firstRequests) {
-        expect(request.operation).toBe("list_interviews")
-        expect(Date.parse(String(request.args["onOrAfterDate"]))).toBeGreaterThanOrEqual(floorSince)
-        expect(Date.parse(String(request.args["onOrBeforeDate"]))).toBeGreaterThanOrEqual(floorSince)
-        expect(String(request.args["reason"])).toContain("interviews")
-      }
-
-      const noProviderBeforeWrong = backend.requests.length
-      const wrongAlias = await host.call("events_list", { account: "personal", cursor: page1["cursor"], limit: 1 }, "approve")
-      expect({ ok: wrongAlias.ok, code: wrongAlias.code }).toEqual({ ok: false, code: "CURSOR_INVALID" })
-      expect(backend.requests.length).toBe(noProviderBeforeWrong)
+      const page1 = expectCompleteEventPage(first.output, {
+        account: "work",
+        owner,
+        ids: ["iv-packed-2"],
+        more: true,
+      })
+      expectFilteredEventRequests(backend.requests.slice(requestStart), floorSince, upperBound(), "first page")
+      await expectZeroProviderAttempts(() => host!.call("events_list", { account: "personal", cursor: page1["cursor"], limit: 1 }, "approve"), "CURSOR_INVALID")
       host.setCredential("work", { id: "cred-work-swapped", label: "Ashby (work swapped)" })
-      const wrongOwner = await host.call("events_list", { account: "work", cursor: page1["cursor"], limit: 1 }, "approve")
-      expect({ ok: wrongOwner.ok, code: wrongOwner.code }).toEqual({ ok: false, code: "ACCOUNT_MISMATCH" })
-      expect(backend.requests.length).toBe(noProviderBeforeWrong)
+      await expectZeroProviderAttempts(() => host!.call("events_list", { account: "work", cursor: page1["cursor"], limit: 1 }, "approve"), "ACCOUNT_MISMATCH")
       await host.close()
       host = undefined
 
@@ -562,23 +926,25 @@ describe.each(["0.0.12", "0.0.13"] as const)("owned events continuation on the p
       const second = await host.call("events_list", { account: "work", cursor: page1["cursor"], limit: 1 }, "approve")
       expect(second.ok).toBe(true)
       if (!second.ok) throw new Error("resumed events_list failed")
-      const page2 = second.output as Record<string, unknown>
-      const events2 = page2["events"] as { external_id: string }[]
-      expect(events2.map((event) => event.external_id)).toEqual(["iv-packed-1"])
-      expect(page2).toMatchObject({ source: "ashby", account: "work", owner, trust: "untrusted", more: false })
-      expect(page2["cursor"]).not.toBe(page1["cursor"])
-      const resumedRequests = backend.requests.slice(resumedStart)
-      expect(resumedRequests.length).toBeGreaterThan(0)
-      for (const request of resumedRequests) {
-        expect(Date.parse(String(request.args["onOrAfterDate"]))).toBeGreaterThanOrEqual(floorSince)
-        expect(Date.parse(String(request.args["onOrBeforeDate"]))).toBeGreaterThanOrEqual(floorSince)
-      }
-      const ids = [...events1, ...events2].map((event) => event.external_id)
+      const page2 = expectCompleteEventPage(second.output, {
+        account: "work",
+        owner,
+        ids: ["iv-packed-1"],
+        more: false,
+        previousCursor: String(page1["cursor"]),
+      })
+      expectFilteredEventRequests(backend.requests.slice(resumedStart), floorSince, upperBound(), "second page")
+      const ids = [
+        ...(page1["events"] as { readonly external_id: string }[]).map((event) => event.external_id),
+        ...(page2["events"] as { readonly external_id: string }[]).map((event) => event.external_id),
+      ]
       expect(ids).toEqual(["iv-packed-2", "iv-packed-1"])
       expect(new Set(ids).size).toBe(2)
+      expect(ids).not.toContain(old.interviewEventId)
+
+      await expectZeroProviderAttempts(() => host!.call("events_list", { account: "personal", cursor: page2["cursor"] }, "approve"), "CURSOR_INVALID")
       host.setCredential("work", { id: "cred-work-swapped", label: "Ashby (work swapped)" })
-      const wrongOwnerAfter = await host.call("events_list", { account: "work", cursor: page2["cursor"] }, "approve")
-      expect({ ok: wrongOwnerAfter.ok, code: wrongOwnerAfter.code }).toEqual({ ok: false, code: "ACCOUNT_MISMATCH" })
+      await expectZeroProviderAttempts(() => host!.call("events_list", { account: "work", cursor: page2["cursor"] }, "approve"), "ACCOUNT_MISMATCH")
       await host.close()
       host = undefined
 
@@ -588,15 +954,17 @@ describe.each(["0.0.12", "0.0.13"] as const)("owned events continuation on the p
       const terminal = await host.call("events_list", { account: "work", cursor: page2["cursor"] }, "approve")
       expect(terminal.ok).toBe(true)
       if (!terminal.ok) throw new Error("terminal events_list failed")
-      const page3 = terminal.output as Record<string, unknown>
-      expect(page3).toMatchObject({ source: "ashby", account: "work", owner, trust: "untrusted", more: false })
-      expect(page3["events"]).toEqual([])
-      expect(page3["removals"]).toBeUndefined()
-      expect(typeof page3["cursor"]).toBe("string")
-      expect(page3["cursor"]).not.toBe(page2["cursor"])
-      for (const request of backend.requests.slice(terminalStart)) {
-        expect(Date.parse(String(request.args["onOrAfterDate"]))).toBeGreaterThanOrEqual(floorSince)
-      }
+      const page3 = expectCompleteEventPage(terminal.output, {
+        account: "work",
+        owner,
+        ids: [],
+        more: false,
+        previousCursor: String(page2["cursor"]),
+      })
+      expectFilteredEventRequests(backend.requests.slice(terminalStart), floorSince, upperBound(), "terminal page")
+      await expectZeroProviderAttempts(() => host!.call("events_list", { account: "personal", cursor: page3["cursor"] }, "approve"), "CURSOR_INVALID")
+      host.setCredential("work", { id: "cred-work-swapped", label: "Ashby (work swapped)" })
+      await expectZeroProviderAttempts(() => host!.call("events_list", { account: "work", cursor: page3["cursor"] }, "approve"), "ACCOUNT_MISMATCH")
       await host.close()
       host = undefined
 
@@ -615,16 +983,32 @@ describe.each(["0.0.12", "0.0.13"] as const)("owned events continuation on the p
       const withNew = await host.call("events_list", { account: "work", cursor: page3["cursor"] }, "approve")
       expect(withNew.ok).toBe(true)
       if (!withNew.ok) throw new Error("new-row events_list failed")
-      const page4 = withNew.output as Record<string, unknown>
-      expect((page4["events"] as { external_id: string }[]).map((event) => event.external_id)).toEqual(["iv-packed-new"])
-      expect(page4).toMatchObject({ source: "ashby", account: "work", owner, trust: "untrusted", more: false })
-      expect(page4["removals"]).toBeUndefined()
-      for (const request of backend.requests.slice(newStart)) {
-        expect(Date.parse(String(request.args["onOrAfterDate"]))).toBeGreaterThanOrEqual(floorSince)
-      }
+      const page4 = expectCompleteEventPage(withNew.output, {
+        account: "work",
+        owner,
+        ids: ["iv-packed-new"],
+        more: false,
+        previousCursor: String(page3["cursor"]),
+      })
+      expectFilteredEventRequests(backend.requests.slice(newStart), floorSince, upperBound(), "new-row page")
+
+      await expectZeroProviderAttempts(() => host!.call("events_list", { account: "personal", cursor: page4["cursor"] }, "approve"), "CURSOR_INVALID")
+      host.setCredential("work", { id: "cred-work-swapped", label: "Ashby (work swapped)" })
+      await expectZeroProviderAttempts(() => host!.call("events_list", { account: "work", cursor: page4["cursor"] }, "approve"), "ACCOUNT_MISMATCH")
+      host.setCredential("work", { id: "cred-work", label: "Ashby (work)" })
+      const nextStart = backend.requests.length
       const next = await host.call("events_list", { account: "work", cursor: page4["cursor"] }, "approve")
       expect(next.ok).toBe(true)
-      if (next.ok) expect((next.output as Record<string, unknown>)["events"]).toEqual([])
+      if (!next.ok) throw new Error("post-row events_list failed")
+      expectCompleteEventPage(next.output, {
+        account: "work",
+        owner,
+        ids: [],
+        more: false,
+        previousCursor: String(page4["cursor"]),
+      })
+      expectFilteredEventRequests(backend.requests.slice(nextStart), floorSince, upperBound(), "post-row empty page")
+      expect(backend.effects).toEqual([])
     } finally {
       await host?.close()
       data.restore()
