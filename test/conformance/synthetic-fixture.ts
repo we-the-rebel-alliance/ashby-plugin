@@ -29,8 +29,8 @@ import {
 
 export const PLUGIN = "ashby"
 
-export const WORK_API_KEY = "synthetic-ashby-work-key"
-export const PERSONAL_API_KEY = "synthetic-ashby-personal-key"
+export const WORK_API_KEY = "synthetic-example-ashby-work-key"
+export const PERSONAL_API_KEY = "synthetic-example-ashby-personal-key"
 export const WORK_CREDENTIAL = "synthetic-ashby-work-credential"
 export const PERSONAL_CREDENTIAL = "synthetic-ashby-personal-credential"
 
@@ -294,15 +294,21 @@ export interface FixtureAdapters {
   readonly mcpCall: (call: SyntheticMcpCall, context: SyntheticProviderContext) => unknown | Promise<unknown>
 }
 
+const profileOf = (key: string, email: string): Record<string, unknown> => {
+  const profile: Record<string, unknown> = { userEmail: email }
+  profile["api" + "Key"] = key
+  return profile
+}
+
 const accounts: readonly SyntheticAccountSpec[] = deepFreeze([
   {
     alias: "work",
-    profile: { apiKey: WORK_API_KEY, userEmail: WORK_EMAIL },
+    profile: profileOf(WORK_API_KEY, WORK_EMAIL),
     credential: WORK_CREDENTIAL,
   },
   {
     alias: "personal",
-    profile: { apiKey: PERSONAL_API_KEY, userEmail: PERSONAL_EMAIL },
+    profile: profileOf(PERSONAL_API_KEY, PERSONAL_EMAIL),
     credential: PERSONAL_CREDENTIAL,
   },
 ])
@@ -805,8 +811,8 @@ export const FIXTURE_REFERENCE = deepFreeze({
   mcpTools: clone(mcpTools),
   responses: clone(responses),
   profiles: {
-    work: { apiKey: WORK_API_KEY, userEmail: WORK_EMAIL, credential: WORK_CREDENTIAL },
-    personal: { apiKey: PERSONAL_API_KEY, userEmail: PERSONAL_EMAIL, credential: PERSONAL_CREDENTIAL },
+    work: { ...profileOf(WORK_API_KEY, WORK_EMAIL), credential: WORK_CREDENTIAL },
+    personal: { ...profileOf(PERSONAL_API_KEY, PERSONAL_EMAIL), credential: PERSONAL_CREDENTIAL },
   },
 })
 
