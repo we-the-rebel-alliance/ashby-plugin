@@ -75,23 +75,66 @@ the default installed registration, with fixture values and no real person, acco
 
 | Release path | Independent evidence | CI job | Redacted synthetic effects |
 |---|---|---|---|
-| `T1.cursor-persistence` (`events_list`) | `test/host/commits.test.ts` (checksum-verified v0.0.12 archive and v0.0.13 pack across a fresh host restart), `test/unit/release-evidence.test.ts` (overlapping pages across a restart and lookback), `test/unit/events.test.ts`, `test/host/rpc.test.ts` | `plugin` | Packed restart: 2 events once over 2 pages, 0 duplicates; unit harness: 4 events once over 4 pages across 2 restarts, 0 duplicates, 0 provider writes |
-| `T1.replay-safe` (9 commits and local `revoke`) | `test/host/commits.test.ts` (both packed entries across a fresh host: all nine remote commits, including candidate and seeded screening state and outline transitions, caller-lost replay and ambiguous `PLAN_USED`), `test/unit/release-evidence.test.ts` (tool-door replay table and restart proof), `test/unit/beta-scenario.test.ts`, `test/unit/actions.test.ts`, `test/unit/scorecard.test.ts`, `test/conformance/fixture.test.ts` | `plugin` | Each approved remote commit 1 provider effect and replay 0; packed restart readback 1 record per action including candidate and screening targets, 0 extra; ambiguous acceptance 1 each then `PLAN_USED` with 0 extra; unit caller-lost restart readback 1 scorecard, 1 note, 1 stage transition, 0 extra |
-| `T1.rpc-confirmation` (`accounts_remove` and 9 commits) | `test/host/commits.test.ts` (embedded SDK 2.6.7 RPC ask refusal and approval for all nine remote commits on both packed entries, missing AI targets rejected), `test/host/rpc.test.ts` (real host scorecard ask, and removable dynamic `accounts_remove` refusal then approval preserving siblings on both the checksum-verified v0.0.12 archive and v0.0.13 pack), `test/unit/release-evidence.test.ts` (tool-door declined and read-only zero downstream), `test/unit/actions.test.ts`, `test/unit/beta-scenario.test.ts`, `test/unit/grants.test.ts` | `plugin` | Nine remote commits: refused ask 0 effects, 0 provider calls, 0 state change; approved ask 1 effect on its exact target. Dynamic removal refused preserves all aliases; approved removal removes only `temp` and preserves `work` and `personal` on both packed entries; 0 provider fetches |
-| `T1.synthetic-fixture` (`capabilities`) | `test/host/commits.test.ts` (checksum-verified v0.0.12 archive and v0.0.13 pack over independent stateful target records including candidates and seeded screening outline transitions), `test/unit/release-evidence.test.ts`, `test/unit/beta-scenario.test.ts`, `test/conformance/fixture.test.ts`, `test/host/rpc.test.ts` | `plugin` | 10 previews write 0; 10 commits run once each (local `revoke` updates one host status only); each packed entry stores 1 target record per remote action; declined 0; replay 0; ambiguous 1 accepted effect then no retry |
+| `T1.cursor-persistence` (`events_list`) | `test/host/commits.test.ts` (checksum-verified v0.0.12 archive and v0.0.13 pack across a fresh host restart), `test/host/synthetic-fixture-proof.test.ts` (two nonempty pages, wrong alias and owner refusal, terminal empty page and a newly added row across fresh packed hosts), `test/unit/release-evidence.test.ts` (overlapping pages across a restart and lookback), `test/unit/events.test.ts`, `test/host/rpc.test.ts` | `plugin` | Packed restart: 2 events once over 2 pages, 0 duplicates; packed continuation: 2 pages, owner-bound terminal empty page and 1 new row once, filter preserved; unit harness: 4 events once over 4 pages across 2 restarts, 0 duplicates, 0 provider writes |
+| `T1.replay-safe` (9 commits and local `revoke`) | `test/host/commits.test.ts` (both packed entries across a fresh host: all nine remote commits, including candidate and seeded screening state and outline transitions, caller-lost replay and ambiguous `PLAN_USED`), `test/host/synthetic-fixture-proof.test.ts` (all ten actions including revoke and scorecard, fresh approval and replay with zero second provider dispatch), `test/unit/release-evidence.test.ts` (tool-door replay table and restart proof), `test/unit/beta-scenario.test.ts`, `test/unit/actions.test.ts`, `test/unit/scorecard.test.ts`, `test/conformance/fixture.test.ts` | `plugin` | Each approved remote commit 1 provider effect and replay 0; packed replay returns the first answer with fresh permission and 0 extra effects; packed restart readback 1 record per action including candidate and screening targets, 0 extra; ambiguous acceptance 1 each then `PLAN_USED` with 0 extra; unit caller-lost restart readback 1 scorecard, 1 note, 1 stage transition, 0 extra |
+| `T1.rpc-confirmation` (`accounts_remove` and 9 commits) | `test/host/commits.test.ts` (embedded SDK 2.6.7 RPC ask refusal and approval for all nine remote commits on both packed entries, missing AI targets rejected), `test/host/synthetic-fixture-proof.test.ts` (all ten action commits ask freshly with the correct action and resources, refuse with no dispatch and approve once), `test/host/rpc.test.ts` (real host scorecard ask, and removable dynamic `accounts_remove` refusal then approval preserving siblings on both the checksum-verified v0.0.12 archive and v0.0.13 pack), `test/unit/release-evidence.test.ts` (tool-door declined and read-only zero downstream), `test/unit/actions.test.ts`, `test/unit/beta-scenario.test.ts`, `test/unit/grants.test.ts` | `plugin` | Ten actions including revoke and scorecard: refused ask 0 effects, 0 provider calls, 0 state change; fresh approved ask 1 effect on its exact target or 1 host status for revoke. Dynamic add/remove refused preserves all aliases; adds and removals persist across reopened packed hosts with sibling identities and registrations intact; 0 provider fetches |
+| `T1.synthetic-fixture` (`capabilities`) | `test/conformance/synthetic-fixture.ts` (trusted programmatic fixture with immutable reference, strict fetch and MCP adapters, 17 provider expected effects, exact responses and ordered attempt traces), `test/conformance/synthetic-fixture.test.ts` (reference before factory, separately loaded public factory, exact state transitions, refused attempts and caller-value preservation), `test/host/commits.test.ts` (checksum-verified v0.0.12 archive and v0.0.13 pack over independent stateful target records including candidates and seeded screening outline transitions), `test/host/synthetic-fixture-proof.test.ts` (packed ten-action permission, account restart and event continuation proofs), `test/unit/release-evidence.test.ts`, `test/unit/beta-scenario.test.ts`, `test/conformance/fixture.test.ts`, `test/host/rpc.test.ts` | `plugin` | 10 previews write 0; 10 commits run once each (local `revoke` updates one host status only); each packed entry stores 1 target record per remote action; declined 0; replay 0; ambiguous 1 accepted effect then no retry; fixture adapters refuse wrong alias, foreign server, malformed payload and extra fields with state unchanged and attempts counted separately from applications |
 
 Behavioural checks run in the `plugin` job's Vitest step. The `pack` job runs only the tarball contents and entry
 import checks.
 
+## Programmatic synthetic fixture for issue #236
+
+`test/conformance/synthetic-fixture.ts` exports `createFixture(factory = syntheticProviderFixture)`, which invokes the
+supplied public factory once with the spec as its sole argument, plus `createFixtureWithControls(controls, factory)` for
+opt-in newer-kit `options` and `mcpStatus`. It builds one fixture for the `ashby` plugin with two synthetic aliases (`work`
+and `personal`), exact positive inputs, 17 provider `expectedEffects` (the nine remote commits and all eight mutating MCP
+tools), exact expected responses, the 22 MCP tool declarations and strict fetch and MCP adapters. The immutable
+`FIXTURE_REFERENCE` is captured before the factory runs; the returned public fixture is checked for exact own frozen data
+descriptors, plugin identity, reference data and allowed newer-kit defaults, while trust is deliberately left to the
+caller's matching public verifier because each module graph owns its own private WeakMap. The fixture keeps full ordered
+attempt traces apart from applied effects, accepts actual paginated directory requests, and rejects empty, incomplete or
+malformed scorecard submissions, cross-account or mismatched interview IDs, unknown job targets, wrong pipeline targets,
+malformed filters with extra fields, invalid text types, nonexistent note replies, wrong AI interviewer and version
+ownership, and blank versions with copy sources without writing. `test/conformance/synthetic-fixture.test.ts` exercises
+a separately loaded clean public graph and a disposable instrumented copy exposing its own serialization, compares
+returned adapter identity and MCP declarations, exercises the actual callbacks, tests caller-side callback, tool,
+uncertainty and ownership substitution failures, and checks refusal before success, after an applied write, explicit
+nulls, extra fields, wrong aliases and foreign servers. It is a direct fixture test, not a generic `runConformance` pass.
+
+`test/host/synthetic-fixture-proof.test.ts` proves the ten actions including revoke and scorecard on both packed entries
+through the real SDK RPC door, observing state before each preview and comparing exact preview answers, approved
+requests, complete answers, effect targets and full backend state, with fresh permission requests and exact
+action/resources, no provider dispatch before a pre-reply marker or decision, actual approval and replay without a second
+attempt, complete revoked-alias and sibling account state, and exact permission, provider and effect trace lines. It
+also proves dynamic account additions, refusals, removals, persisted storage, full registration configurations and
+storage writes in ordered trace after the approval decision, registration removal on host disposal across reopened hosts,
+reopening immediately after each refusal before a fresh addition or removal approval, with sibling identities intact; and
+owned event continuation over two nonempty pages, wrong alias and wrong owner refusals with zero provider attempts,
+complete terminal and newly added pages with full event metadata, exact accepted cursor positions, floors and ordered
+provider request endpoints, and preserved time filters across further restarts. Its fetch trace records method, headers
+and raw body before parsing, including malformed JSON. `test/host/commits.test.ts` checks complete ambiguous and missing
+target errors, full request records, permission pre-reply and decision trace lines, replay with no extra requests, calls,
+trace lines, effects or state, and registration disposal. Synthetic fixture results remain distinct from real provider
+or workflow qualification.
+
 ## Limits
 
 - `plugin-kit check` cannot accept a `syntheticProviderFixture`, so on OpenCode 2.6.7 this provider-dependent plugin
-  reports 21 unproven entries and 0 errors. The programmatic T1 fixture path is also blocked on `plugin-contract` v0.8.3
-  for this plugin: its synthetic integration connection carries no `type: "credential"`, which the sign-in owner check
-  requires before a plan. The independent suites in `test/host/commits.test.ts` (checksum-verified v0.0.12 archive and
-  v0.0.13 pack with independent stateful target records), `test/host/rpc.test.ts` (real host ask approval and refusal),
-  `test/unit/release-evidence.test.ts` and `test/unit/beta-scenario.test.ts` exercise the same real plugin doors and
-  account/effect assertions instead. Wiring that fixture connection belongs to the upstream contract host work (#230/#231).
+  reports 21 unproven entries and 0 errors. The programmatic T1 fixture path still requires shared host support on the
+  pinned `plugin-contract` v0.8.3: its synthetic integration connection carries no `type: "credential"`, which the sign-in
+  owner check requires before a plan, so `provider.owner` answers `NEEDS_SIGN_IN` for plans that bind an owner, `probe`
+  and event reads; its synthetic MCP listing exposes registered servers without the newer controlled `status` and does
+  not expose mock MCP tools through `ctx.tool.list`; and its generic conformance expects provider effects for local
+  writes (`revoke`, `accounts_add` and `accounts_remove`). The fixture deliberately records no fabricated provider effect
+  for those local writes. The newer-kit `options` and `mcpStatus` fixture controls are supplied only through
+  `createFixtureWithControls` and cannot be exercised on the pinned host, so the independent suites in
+  `test/conformance/synthetic-fixture.test.ts`,
+  `test/host/synthetic-fixture-proof.test.ts`, `test/host/commits.test.ts` (checksum-verified v0.0.12 archive and v0.0.13
+  pack with independent stateful target records), `test/host/rpc.test.ts` (real host ask approval and refusal),
+  `test/unit/release-evidence.test.ts` and `test/unit/beta-scenario.test.ts` prove the real plugin doors, fixture
+  adapters, account storage and effect assertions directly instead. Wiring those host facilities belongs to the upstream
+  contract host work (#230/#231 and the controlled fixture options).
 - The repository contract pin is `@we-the-rebel-alliance/plugin-contract` v0.8.3, at commit `cccf84a31421717b335bde9f7d06bf86e5a863ec`; never
   commit a local dependency path.
 - `test/unit/read-policy.test.ts` checks the installed `ashby.pipeline` declaration through `checkManifest`,
