@@ -97,6 +97,10 @@ export interface FixtureBackend {
   readonly mcpFeedback: Record<string, Record<string, unknown>>
   readonly effects: FixtureEffect[]
   readonly calls: { readonly account: string; readonly operation: string; readonly args: Readonly<Record<string, unknown>> }[]
+  /** Every provider tool or public API request observed at the transport, including reads. */
+  readonly requests: { readonly account: string; readonly operation: string; readonly args: Readonly<Record<string, unknown>> }[]
+  /** Ordered permission, provider and effect events for no-dispatch-before-approval checks. */
+  readonly trace: string[]
   readonly failAfterEffect: Set<string>
   readonly next: Record<string, number>
   readonly interviews: readonly {
@@ -150,6 +154,8 @@ export const createBackend = (now = Date.now()): FixtureBackend => ({
   mcpFeedback: {},
   effects: [],
   calls: [],
+  requests: [],
+  trace: [],
   failAfterEffect: new Set(),
   next: {},
   interviews: [
@@ -182,6 +188,7 @@ const uuidLike = (value: number): string => `00000000-0000-4000-8000-${String(va
 
 const recordEffect = (backend: FixtureBackend, operation: string, account: string, target: string): void => {
   backend.effects.push({ operation, account, target })
+  backend.trace.push(`effect:${operation}:${account}:${target}`)
   if (backend.failAfterEffect.has(operation)) throw new Error(`synthetic connection lost after ${operation} was accepted`)
 }
 
@@ -326,6 +333,8 @@ const applyOutlineOperations = (backend: FixtureBackend, versionId: string, oper
 
 const toolExecute = (backend: FixtureBackend, account: string, tool: string, input: Readonly<Record<string, unknown>>): { readonly output: unknown } => {
   backend.calls.push({ account, operation: tool, args: input })
+  backend.requests.push({ account, operation: tool, args: input })
+  backend.trace.push(`provider:${tool}:${account}`)
   if (tool === "list_interviews") {
     backend.calls.pop()
     return listTool(backend, input) as { readonly output: unknown }
@@ -476,6 +485,8 @@ export function installFakeFetch(backend: FixtureBackend, workKey: string): () =
     const body = typeof init?.body === "string" ? (JSON.parse(init.body) as Record<string, unknown>) : {}
     const account = headers.get("Authorization") === authorization ? "work" : "unknown"
     backend.calls.push({ account, operation: method, args: body })
+    backend.requests.push({ account, operation: method, args: body })
+    backend.trace.push(`provider:${method}:${account}`)
     if (method === "feedbackFormDefinition.info") {
       return new Response(JSON.stringify({ success: true, results: FORM_ANSWER }), { status: 200 })
     }
@@ -509,19 +520,76 @@ export function installFakeFetch(backend: FixtureBackend, workKey: string): () =
   }
 }
 
-const hostContext = (context: Plugin.Context, backend: FixtureBackend, pluginOptions: Readonly<Record<string, unknown>>): Plugin.Context =>
+interface PackedControl {
+  readonly registered: Map<string, unknown>
+  readonly credentials: Map<string, { readonly id: string; readonly label: string } | null>
+  readonly statusesByServer: Map<string, { readonly status: string; readonly message?: string }>
+  readonly revoked: Set<string>
+  readonly statusCalls: { readonly integrationID: string; readonly status: { readonly status: string; readonly message?: string } }[]
+}
+
+const aliasFromServerName = (name: string): string | undefined =>
+  name === "ashby" ? "default" : name.startsWith("ashby-") ? name.slice("ashby-".length) : undefined
+
+const hostContext = (
+  context: Plugin.Context,
+  backend: FixtureBackend,
+  pluginOptions: Readonly<Record<string, unknown>>,
+  control: PackedControl,
+): Plugin.Context =>
   new Proxy(context, {
     get(target, property) {
       if (property === "options") return pluginOptions
       if (property === "mcp") {
         return new Proxy(target.mcp, {
           get(mcp, field) {
+            if (field === "transform") {
+              return async (callback: (editor: unknown) => void) => {
+                const added = new Set<string>()
+                const editor = {
+                  list: () => [...control.registered.entries()],
+                  get: (name: string) => control.registered.get(name),
+                  set: (name: string, config: unknown) => {
+                    control.registered.set(name, config)
+                    added.add(name)
+                  },
+                  update: (name: string, update: (config: Record<string, unknown>) => void) => {
+                    const existing = control.registered.get(name)
+                    if (existing === undefined) return
+                    const copy = structuredClone(existing) as Record<string, unknown>
+                    update(copy)
+                    control.registered.set(name, copy)
+                  },
+                  remove: (name: string) => {
+                    control.registered.delete(name)
+                    added.delete(name)
+                    control.statusesByServer.delete(name)
+                    control.credentials.delete(aliasFromServerName(name) ?? name)
+                  },
+                }
+                await callback(editor)
+                return {
+                  async dispose() {
+                    for (const name of added) control.registered.delete(name)
+                  },
+                }
+              }
+            }
+            if (field === "reload") return async () => {}
             if (field === "list") {
               return async () => ({
-                data: [
-                  { name: "ashby-work", status: { status: "connected" }, integrationID: "ashby-work" },
-                  { name: "ashby-personal", status: { status: "connected" }, integrationID: "ashby-personal" },
-                ],
+                location: { directory: "synthetic-ashby" },
+                data: [...control.registered.keys()].map((name) => {
+                  const alias = aliasFromServerName(name)
+                  const held = control.statusesByServer.get(name)
+                  const status =
+                    held ?? (alias !== undefined && control.revoked.has(alias) ? { status: "needs_auth", message: "revoked" } : { status: "connected" })
+                  return {
+                    name,
+                    status,
+                    integrationID: name,
+                  }
+                }),
               })
             }
             const value = Reflect.get(mcp, field)
@@ -533,9 +601,10 @@ const hostContext = (context: Plugin.Context, backend: FixtureBackend, pluginOpt
         return new Proxy(target.tool, {
           get(tool, field) {
             if (field === "list") {
-              return async () =>
-                (["ashby-work", "ashby-personal"] as const).flatMap((server) => {
-                  const account = server === "ashby-work" ? "work" : "personal"
+              return async () => {
+                const servers = [...control.registered.keys()]
+                return servers.flatMap((server) => {
+                  const account = aliasFromServerName(server) ?? "work"
                   return TOOLS.map((name) => ({
                     id: toolAction(server, name),
                     name,
@@ -544,6 +613,7 @@ const hostContext = (context: Plugin.Context, backend: FixtureBackend, pluginOpt
                     execute: async (input: unknown) => toolExecute(backend, account, name, (input ?? {}) as Readonly<Record<string, unknown>>),
                   }))
                 })
+              }
             }
             const value = Reflect.get(tool, field)
             return typeof value === "function" ? value.bind(tool) : value
@@ -558,8 +628,28 @@ const hostContext = (context: Plugin.Context, backend: FixtureBackend, pluginOpt
                 get(connection, member) {
                   if (member === "active") {
                     return async (integrationID: string) => {
-                      const alias = integrationID === "ashby-personal" ? "personal" : "work"
-                      return { type: "credential", id: `cred-${alias}`, label: `Ashby (${alias})`, method: "oauth" }
+                      const alias = aliasFromServerName(integrationID)
+                      if (alias === undefined || !control.registered.has(integrationID) || control.revoked.has(alias)) return undefined
+                      if (control.credentials.has(alias)) {
+                        const held = control.credentials.get(alias)
+                        if (held === null || held === undefined) return undefined
+                        return { type: "credential", id: held.id, label: held.label, method: "oauth" }
+                      }
+                      return { type: "credential", id: `cred-${alias}`, label: alias === "default" ? "Ashby sign-in" : `Ashby (${alias})`, method: "oauth" }
+                    }
+                  }
+                  if (member === "status") {
+                    return async (input: { readonly integrationID: string; readonly status?: { readonly status: string; readonly message?: string } }) => {
+                      if (input.status !== undefined) {
+                        control.statusesByServer.set(input.integrationID, input.status)
+                        control.statusCalls.push({ integrationID: input.integrationID, status: input.status })
+                        const alias = aliasFromServerName(input.integrationID)
+                        if (alias !== undefined) {
+                          if (input.status.status === "needs_auth") control.revoked.add(alias)
+                          else if (input.status.status === "connected") control.revoked.delete(alias)
+                        }
+                      }
+                      backend.trace.push(`status:${input.integrationID}:${input.status?.status ?? "unchanged"}`)
                     }
                   }
                   const value = Reflect.get(connection, member)
@@ -645,8 +735,20 @@ export interface RpcAnswer {
   readonly output?: unknown
 }
 
+export interface PackedAsk {
+  readonly requestID: string
+  readonly action: string
+  readonly resources: readonly string[]
+  readonly decision: "approve" | "deny"
+}
+
 export interface PackedHost {
-  readonly asked: { readonly action: string; readonly decision: "approve" | "deny" }[]
+  readonly asked: PackedAsk[]
+  readonly statusChanges: readonly { readonly integrationID: string; readonly status: { readonly status: string; readonly message?: string } }[]
+  /** The server names the plugin has currently registered through the host MCP transform. */
+  registeredServers(): string[]
+  /** Replace or clear one alias's synthetic host credential for owner-binding checks. */
+  setCredential(alias: string, credential: { readonly id: string; readonly label: string } | null): void
   call(method: string, input: Record<string, unknown>, decision?: "approve" | "deny"): Promise<RpcAnswer>
   close(): Promise<void>
 }
@@ -661,13 +763,21 @@ export async function startPackedHost(
   const { OpenCode } = await import("@opencode/sdk")
   const entry = await packedEntry(release)
   const setup = entry.setup as unknown as (context: Plugin.Context) => ReturnType<Plugin.Plugin["setup"]>
+  const control: PackedControl = {
+    registered: new Map(),
+    credentials: new Map(),
+    statusesByServer: new Map(),
+    revoked: new Set(),
+    statusCalls: [],
+  }
   const plugin: Plugin.Plugin = {
     id: entry.id,
-    setup: (context) => setup(hostContext(context, backend, pluginOptions)),
+    setup: (context) => setup(hostContext(context, backend, pluginOptions, control)),
   }
   const host = await OpenCode.create({
     plugins: [plugin],
     config: { directory },
+    database: { path: join(directory, ".opencode-proof.sqlite") },
     app: { name: "opencode", version: "2.6.7" },
     log: { level: "error", emit: () => undefined },
   })
@@ -688,9 +798,16 @@ export async function startPackedHost(
   if (!registered.data.some((item) => item.id === "ashby" && item.state.status === "active"))
     throw new Error("the packed entry did not register the ashby plugin")
   let closed = false
-  const asked: { readonly action: string; readonly decision: "approve" | "deny" }[] = []
+  const asked: PackedAsk[] = []
   return {
     asked,
+    statusChanges: control.statusCalls,
+    registeredServers() {
+      return [...control.registered.keys()].sort()
+    },
+    setCredential(alias, credential) {
+      control.credentials.set(alias, credential)
+    },
     async call(method, input, decision = "approve") {
       let done = false
       const seen = new Set<string>()
@@ -704,13 +821,13 @@ export async function startPackedHost(
               : []
           for (const raw of rows) {
             if (typeof raw !== "object" || raw === null) continue
-            const request = raw as { readonly id?: unknown; readonly action?: unknown }
+            const request = raw as { readonly id?: unknown; readonly action?: unknown; readonly resources?: unknown }
             if (typeof request.id !== "string" || seen.has(request.id)) continue
             seen.add(request.id)
-            asked.push({
-              action: typeof request.action === "string" ? request.action : "(unknown)",
-              decision,
-            })
+            const action = typeof request.action === "string" ? request.action : "(unknown)"
+            const resources = Array.isArray(request.resources) ? request.resources.filter((entry): entry is string => typeof entry === "string") : []
+            asked.push({ requestID: request.id, action, resources, decision })
+            backend.trace.push(`permission:request:${request.id}:${action}:${resources.join(",")}`)
             await host.permission
               .reply({
                 sessionID: session.id,
@@ -719,6 +836,7 @@ export async function startPackedHost(
                 ...(decision === "deny" ? { message: "The synthetic fixture denied this ask." } : {}),
               })
               .catch(() => undefined)
+            backend.trace.push(`permission:decision:${request.id}:${decision}`)
           }
           if (!done) await new Promise((resolve) => setTimeout(resolve, 2))
         }
