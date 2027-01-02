@@ -41,31 +41,27 @@ the other four sources and pass-through tools emit no nudge and stay pull only. 
 
 ## How a read works
 
-```mermaid
-flowchart LR
-  A[Agent or automation] --> B[events_list]
-  B --> C[OpenCode MCP executor]
-  C --> D[Ashby MCP server for the alias]
-  D --> E[list_interviews]
-  E --> F[Metadata-only meeting events]
-  F --> G[Cursor]
-```
+1. An **agent or automation** calls `events_list`.
+2. `events_list` calls the **OpenCode MCP executor**.
+3. The OpenCode MCP executor calls the **Ashby MCP server for the alias**.
+4. The Ashby MCP server calls `list_interviews`.
+5. The answer maps to **metadata-only meeting events**.
+6. The page returns with a **cursor**.
 
 OpenCode owns the transport, the sign-in and the permission rule. Ashby owns the tool inputs and results. The plugin
 declares the account, maps the answer and returns a page with a cursor; it stores no Ashby record.
 
 ## How a scorecard works
 
-```mermaid
-flowchart LR
-  A[Agent] --> B[feedback_form]
-  A --> C[plan_scorecard]
-  C --> D[user.search: the person's Ashby id]
-  C --> E[Preview: rating, text, attributed to]
-  A --> F[submit_scorecard]
-  F --> G[applicationFeedback.submit with userId and X-On-Behalf-Of]
-  G --> H[Credited to the person]
-```
+| From | To |
+|---|---|
+| Agent | `feedback_form` |
+| Agent | `plan_scorecard` |
+| `plan_scorecard` | `user.search`: the person's Ashby id |
+| `plan_scorecard` | Preview: rating, text, attributed to |
+| Agent | `submit_scorecard` |
+| `submit_scorecard` | `applicationFeedback.submit` with `userId` and `X-On-Behalf-Of` |
+| `applicationFeedback.submit` | Credited to the person |
 
 The three scorecard methods and the three API directory snapshots use the alias's workspace API key, which the
 organisation sets in the plugin's setup through the contract `credential` descriptor, `apiKey` or `apiKeyEnv`. Every

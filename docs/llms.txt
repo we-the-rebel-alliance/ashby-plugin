@@ -1,0 +1,36 @@
+# ashby-plugin
+
+> OpenCode plugin for Ashby: your interviews as events, Ashby's own MCP tools per account, candidate and job snapshots, and preview-then-commit scorecards, notes, stage changes and candidate actions.
+
+## Start here
+- [Overview](index.html): what the plugin declares and where to start
+- [Installation](getting-started/installation/): add the plugin to OpenCode and sign in
+- [Quickstart](getting-started/quickstart/): read your first interview
+- [Configuration](configuration/): every option and its default
+
+## Guides
+- [Accounts](accounts/): one Ashby MCP server per alias
+- [Automations](automations/): read interviews, tasks and pipeline changes on a timer
+- [Submitting a scorecard](guides/submitting-a-scorecard/): read the feedback form, preview and commit a scorecard
+- [Troubleshooting](guides/troubleshooting/): start with status
+
+## Reference
+- [Contract](reference/contract/): the boundary, its five lines and the pinned contract release
+- [Capabilities](capabilities/): the methods, sources, actions and bus events
+- [Errors](reference/errors/): the contract codes and what to do about each
+- [Security](reference/security/): what leaves the machine, the scopes and the plan flow
+
+## Development
+- [Architecture](development/architecture/): layers, the provider clients and the plan flow
+- [Testing and checks](development/testing/): the local checks and the test suites
+- [Release](development/release/): what a Release carries and how its sums are checked
+
+## Skills
+- [Ashby skill](https://github.com/we-the-rebel-alliance/ashby-plugin/blob/master/skills/ashby/SKILL.md)
+- [Ashby write skill](https://github.com/we-the-rebel-alliance/ashby-plugin/blob/master/skills/ashby-write/SKILL.md)
+
+## Repository files
+- [README](https://github.com/we-the-rebel-alliance/ashby-plugin/blob/master/README.md)
+- [AGENTS.md](https://github.com/we-the-rebel-alliance/ashby-plugin/blob/master/AGENTS.md)
+- [CHANGELOG.md](https://github.com/we-the-rebel-alliance/ashby-plugin/blob/master/CHANGELOG.md)
+- [package.json](https://github.com/we-the-rebel-alliance/ashby-plugin/blob/master/package.json)
