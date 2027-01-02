@@ -219,9 +219,7 @@ describe("repository style", () => {
     // `brand` and `repo-check` are the repository's own checks and the organisation's standards, and the `ci`
     // aggregate needs every one.
     expect(stepScripts(".github/workflows/ci.yml")).toContain("npm run test:pack")
-    expect(jobs(".github/workflows/ci.yml")["repo-check"]?.uses).toBe(
-      `${REUSABLE}/reusable-repository-check-v2.yml@${REPOSITORY_CHECK_PIN}`,
-    )
+    expect(jobs(".github/workflows/ci.yml")["repo-check"]?.uses).toBe(`${REUSABLE}/reusable-repository-check-v2.yml@${REPOSITORY_CHECK_PIN}`)
     expect(jobs(".github/workflows/ci.yml")["repo-check"]?.with).toEqual({
       runner: "boxd-public",
       kind: "plugin",
