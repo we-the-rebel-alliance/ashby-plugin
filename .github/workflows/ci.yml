@@ -52,6 +52,8 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm run test:pack
 
+  # The reusable docs job builds the site and proves the OpenMono faces; this job also proves the self-hosted Inter faces,
+  # so it stays.
   docs:
     name: docs
     runs-on: boxd-public
@@ -131,10 +133,13 @@ jobs:
   # the same check once.
   repo-check:
     name: repo-check
-    uses: we-the-rebel-alliance/.github/.github/workflows/reusable-repository-check.yml@master
+    uses: we-the-rebel-alliance/.github/.github/workflows/reusable-repository-check-v2.yml@1d5cdcc4ce63e6419b3a53ed2f0ce13aa1f173d1
     with:
       runner: boxd-public
       kind: plugin
+      scripts_ref: 1d5cdcc4ce63e6419b3a53ed2f0ce13aa1f173d1
+      check_site_assets: true
+      check_llms: true
 
   # The one check the branch rule requires (`ci`, decision 0011): it passes only when every job above passed.
   ci:

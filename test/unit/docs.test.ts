@@ -26,11 +26,12 @@ const DOCS = [
 const SECTIONS = ["What it does", "Contract", "Highlights", "30-second start", "Documentation", "Capabilities", "Errors", "Development", "Release", "Licence"]
 const CONTRACT = ["For", "Not for", "Publishes", "Consumes", "Run by"]
 const CONTRACT_PAGE = "docs/reference/contract.md"
-const SITE = ["mkdocs.yml", "docs/index.md", "docs/requirements.txt", "docs/stylesheets/extra.css", "docs/javascripts/mermaid-init.js"]
+const SITE = ["mkdocs.yml", "docs/index.md", "docs/requirements.txt", "docs/stylesheets/extra.css"]
 const REUSABLE = "we-the-rebel-alliance/.github/.github/workflows"
-// A CI-class reusable workflow follows `.github`'s protected `master`; a release workflow pins the commit this
-// repository reviewed, because a tag cuts a release.
+// The plugin CI follows `.github`'s protected `master`; the repository check v2 and the release workflow pin the
+// commit this repository reviewed, because a release tag cuts a release.
 const REUSABLE_REF = "master"
+const REPOSITORY_CHECK_PIN = "1d5cdcc4ce63e6419b3a53ed2f0ce13aa1f173d1"
 const RELEASE_PIN = "676c58ee37ae4d3661ffca68150f37bfe84adabc"
 const root = fileURLToPath(new URL("../../", import.meta.url))
 const FONT_FACES = {
@@ -218,8 +219,14 @@ describe("repository style", () => {
     // `brand` and `repo-check` are the repository's own checks and the organisation's standards, and the `ci`
     // aggregate needs every one.
     expect(stepScripts(".github/workflows/ci.yml")).toContain("npm run test:pack")
-    expect(jobs(".github/workflows/ci.yml")["repo-check"]?.uses).toBe(`${REUSABLE}/reusable-repository-check.yml@${REUSABLE_REF}`)
-    expect(jobs(".github/workflows/ci.yml")["repo-check"]?.with).toEqual({ runner: "boxd-public", kind: "plugin" })
+    expect(jobs(".github/workflows/ci.yml")["repo-check"]?.uses).toBe(`${REUSABLE}/reusable-repository-check-v2.yml@${REPOSITORY_CHECK_PIN}`)
+    expect(jobs(".github/workflows/ci.yml")["repo-check"]?.with).toEqual({
+      runner: "boxd-public",
+      kind: "plugin",
+      scripts_ref: REPOSITORY_CHECK_PIN,
+      check_site_assets: true,
+      check_llms: true,
+    })
     expect(jobs(".github/workflows/ci.yml")["ci"]?.needs).toEqual(["plugin", "pack", "docs", "actionlint", "brand", "repo-check"])
     expect(ci).toMatch(/^ {2}ci:\n {4}name: ci\n {4}if: always\(\)$/m)
     expect(ci).toMatch(/^on:\n {2}pull_request:\n {2}push:\n {4}branches:\n {6}- master\n {2}merge_group:$/m)
